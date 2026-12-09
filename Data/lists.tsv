@@ -1,0 +1,29 @@
+id	title	kana	writer
+greetings	Greetings & phrases	あいさつ	A
+people	People	ひと	A
+family	Family	かぞく	A
+numbers	Numbers	かず	A
+counting	Counting things	かぞえかた	A
+time	Time of day	じかん	A
+calendar	Days & dates	ひにち	A
+food	Food & drink	たべもの	B
+home	At home	いえ	B
+things	Everyday things	もの	B
+town	Around town	まち	B
+travel	Getting around	のりもの	B
+position	Where things are	ばしょ	B
+body	Body & health	からだ	B
+clothes	Clothes & colours	ふく	C
+nature	Nature & weather	てんき	C
+school	School & study	がっこう	C
+work	Work & free time	しごと	C
+questions	Question & pointing words	なに	C
+adverbs	How much, how often	どのくらい	C
+linking	Linking words	つなぐ	C
+verbs_daily	Daily verbs	まいにち	D
+verbs_move	Coming & going	いく・くる	D
+verbs_do	Doing & making	する	D
+verbs_more	Giving, having, knowing	もっと	D
+adj_things	Describing things (い)	どんな	D
+adj_feel	Feelings & taste (い)	きもち	D
+adj_na	な-words	な	D

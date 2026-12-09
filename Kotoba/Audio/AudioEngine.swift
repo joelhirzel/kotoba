@@ -1,0 +1,244 @@
+@preconcurrency import AVFoundation
+
+/// Turns text into audio buffers and plays them back to back through one running audio engine.
+/// The engine keeps playing (silence included) between words, so iOS keeps the podcast alive with the screen locked.
+nonisolated final class AudioEngine: @unchecked Sendable {
+    let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+    private let engine = AVAudioEngine()
+    private let node = AVAudioPlayerNode()
+    private let renderSynth = AVSpeechSynthesizer()
+    private let lock = NSLock()
+    private var pending: CheckedContinuation<Bool, Never>?
+    private var cache: [String: AVAudioPCMBuffer] = [:]
+    private var cacheOrder: [String] = []
+
+    init() {
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: format)
+    }
+
+    // MARK: Playback
+
+    func start() {
+        AudioSessionSetup.activate()
+        if !engine.isRunning {
+            engine.prepare()
+            try? engine.start()
+        }
+        node.play()
+    }
+
+    func pause() {
+        node.pause()
+    }
+
+    var isRunning: Bool { engine.isRunning }
+
+    func setVolume(_ v: Float) {
+        engine.mainMixerNode.outputVolume = v
+    }
+
+    /// Drops everything scheduled and wakes up whoever was waiting for it.
+    func stop() {
+        node.stop()
+        resumePending(false)
+    }
+
+    func shutdown() {
+        stop()
+        engine.stop()
+    }
+
+    /// Plays one buffer and returns once it has been heard. Returns false if playback was stopped.
+    func play(_ buffer: AVAudioPCMBuffer) async -> Bool {
+        await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            lock.lock()
+            pending?.resume(returning: false)
+            pending = cont
+            lock.unlock()
+            node.scheduleBuffer(buffer, at: nil, options: [], completionCallbackType: .dataPlayedBack) { [weak self] _ in
+                self?.resumePending(true)
+            }
+            if !node.isPlaying, engine.isRunning { node.play() }
+        }
+    }
+
+    private func resumePending(_ value: Bool) {
+        lock.lock()
+        let cont = pending
+        pending = nil
+        lock.unlock()
+        cont?.resume(returning: value)
+    }
+
+    func silence(_ seconds: Double) -> AVAudioPCMBuffer {
+        let frames = AVAudioFrameCount(max(seconds, 0.05) * format.sampleRate)
+        let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+        buf.frameLength = frames
+        if let ch = buf.floatChannelData {
+            for c in 0..<Int(format.channelCount) {
+                ch[c].update(repeating: 0, count: Int(frames))
+            }
+        }
+        return buf
+    }
+
+    // MARK: Rendering
+
+    private var tail: Task<Void, Never>?
+
+    /// Speech for a piece of text: a recorded file when one exists, otherwise the on-device voice.
+    /// Renders run one after another, because the voice can only write one utterance at a time.
+    func render(_ text: String, lang: SpeechLang, rate: Float) async -> AVAudioPCMBuffer? {
+        lock.lock()
+        let previous = tail
+        let task = Task { () -> AVAudioPCMBuffer? in
+            await previous?.value
+            return await self.renderNow(text, lang: lang, rate: rate)
+        }
+        tail = Task { _ = await task.value }
+        lock.unlock()
+        return await task.value
+    }
+
+    private func renderNow(_ text: String, lang: SpeechLang, rate: Float) async -> AVAudioPCMBuffer? {
+        let clean = text.replacingOccurrences(of: " ", with: "")
+        let key = "\(lang.rawValue)|\(rate)|\(clean)"
+        lock.lock()
+        if let hit = cache[key] {
+            lock.unlock()
+            return hit
+        }
+        lock.unlock()
+
+        var result: AVAudioPCMBuffer?
+        if lang == .ja, let url = Voices.recording(for: clean) {
+            result = readFile(url)
+        }
+        if result == nil {
+            result = await synthesize(clean, lang: lang, rate: rate)
+        }
+        if let result {
+            lock.lock()
+            cache[key] = result
+            cacheOrder.append(key)
+            if cacheOrder.count > 80 {
+                cache[cacheOrder.removeFirst()] = nil
+            }
+            lock.unlock()
+        }
+        return result
+    }
+
+    private func readFile(_ url: URL) -> AVAudioPCMBuffer? {
+        guard let file = try? AVAudioFile(forReading: url),
+              let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: buf)) != nil
+        else { return nil }
+        return convert(buf)
+    }
+
+    private func synthesize(_ text: String, lang: SpeechLang, rate: Float) async -> AVAudioPCMBuffer? {
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = Voices.voice(lang)
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * rate
+        let collector = BufferCollector()
+        let chunks: [AVAudioPCMBuffer] = await withCheckedContinuation { cont in
+            collector.onDone = { cont.resume(returning: $0) }
+            renderSynth.write(utterance) { buffer in
+                collector.add(buffer)
+            }
+            // Some voices never send the closing empty buffer: stop waiting after a quiet second.
+            collector.armTimeout()
+        }
+        guard let joined = Self.join(chunks) else { return nil }
+        return convert(joined)
+    }
+
+    /// Glues the voice's small chunks together, so the sample-rate conversion runs once without clicks.
+    private static func join(_ chunks: [AVAudioPCMBuffer]) -> AVAudioPCMBuffer? {
+        guard let first = chunks.first else { return nil }
+        let total = chunks.reduce(0) { $0 + $1.frameLength }
+        guard total > 0, let out = AVAudioPCMBuffer(pcmFormat: first.format, frameCapacity: total) else { return nil }
+        let bytesPerFrame = Int(first.format.streamDescription.pointee.mBytesPerFrame)
+        let outList = UnsafeMutableAudioBufferListPointer(out.mutableAudioBufferList)
+        var offset = 0
+        for chunk in chunks where chunk.frameLength > 0 {
+            let inList = UnsafeMutableAudioBufferListPointer(chunk.mutableAudioBufferList)
+            let bytes = Int(chunk.frameLength) * bytesPerFrame
+            for i in 0..<min(inList.count, outList.count) {
+                guard let src = inList[i].mData, let dst = outList[i].mData else { continue }
+                memcpy(dst.advanced(by: offset), src, bytes)
+            }
+            offset += bytes
+        }
+        out.frameLength = total
+        return out
+    }
+
+    private func convert(_ buf: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        if buf.format == format { return buf }
+        guard let converter = AVAudioConverter(from: buf.format, to: format) else { return nil }
+        let ratio = format.sampleRate / buf.format.sampleRate
+        let capacity = AVAudioFrameCount(Double(buf.frameLength) * ratio) + 4096
+        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
+        var fed = false
+        var error: NSError?
+        converter.convert(to: out, error: &error) { _, status in
+            if fed {
+                status.pointee = .endOfStream
+                return nil
+            }
+            fed = true
+            status.pointee = .haveData
+            return buf
+        }
+        return error == nil ? out : nil
+    }
+}
+
+/// Collects the chunks AVSpeechSynthesizer.write hands over on its own thread.
+nonisolated private final class BufferCollector: @unchecked Sendable {
+    var onDone: (([AVAudioPCMBuffer]) -> Void)?
+    private var chunks: [AVAudioPCMBuffer] = []
+    private var finished = false
+    private var lastChunk = Date()
+    private let lock = NSLock()
+
+    func add(_ buffer: AVAudioBuffer) {
+        lock.lock()
+        lastChunk = Date()
+        guard let pcm = buffer as? AVAudioPCMBuffer, pcm.frameLength > 0 else {
+            lock.unlock()
+            finish()
+            return
+        }
+        chunks.append(pcm)
+        lock.unlock()
+    }
+
+    func armTimeout() {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            lock.lock()
+            let quiet = Date().timeIntervalSince(lastChunk)
+            let done = finished
+            lock.unlock()
+            if done { return }
+            if quiet > 2.0 { finish() } else { armTimeout() }
+        }
+    }
+
+    private func finish() {
+        lock.lock()
+        guard !finished else {
+            lock.unlock()
+            return
+        }
+        finished = true
+        let result = chunks
+        let done = onDone
+        lock.unlock()
+        done?(result)
+    }
+}

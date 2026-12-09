@@ -1,12 +1,12 @@
 import AVFoundation
 
-enum SpeechLang: String {
+nonisolated enum SpeechLang: String, Sendable {
     case ja = "ja-JP"
     case en = "en-US"
 }
 
 /// Picks the nicest installed voice. Downloaded "Enhanced" and "Premium" voices win over the default ones.
-enum Voices {
+nonisolated enum Voices {
     static let jaKey = "voice.ja"
     static let enKey = "voice.en"
 

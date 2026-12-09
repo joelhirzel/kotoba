@@ -131,17 +131,24 @@ final class PodcastPlayer {
 
     private func startLoop() {
         loop = Task { [weak self] in
+            var ready: (id: String, parts: [(Step, AVAudioPCMBuffer)])?
             while let self, !Task.isCancelled {
                 guard let word = self.current else { return }
-                let parts = await self.parts(for: word)
+                let parts = ready?.id == word.id ? ready!.parts : await self.parts(for: word)
+                ready = nil
                 if Task.isCancelled { return }
                 // Get the next word ready while this one plays.
-                if let upcoming = self.upNext { Task { _ = await self.parts(for: upcoming) } }
+                let upcoming = self.upNext
+                let prefetch = Task { upcoming == nil ? nil : await self.parts(for: upcoming!) }
                 for (step, buffer) in parts {
                     self.step = step
                     let heard = await self.engine.play(buffer)
-                    if !heard || Task.isCancelled { return }
+                    if !heard || Task.isCancelled {
+                        prefetch.cancel()
+                        return
+                    }
                 }
+                if let upcoming, let p = await prefetch.value { ready = (upcoming.id, p) }
                 if let end = self.sleepEnd, Date.now >= end {
                     await self.fadeOutAndPause()
                     return
@@ -155,21 +162,24 @@ final class PodcastPlayer {
     private func parts(for word: Word) async -> [(Step, AVAudioPCMBuffer)] {
         let sleep = mode == .sleep
         let rate = Float(sleep ? min(speed, 0.85) : speed)
+        let ja = Voices.voice(.ja)
+        let en = Voices.voice(.en)
         var out: [(Step, AVAudioPCMBuffer)] = []
-        if let en = await engine.render(word.en, lang: .en, rate: rate) {
-            out.append((.english, en))
+        if let b = await engine.render(word.en, voice: en, lang: .en, rate: rate) {
+            out.append((.english, b))
         }
         out.append((.answerGap, engine.silence(sleep ? 1.2 : answerGap)))
-        if let ja = await engine.render(word.speechText, lang: .ja, rate: rate) {
-            out.append((.japanese(1), ja))
+        if let b = await engine.render(word.speechText, voice: ja, lang: .ja, rate: rate) {
+            out.append((.japanese(1), b))
             out.append((.japanese(1), engine.silence(sleep ? 1.4 : 1.0)))
-            out.append((.japanese(2), ja))
+            out.append((.japanese(2), b))
         }
-        if withExamples, let ex = word.ex, let sentence = await engine.render(ex.kanji, lang: .ja, rate: rate * 0.95) {
+        if withExamples, let ex = word.ex, let b = await engine.render(ex.kanji, voice: ja, lang: .ja, rate: rate * 0.95) {
             out.append((.example, engine.silence(0.8)))
-            out.append((.example, sentence))
+            out.append((.example, b))
         }
         out.append((.rest, engine.silence(sleep ? 2.5 : 1.6)))
+        debugLog("parts for \(word.kana): \(out.count)")
         return out
     }
 

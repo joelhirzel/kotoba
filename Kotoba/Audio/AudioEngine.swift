@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import os
 
 /// Turns text into audio buffers and plays them back to back through one running audio engine.
 /// The engine keeps playing (silence included) between words, so iOS keeps the podcast alive with the screen locked.
@@ -85,25 +86,10 @@ nonisolated final class AudioEngine: @unchecked Sendable {
 
     // MARK: Rendering
 
-    private var tail: Task<Void, Never>?
-
-    /// Speech for a piece of text: a recorded file when one exists, otherwise the on-device voice.
-    /// Renders run one after another, because the voice can only write one utterance at a time.
-    func render(_ text: String, lang: SpeechLang, rate: Float) async -> AVAudioPCMBuffer? {
-        lock.lock()
-        let previous = tail
-        let task = Task { () -> AVAudioPCMBuffer? in
-            await previous?.value
-            return await self.renderNow(text, lang: lang, rate: rate)
-        }
-        tail = Task { _ = await task.value }
-        lock.unlock()
-        return await task.value
-    }
-
-    private func renderNow(_ text: String, lang: SpeechLang, rate: Float) async -> AVAudioPCMBuffer? {
+    /// Speech for a piece of text: a recorded file when one exists, otherwise the given on-device voice.
+    func render(_ text: String, voice: AVSpeechSynthesisVoice?, lang: SpeechLang, rate: Float) async -> AVAudioPCMBuffer? {
         let clean = text.replacingOccurrences(of: " ", with: "")
-        let key = "\(lang.rawValue)|\(rate)|\(clean)"
+        let key = "\(voice?.identifier ?? lang.rawValue)|\(rate)|\(clean)"
         lock.lock()
         if let hit = cache[key] {
             lock.unlock()
@@ -112,11 +98,11 @@ nonisolated final class AudioEngine: @unchecked Sendable {
         lock.unlock()
 
         var result: AVAudioPCMBuffer?
-        if lang == .ja, let url = Voices.recording(for: clean) {
+        if lang == .ja, let url = Bundle.main.url(forResource: Voices.audioKey(clean), withExtension: "mp3") {
             result = readFile(url)
         }
         if result == nil {
-            result = await synthesize(clean, lang: lang, rate: rate)
+            result = await synthesize(clean, voice: voice, rate: rate)
         }
         if let result {
             lock.lock()
@@ -138,18 +124,16 @@ nonisolated final class AudioEngine: @unchecked Sendable {
         return convert(buf)
     }
 
-    private func synthesize(_ text: String, lang: SpeechLang, rate: Float) async -> AVAudioPCMBuffer? {
+    private func synthesize(_ text: String, voice: AVSpeechSynthesisVoice?, rate: Float) async -> AVAudioPCMBuffer? {
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = Voices.voice(lang)
+        utterance.voice = voice
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * rate
-        let collector = BufferCollector()
+        // A fresh synthesizer per text, kept alive by the collector until it is done.
+        let collector = BufferCollector(synth: AVSpeechSynthesizer())
+        debugLog("write start: \(text)")
         let chunks: [AVAudioPCMBuffer] = await withCheckedContinuation { cont in
             collector.onDone = { cont.resume(returning: $0) }
-            renderSynth.write(utterance) { buffer in
-                collector.add(buffer)
-            }
-            // Some voices never send the closing empty buffer: stop waiting after a quiet second.
-            collector.armTimeout()
+            collector.start(utterance)
         }
         guard let joined = Self.join(chunks) else { return nil }
         return convert(joined)
@@ -200,6 +184,20 @@ nonisolated final class AudioEngine: @unchecked Sendable {
 /// Collects the chunks AVSpeechSynthesizer.write hands over on its own thread.
 nonisolated private final class BufferCollector: @unchecked Sendable {
     var onDone: (([AVAudioPCMBuffer]) -> Void)?
+    private var synth: AVSpeechSynthesizer?
+
+    init(synth: AVSpeechSynthesizer) {
+        self.synth = synth
+    }
+
+    func start(_ utterance: AVSpeechUtterance) {
+        lastChunk = Date()
+        synth?.write(utterance) { [self] buffer in
+            add(buffer)
+        }
+        // Some voices never send the closing empty buffer: stop waiting after a quiet moment.
+        armTimeout()
+    }
     private var chunks: [AVAudioPCMBuffer] = []
     private var finished = false
     private var lastChunk = Date()
@@ -218,14 +216,13 @@ nonisolated private final class BufferCollector: @unchecked Sendable {
     }
 
     func armTimeout() {
-        DispatchQueue.global().asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self else { return }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1) { [self] in
             lock.lock()
             let quiet = Date().timeIntervalSince(lastChunk)
             let done = finished
             lock.unlock()
             if done { return }
-            if quiet > 2.0 { finish() } else { armTimeout() }
+            if quiet > 3.0 { finish() } else { armTimeout() }
         }
     }
 
@@ -238,7 +235,16 @@ nonisolated private final class BufferCollector: @unchecked Sendable {
         finished = true
         let result = chunks
         let done = onDone
+        onDone = nil
+        synth = nil
         lock.unlock()
+        debugLog("write done: \(result.count) chunks")
         done?(result)
     }
+}
+
+nonisolated func debugLog(_ s: String) {
+    #if DEBUG
+    Logger(subsystem: "kotoba", category: "audio").notice("\(s, privacy: .public)")
+    #endif
 }

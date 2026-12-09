@@ -17,8 +17,8 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         stop()
         AudioSessionSetup.activate()
         speakingText = text
-        let clean = text.replacingOccurrences(of: " ", with: "")
-        if lang == .ja, let url = Voices.recording(for: clean), let p = try? AVAudioPlayer(contentsOf: url) {
+        let clean = lang == .ja ? text.replacingOccurrences(of: " ", with: "") : text
+        if lang == .ja, let url = Bundle.main.url(forResource: Voices.audioKey(clean), withExtension: "mp3"), let p = try? AVAudioPlayer(contentsOf: url) {
             player = p
             p.play()
             Task { [weak self] in
@@ -27,10 +27,15 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
             }
             return
         }
-        let u = AVSpeechUtterance(string: clean)
-        u.voice = Voices.voice(lang)
-        u.rate = AVSpeechUtteranceDefaultSpeechRate * rate
-        synth.speak(u)
+        let voice = Voices.voice(lang)
+        let synth = synth
+        // Built off the main thread, where looking up a voice can block.
+        Task.detached(priority: .userInitiated) {
+            let u = AVSpeechUtterance(string: clean)
+            u.voice = voice ?? AVSpeechSynthesisVoice(language: lang.rawValue)
+            u.rate = AVSpeechUtteranceDefaultSpeechRate * rate
+            synth.speak(u)
+        }
     }
 
     func stop() {

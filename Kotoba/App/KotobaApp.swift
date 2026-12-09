@@ -8,6 +8,10 @@ struct KotobaApp: App {
     @State private var speaker = Speaker()
     @State private var router = Router()
 
+    init() {
+        Voices.preload()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

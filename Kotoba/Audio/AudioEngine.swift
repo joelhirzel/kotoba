@@ -88,7 +88,8 @@ nonisolated final class AudioEngine: @unchecked Sendable {
 
     /// Speech for a piece of text: a recorded file when one exists, otherwise the given on-device voice.
     func render(_ text: String, voice: AVSpeechSynthesisVoice?, lang: SpeechLang, rate: Float) async -> AVAudioPCMBuffer? {
-        let clean = text.replacingOccurrences(of: " ", with: "")
+        // Spaces between Japanese phrases are for reading only; the voice would pause at each one.
+        let clean = lang == .ja ? text.replacingOccurrences(of: " ", with: "") : text
         let key = "\(voice?.identifier ?? lang.rawValue)|\(rate)|\(clean)"
         lock.lock()
         if let hit = cache[key] {
@@ -102,7 +103,10 @@ nonisolated final class AudioEngine: @unchecked Sendable {
             result = readFile(url)
         }
         if result == nil {
-            result = await synthesize(clean, voice: voice, rate: rate)
+            // Off the main thread: the voice may need it while it starts up.
+            result = await Task.detached(priority: .userInitiated) {
+                await self.synthesize(clean, voice: voice, lang: lang, rate: rate)
+            }.value
         }
         if let result {
             lock.lock()
@@ -124,9 +128,9 @@ nonisolated final class AudioEngine: @unchecked Sendable {
         return convert(buf)
     }
 
-    private func synthesize(_ text: String, voice: AVSpeechSynthesisVoice?, rate: Float) async -> AVAudioPCMBuffer? {
+    private func synthesize(_ text: String, voice: AVSpeechSynthesisVoice?, lang: SpeechLang, rate: Float) async -> AVAudioPCMBuffer? {
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = voice
+        utterance.voice = voice ?? AVSpeechSynthesisVoice(language: lang.rawValue)
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * rate
         // A fresh synthesizer per text, kept alive by the collector until it is done.
         let collector = BufferCollector(synth: AVSpeechSynthesizer())

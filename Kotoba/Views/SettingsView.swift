@@ -83,7 +83,7 @@ struct SettingsView: View {
         let voices = Voices.available(lang)
         return HStack {
             Picker(title, selection: selection) {
-                Text("Best available").tag("")
+                Text(voices.isEmpty ? "Loading voices…" : "Best available").tag("")
                 ForEach(voices, id: \.identifier) { v in
                     Text(Voices.label(v)).tag(v.identifier)
                 }

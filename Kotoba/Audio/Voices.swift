@@ -10,8 +10,31 @@ nonisolated enum Voices {
     static let jaKey = "voice.ja"
     static let enKey = "voice.en"
 
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var cached: [AVSpeechSynthesisVoice] = []
+
+    /// Listing the voices blocks while it waits for the main thread, so it must never run there.
+    /// Called once at launch; everything else reads the cached list.
+    static func preload() {
+        Task.detached(priority: .userInitiated) {
+            let voices = AVSpeechSynthesisVoice.speechVoices()
+            lock.lock()
+            cached = voices
+            lock.unlock()
+        }
+    }
+
+    static var isLoaded: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return !cached.isEmpty
+    }
+
     static func available(_ lang: SpeechLang) -> [AVSpeechSynthesisVoice] {
-        let all = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == lang.rawValue }
+        lock.lock()
+        let list = cached
+        lock.unlock()
+        let all = list.filter { $0.language == lang.rawValue }
         // Leave out the novelty voices (Bells, Bubbles…) and the robotic Eloquence ones.
         let regular = all.filter { $0.identifier.hasPrefix("com.apple.voice.") }
         return (regular.isEmpty ? all : regular).sorted { rank($0) > rank($1) }
@@ -19,10 +42,11 @@ nonisolated enum Voices {
 
     static func voice(_ lang: SpeechLang) -> AVSpeechSynthesisVoice? {
         let key = lang == .ja ? jaKey : enKey
-        if let id = UserDefaults.standard.string(forKey: key), let chosen = AVSpeechSynthesisVoice(identifier: id) {
+        let list = available(lang)
+        if let id = UserDefaults.standard.string(forKey: key), let chosen = list.first(where: { $0.identifier == id }) {
             return chosen
         }
-        return available(lang).first ?? AVSpeechSynthesisVoice(language: lang.rawValue)
+        return list.first
     }
 
     static func label(_ voice: AVSpeechSynthesisVoice) -> String {
@@ -42,12 +66,6 @@ nonisolated enum Voices {
         // Calm, clear defaults when quality is equal.
         let favourite = ["Kyoko", "O-ren", "Samantha", "Ava", "Zoe"].contains(v.name) ? 1 : 0
         return quality + favourite
-    }
-
-    /// Recorded audio, if a file was generated for this text (see Tools/make_audio.py).
-    static func recording(for text: String) -> URL? {
-        Bundle.main.url(forResource: audioKey(text), withExtension: "mp3", subdirectory: "Audio")
-            ?? Bundle.main.url(forResource: audioKey(text), withExtension: "mp3")
     }
 
     /// A file-name-safe key for a piece of Japanese text: its UTF-8 bytes in hex.

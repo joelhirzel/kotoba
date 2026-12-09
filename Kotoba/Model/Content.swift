@@ -1,0 +1,95 @@
+import Foundation
+import Observation
+
+struct Example: Codable, Hashable {
+    /// Kana with spaces between phrases, for reading.
+    let kana: String
+    /// Normal mixed script, for the voice.
+    let kanji: String
+    let en: String
+}
+
+struct Word: Codable, Identifiable, Hashable {
+    let id: String
+    let kana: String
+    /// The usual written form, when it differs from the kana.
+    let kanji: String?
+    let en: String
+    let pos: String?
+    let ex: Example?
+    let tags: [String]?
+
+    /// What the voice reads: kanji when there is one, so it picks the right pitch accent (箸 vs 橋).
+    var speechText: String { kanji ?? kana }
+
+    var hasKanji: Bool {
+        guard let kanji else { return false }
+        return kanji.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) }
+    }
+
+    var isExtra: Bool { tags?.contains("extra") ?? false }
+}
+
+struct WordList: Codable, Identifiable, Hashable {
+    let id: String
+    let title: String
+    let kana: String
+    /// "n5" or "extra"
+    let section: String
+    let symbol: String
+    let color: String
+    let words: [String]
+}
+
+private struct ContentFile: Codable {
+    let lists: [WordList]
+    let words: [Word]
+}
+
+/// The bundled word lists. Read-only; progress lives in `ProgressStore`.
+@Observable
+final class Content {
+    let lists: [WordList]
+    let wordsByID: [String: Word]
+    /// Every N5 word once, in list order. New words are added from here.
+    let n5Path: [String]
+    /// For each word, the first list it appears in.
+    let homeList: [String: WordList]
+
+    init() {
+        let url = Bundle.main.url(forResource: "content", withExtension: "json")
+        let file: ContentFile
+        if let url, let data = try? Data(contentsOf: url), let decoded = try? JSONDecoder().decode(ContentFile.self, from: data) {
+            file = decoded
+        } else {
+            file = ContentFile(lists: [], words: [])
+        }
+        lists = file.lists
+        wordsByID = Dictionary(file.words.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+
+        var seen = Set<String>()
+        var path: [String] = []
+        var home: [String: WordList] = [:]
+        for list in file.lists {
+            for id in list.words {
+                if home[id] == nil { home[id] = list }
+                if list.section == "n5", seen.insert(id).inserted { path.append(id) }
+            }
+        }
+        n5Path = path
+        homeList = home
+    }
+
+    var n5Lists: [WordList] { lists.filter { $0.section == "n5" } }
+    var extraLists: [WordList] { lists.filter { $0.section == "extra" } }
+
+    func list(_ id: String) -> WordList? { lists.first { $0.id == id } }
+
+    func words(in list: WordList) -> [Word] {
+        list.words.compactMap { wordsByID[$0] }
+    }
+
+    func words(_ ids: some Sequence<String>) -> [Word] {
+        ids.compactMap { wordsByID[$0] }
+    }
+}

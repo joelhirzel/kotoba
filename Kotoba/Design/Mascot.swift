@@ -41,7 +41,7 @@ struct Onigiri: View {
         rice.closeSubpath()
         ctx.fill(rice, with: .radialGradient(
             Gradient(colors: [.white, Color(hex: 0xEDE3D3)]),
-            center: CGPoint(x: 52, y: 44), startRadius: 4, endRadius: 70))
+            center: CGPoint(x: 52, y: 44), startRadius: 0, endRadius: 70))
         ctx.stroke(rice, with: .color(ink), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
 
         // Nori

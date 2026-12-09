@@ -57,9 +57,9 @@ struct ListCard: View {
     var body: some View {
         let started = list.words.filter { progress.isStarted($0) }.count
         let due = list.words.filter { progress.isDue($0) }.count
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top) {
-                ListIcon(list: list)
+                ListIcon(list: list, size: 40)
                 Spacer()
                 if due > 0 {
                     Text("\(due) due")
@@ -75,13 +75,12 @@ struct ListCard: View {
                         .accessibilityLabel("All started")
                 }
             }
-            Spacer(minLength: 2)
             Text(list.title)
+                .padding(.top, 4)
                 .font(.rounded(16, .bold))
                 .foregroundStyle(Theme.ink)
-                .lineLimit(2)
+                .lineLimit(2, reservesSpace: true)
                 .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
             Text(list.kana)
                 .font(.kana(13))
                 .foregroundStyle(list.palette.deep)
@@ -95,7 +94,7 @@ struct ListCard: View {
             }
         }
         .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.line, lineWidth: 1))
         .accessibilityElement(children: .combine)

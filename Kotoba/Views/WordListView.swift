@@ -70,6 +70,8 @@ struct WordListView: View {
         .navigationTitle(list.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // The big title in the header is enough.
+            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if !fresh.isEmpty {

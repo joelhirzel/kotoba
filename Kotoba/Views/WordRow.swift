@@ -118,9 +118,7 @@ struct WordRow: View {
     }
 
     private var badgePalette: Palette? {
-        if mode == .review, inSession { return palette }
-        if mode == .browse, progress.isDue(word.id) { return palette }
-        return nil
+        mode == .review && inSession ? palette : nil
     }
 
     @ViewBuilder private var lines: some View {
@@ -143,13 +141,14 @@ struct WordRow: View {
         }
     }
 
+    /// A soft bar where the answer will appear, about as long as the hidden text.
     private var peek: some View {
-        Label("tap to peek", systemImage: "eye")
-            .font(.rounded(13, .semibold))
-            .foregroundStyle(palette.deep)
-            .padding(.horizontal, 9)
+        let hidden = produce ? word.kana.count * 18 : word.en.count * 7
+        return Capsule()
+            .fill(palette.tint)
+            .frame(width: CGFloat(min(max(hidden, 56), 190)), height: 14)
             .padding(.vertical, 3)
-            .background(Capsule().fill(palette.tint))
+            .accessibilityLabel("Hidden. Tap to peek.")
     }
 
     @ViewBuilder private var trailing: some View {
@@ -158,13 +157,13 @@ struct WordRow: View {
                 .font(.system(size: 22))
                 .foregroundStyle(knew ? Theme.knew : Theme.missed)
                 .accessibilityLabel(knew ? "Knew it" : "Missed it")
-        } else if progress.isNewToday(word.id) {
+        } else if mode == .browse && progress.isNewToday(word.id) {
             Text("new")
-                .font(.rounded(12, .heavy))
-                .foregroundStyle(Theme.sunInk)
+                .font(.rounded(12, .bold))
+                .foregroundStyle(Theme.sunInk.opacity(0.8))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-                .background(Capsule().fill(Theme.sun.opacity(0.8)))
+                .background(Capsule().fill(Theme.sun.opacity(0.28)))
         } else {
             LevelPlant(level: level)
         }
@@ -246,12 +245,15 @@ struct WordRow: View {
             }
             .buttonStyle(PillButtonStyle(fill: .white, text: palette.deep))
         } else if let p {
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("Level \(p.level) of 5 · \(ProgressStore.levelNames[p.level])")
-                    .font(.rounded(13, .bold))
-                    .foregroundStyle(Theme.ink2)
-                if let next = progress.nextReviewText(word.id) {
-                    Text(next).font(.rounded(12, .medium)).foregroundStyle(Theme.ink3)
+            HStack(spacing: 6) {
+                LevelPlant(level: p.level, size: 22)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(ProgressStore.levelNames[p.level].capitalized)
+                        .font(.rounded(14, .bold))
+                        .foregroundStyle(Theme.ink2)
+                    if let next = progress.nextReviewText(word.id) {
+                        Text(next.prefix(1).capitalized + next.dropFirst()).font(.rounded(12, .medium)).foregroundStyle(Theme.ink3)
+                    }
                 }
             }
         }

@@ -56,6 +56,7 @@ enum RowMode {
 struct WordRow: View {
     @Environment(ProgressStore.self) private var progress
     @Environment(Speaker.self) private var speaker
+    @Environment(PodcastPlayer.self) private var player
 
     let number: Int
     let word: Word
@@ -174,7 +175,7 @@ struct WordRow: View {
             if mode == .review && session.isCovered(word.id) {
                 session.reveal(word.id)
                 expanded = word.id
-                speaker.say(word.speechText)
+                say(word.speechText)
             } else {
                 expanded = isOpen ? nil : word.id
             }
@@ -187,7 +188,7 @@ struct WordRow: View {
         VStack(alignment: .leading, spacing: 12) {
             if let ex = word.ex {
                 Button {
-                    speaker.say(ex.kanji)
+                    say(ex.kanji)
                 } label: {
                     HStack(alignment: .top, spacing: 10) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -216,7 +217,7 @@ struct WordRow: View {
             }
             HStack(spacing: 10) {
                 Button {
-                    speaker.say(word.speechText)
+                    say(word.speechText)
                 } label: {
                     Image(systemName: "play.fill")
                         .font(.system(size: 16, weight: .bold))
@@ -257,6 +258,12 @@ struct WordRow: View {
                 }
             }
         }
+    }
+
+    /// The podcast pauses so the two voices don't talk over each other.
+    private func say(_ text: String) {
+        if player.isPlaying { player.pause() }
+        speaker.say(text)
     }
 
     private func answer(_ knew: Bool) {

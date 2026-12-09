@@ -91,12 +91,9 @@ nonisolated final class AudioEngine: @unchecked Sendable {
         // Spaces between Japanese phrases are for reading only; the voice would pause at each one.
         let clean = lang == .ja ? text.replacingOccurrences(of: " ", with: "") : text
         let key = "\(voice?.identifier ?? lang.rawValue)|\(rate)|\(clean)"
-        lock.lock()
-        if let hit = cache[key] {
-            lock.unlock()
+        if let hit = lock.withLock({ cache[key] }) {
             return hit
         }
-        lock.unlock()
 
         var result: AVAudioPCMBuffer?
         if lang == .ja, let url = Bundle.main.url(forResource: Voices.audioKey(clean), withExtension: "mp3") {
@@ -109,13 +106,13 @@ nonisolated final class AudioEngine: @unchecked Sendable {
             }.value
         }
         if let result {
-            lock.lock()
-            cache[key] = result
-            cacheOrder.append(key)
-            if cacheOrder.count > 80 {
-                cache[cacheOrder.removeFirst()] = nil
+            lock.withLock {
+                cache[key] = result
+                cacheOrder.append(key)
+                if cacheOrder.count > 80 {
+                    cache[cacheOrder.removeFirst()] = nil
+                }
             }
-            lock.unlock()
         }
         return result
     }

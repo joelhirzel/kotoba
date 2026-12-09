@@ -18,9 +18,7 @@ nonisolated enum Voices {
     static func preload() {
         Task.detached(priority: .userInitiated) {
             let voices = AVSpeechSynthesisVoice.speechVoices()
-            lock.lock()
-            cached = voices
-            lock.unlock()
+            lock.withLock { cached = voices }
         }
     }
 

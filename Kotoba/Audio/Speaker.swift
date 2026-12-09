@@ -53,7 +53,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 }
 
-enum AudioSessionSetup {
+nonisolated enum AudioSessionSetup {
     /// Plays even with the silent switch on, and keeps going with the screen locked.
     static func activate() {
         let session = AVAudioSession.sharedInstance()

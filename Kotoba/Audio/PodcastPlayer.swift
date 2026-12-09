@@ -55,7 +55,7 @@ final class PodcastPlayer {
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             if raw == AVAudioSession.InterruptionType.began.rawValue {
-                Task { @MainActor in self?.pause() }
+                MainActor.assumeIsolated { self?.pause() }
             }
         }
     }

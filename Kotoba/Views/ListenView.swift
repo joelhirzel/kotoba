@@ -1,0 +1,312 @@
+import SwiftUI
+
+struct ListenView: View {
+    @Environment(Content.self) private var content
+    @Environment(ProgressStore.self) private var progress
+    @Environment(PodcastPlayer.self) private var player
+
+    private var palette: Palette { Palette.named(player.source?.color ?? "lavender") }
+
+    var body: some View {
+        @Bindable var player = player
+        ScrollView {
+            VStack(spacing: 18) {
+                topBar
+                if player.hasQueue {
+                    wordCard
+                    controls
+                    Picker("Mode", selection: $player.mode) {
+                        ForEach(PodcastPlayer.Mode.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 4)
+                    options
+                    upNext
+                } else {
+                    emptyState
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 32)
+        }
+        .background(palette.tint.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .animation(.snappy(duration: 0.25), value: player.index)
+    }
+
+    // MARK: Top
+
+    private var topBar: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(player.mode == .sleep ? "Sleep mix" : "Chores mix")
+                    .font(.rounded(30, .heavy))
+                    .foregroundStyle(Theme.ink)
+                sourceMenu
+            }
+            Spacer()
+            Onigiri(size: 64, headphones: true, sleepy: player.mode == .sleep)
+        }
+        .padding(.top, 12)
+    }
+
+    private var sourceMenu: some View {
+        Menu {
+            Button("Today's words", systemImage: "sun.max") { loadToday() }
+            Button("Everything I'm learning", systemImage: "leaf") { loadLearning() }
+            Menu("N5 lists") {
+                ForEach(content.n5Lists) { list in
+                    Button(list.title) { load(list) }
+                }
+            }
+            if !content.extraLists.isEmpty {
+                Menu("Extra words") {
+                    ForEach(content.extraLists) { list in
+                        Button(list.title) { load(list) }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(player.source?.title ?? "Choose words")
+                Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
+            }
+            .font(.rounded(16, .bold))
+            .foregroundStyle(palette.deep)
+            .frame(minHeight: 32)
+        }
+    }
+
+    // MARK: Card
+
+    private var wordCard: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text(player.source?.kana ?? "")
+                    .font(.kana(15))
+                    .foregroundStyle(palette.deep)
+                Spacer()
+                Chip(text: "\(player.index + 1) / \(player.queue.count)", color: palette.deep, fill: palette.tint)
+                    .monospacedDigit()
+            }
+            if let word = player.current {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(word.en)
+                        .font(.rounded(22, .bold))
+                        .foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(word.kana)
+                        .font(.kana(word.kana.count > 7 ? 40 : 56))
+                        .foregroundStyle(Theme.ink)
+                        .minimumScaleFactor(0.5)
+                        .lineLimit(1)
+                    if player.step == .example, let ex = word.ex {
+                        Text(ex.kana)
+                            .font(.kana(16))
+                            .foregroundStyle(Theme.ink2)
+                            .transition(.opacity)
+                    }
+                }
+                .id(word.id)
+                .transition(.opacity)
+            }
+            steps
+            ThinBar(value: Double(player.index + 1) / Double(max(player.queue.count, 1)), color: palette.fill, track: palette.tint)
+        }
+        .padding(22)
+        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(.white))
+    }
+
+    private var steps: some View {
+        HStack(spacing: 6) {
+            stepPill("English", active: player.step == .english)
+            stepPill("pause", active: player.step == .answerGap)
+            stepPill("日本語", active: player.step == .japanese(1))
+            stepPill("日本語", active: player.step == .japanese(2))
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func stepPill(_ text: String, active: Bool) -> some View {
+        Text(text)
+            .font(.rounded(12, .bold))
+            .foregroundStyle(active ? .white : Theme.ink3)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(active ? palette.fill : Theme.badge))
+    }
+
+    // MARK: Controls
+
+    private var controls: some View {
+        HStack(spacing: 28) {
+            roundButton("backward.fill", label: "Previous word", size: 56) { player.previous() }
+            Button {
+                player.toggle()
+            } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 80, height: 80)
+                    .background(Circle().fill(Theme.ube))
+                    .shadow(color: Theme.ube.opacity(0.3), radius: 10, y: 5)
+            }
+            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+            roundButton("forward.fill", label: "Next word", size: 56) { player.next() }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func roundButton(_ symbol: String, label: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: size, height: size)
+                .background(Circle().fill(.white))
+        }
+        .accessibilityLabel(label)
+    }
+
+    private var options: some View {
+        @Bindable var player = player
+        return HStack(spacing: 8) {
+            Menu {
+                Picker("Speed", selection: $player.speed) {
+                    Text("Slow · 0.7×").tag(0.7)
+                    Text("Calm · 0.8×").tag(0.8)
+                    Text("Normal · 0.9×").tag(0.9)
+                    Text("Quick · 1×").tag(1.0)
+                }
+            } label: {
+                optionChip(String(format: "%.1f×", player.speed), symbol: "gauge.with.dots.needle.33percent")
+            }
+            if player.mode == .chores {
+                Menu {
+                    Picker("Time to answer", selection: $player.answerGap) {
+                        Text("1 second").tag(1.0)
+                        Text("3 seconds").tag(3.0)
+                        Text("5 seconds").tag(5.0)
+                    }
+                } label: {
+                    optionChip("\(Int(player.answerGap)) s", symbol: "hourglass")
+                }
+            }
+            Menu {
+                Button("Off") { player.setSleepTimer(minutes: nil) }
+                Button("15 minutes") { player.setSleepTimer(minutes: 15) }
+                Button("30 minutes") { player.setSleepTimer(minutes: 30) }
+                Button("60 minutes") { player.setSleepTimer(minutes: 60) }
+            } label: {
+                optionChip(sleepLabel, symbol: "moon.zzz")
+            }
+            Button {
+                player.withExamples.toggle()
+            } label: {
+                optionChip("Examples", symbol: player.withExamples ? "checkmark" : "plus", on: player.withExamples)
+            }
+        }
+    }
+
+    private var sleepLabel: String {
+        guard let end = player.sleepEnd else { return "Timer" }
+        let minutes = max(Int(end.timeIntervalSinceNow / 60.0.rounded(.up)), 1)
+        return "\(minutes) min"
+    }
+
+    private func optionChip(_ text: String, symbol: String, on: Bool = false) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .bold))
+            Text(text).lineLimit(1)
+        }
+        .font(.rounded(13, .bold))
+        .foregroundStyle(on ? .white : palette.deep)
+        .padding(.horizontal, 10)
+        .frame(height: 36)
+        .background(Capsule().fill(on ? palette.fill : .white))
+    }
+
+    @ViewBuilder private var upNext: some View {
+        if let next = player.upNext, player.queue.count > 1 {
+            HStack(spacing: 12) {
+                Text("NEXT")
+                    .font(.rounded(12, .heavy))
+                    .tracking(1)
+                    .foregroundStyle(Theme.ink3)
+                Text(next.kana).font(.kana(17)).foregroundStyle(Theme.ink)
+                Text(next.en).font(.rounded(15, .medium)).foregroundStyle(Theme.ink2).lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 52)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white.opacity(0.7)))
+        }
+    }
+
+    // MARK: Empty
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("English first, a moment to answer, then the Japanese twice. Works with the screen locked, for chores or falling asleep.")
+                .font(.rounded(16, .medium))
+                .foregroundStyle(Theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            sourceButton("Today's words", detail: "what you reviewed or have due today", symbol: "sun.max.fill") { loadToday() }
+            sourceButton("Everything I'm learning", detail: "every word you've started", symbol: "leaf.fill") { loadLearning() }
+            if let first = content.n5Lists.first {
+                sourceButton("A whole list", detail: "e.g. \(first.title), or pick one above", symbol: "square.grid.2x2.fill") { load(first) }
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    private func sourceButton(_ title: String, detail: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.ube)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Theme.ubeTint))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.rounded(17, .bold)).foregroundStyle(Theme.ink)
+                    Text(detail).font(.rounded(14, .medium)).foregroundStyle(Theme.ink2)
+                }
+                Spacer()
+                Image(systemName: "play.fill").foregroundStyle(Theme.ube)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.white))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Sources
+
+    private func ordered(_ ids: Set<String>) -> [Word] {
+        var seen = Set<String>()
+        var out: [Word] = []
+        for list in content.lists {
+            for id in list.words where ids.contains(id) && seen.insert(id).inserted {
+                if let w = content.wordsByID[id] { out.append(w) }
+            }
+        }
+        return out
+    }
+
+    private func loadToday() {
+        let ids = progress.dueIDs.union(progress.todayLog.results.keys)
+        let words = ordered(ids)
+        player.load(.init(title: "Today's words", kana: "きょうの ことば", color: "lavender", wordIDs: words.map(\.id)), words: words)
+    }
+
+    private func loadLearning() {
+        let words = ordered(Set(progress.words.keys))
+        player.load(.init(title: "Everything I'm learning", kana: "べんきょうちゅう", color: "matcha", wordIDs: words.map(\.id)), words: words)
+    }
+
+    private func load(_ list: WordList) {
+        let words = content.words(in: list)
+        player.load(.init(title: list.title, kana: list.kana, color: list.color, wordIDs: list.words), words: words)
+    }
+}

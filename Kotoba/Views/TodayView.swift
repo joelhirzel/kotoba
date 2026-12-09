@@ -178,14 +178,7 @@ struct TodayView: View {
     private var listsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionTitle(title: "Your lists", detail: "N5 · \(startedN5) of \(content.n5Path.count) words")
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                ForEach(featuredLists) { list in
-                    NavigationLink(value: Route.list(list.id)) {
-                        ListCard(list: list)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            ListGrid(lists: featuredLists)
             Button {
                 router.tab = .lists
             } label: {

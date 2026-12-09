@@ -204,6 +204,14 @@ def build():
                 "symbol": "square.stack.3d.up.fill", "color": MM_COLORS[(i - 1) % len(MM_COLORS)], "words": ids,
             })
 
+    # Example sentences written later for the extra words.
+    for path in sorted(DATA.glob("extra_examples_*.tsv")):
+        for r in read_tsv(path)[1:]:
+            if len(r) == 4 and r[0] in words and r[1].strip():
+                if KANJI.search(r[1]):
+                    problems.append(f"{path.name}: kanji in example for {r[0]}")
+                words[r[0]]["ex"] = {"kana": r[1].strip(), "kanji": r[2].strip() or r[1].replace(" ", ""), "en": r[3].strip()}
+
     used = {wid for l in lists for wid in l["words"]}
     out_words = []
     for w in words.values():
@@ -220,6 +228,8 @@ def build():
     for l in lists:
         if l["section"] == "n5":
             print(f"  {l['id']:<12} {len(l['words'])}")
+    no_ex = sum(1 for w in words.values() if w["id"] in used and not w.get("ex"))
+    print(f"Words without an example sentence: {no_ex}")
     print(f"Extra words: {sum(1 for l in lists if l['section'] == 'extra')} lists, "
           f"{stats['matched']} rows matched to N5 words, {stats['new']} extra words, {stats['kanji_cards']} single-kanji cards skipped")
     if missing_readings:

@@ -39,7 +39,7 @@ struct ListenView: View {
     private var topBar: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(player.mode == .sleep ? "Sleep mix" : "Chores mix")
+                Text(!player.hasQueue ? "Listen" : (player.mode == .sleep ? "Sleep mix" : "Chores mix"))
                     .font(.rounded(30, .heavy))
                     .foregroundStyle(Theme.ink)
                 sourceMenu
@@ -95,11 +95,20 @@ struct ListenView: View {
                         .font(.rounded(22, .bold))
                         .foregroundStyle(Theme.ink2)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(word.kana)
-                        .font(.kana(word.kana.count > 7 ? 40 : 56))
-                        .foregroundStyle(Theme.ink)
-                        .minimumScaleFactor(0.5)
-                        .lineLimit(1)
+                    if hidesAnswer {
+                        // Chores mode is a quiz: the answer appears when it is spoken.
+                        Capsule()
+                            .fill(palette.tint)
+                            .frame(width: CGFloat(min(word.kana.count * 40, 230)), height: 44)
+                            .padding(.vertical, 12)
+                            .accessibilityLabel("Answer hidden until it is spoken")
+                    } else {
+                        Text(word.kana)
+                            .font(.kana(word.kana.count > 7 ? 40 : 56))
+                            .foregroundStyle(Theme.ink)
+                            .minimumScaleFactor(0.5)
+                            .lineLimit(1)
+                    }
                     if player.step == .example, let ex = word.ex {
                         Text(ex.kana)
                             .font(.kana(16))
@@ -115,6 +124,10 @@ struct ListenView: View {
         }
         .padding(22)
         .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(.white))
+    }
+
+    private var hidesAnswer: Bool {
+        player.mode == .chores && player.isPlaying && (player.step == .english || player.step == .answerGap)
     }
 
     private var steps: some View {

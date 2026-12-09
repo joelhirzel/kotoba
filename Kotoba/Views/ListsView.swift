@@ -4,8 +4,6 @@ struct ListsView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
 
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
@@ -24,15 +22,35 @@ struct ListsView: View {
     private func section(_ title: String, detail: String, lists: [WordList]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionTitle(title: title, detail: detail)
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(lists) { list in
-                    NavigationLink(value: Route.list(list.id)) {
-                        ListCard(list: list)
+            ListGrid(lists: lists)
+        }
+    }
+}
+
+/// Two cards per row, each row as tall as its tallest card.
+struct ListGrid: View {
+    let lists: [WordList]
+
+    var body: some View {
+        Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+            ForEach(Array(stride(from: 0, to: lists.count, by: 2)), id: \.self) { i in
+                GridRow {
+                    cell(lists[i])
+                    if i + 1 < lists.count {
+                        cell(lists[i + 1])
+                    } else {
+                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
+    }
+
+    private func cell(_ list: WordList) -> some View {
+        NavigationLink(value: Route.list(list.id)) {
+            ListCard(list: list)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -79,12 +97,14 @@ struct ListCard: View {
                 .padding(.top, 4)
                 .font(.rounded(16, .bold))
                 .foregroundStyle(Theme.ink)
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(2)
                 .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
             Text(list.kana)
                 .font(.kana(13))
                 .foregroundStyle(list.palette.deep)
                 .lineLimit(1)
+            Spacer(minLength: 0)
             HStack(spacing: 8) {
                 ThinBar(value: Double(started) / Double(max(list.words.count, 1)), color: list.palette.fill)
                 Text("\(started)/\(list.words.count)")
@@ -94,7 +114,7 @@ struct ListCard: View {
             }
         }
         .padding(14)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.line, lineWidth: 1))
         .accessibilityElement(children: .combine)

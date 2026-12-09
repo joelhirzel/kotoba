@@ -63,7 +63,7 @@ verbs_do	つかう	使う	to use	verb-u	はしを つかって ごはんを た�
 verbs_do	きる	切る	to cut	verb-u	ナイフで パンを きります。	ナイフでパンを切ります。	I cut the bread with a knife.
 verbs_do	あける	開ける	to open (something)	verb-ru	まどを あけて ください。	窓を開けてください。	Please open the window.
 verbs_do	しめる	閉める	to close, to shut (something)	verb-ru	ドアを しめて ください。	ドアを閉めてください。	Please close the door.
-verbs_do	あく	開く	to open (by itself), to be open	verb-u	ぎんこうは くじに あきます。	銀行は九時に開きます。	The bank opens at nine.
+verbs_do	あく	開く	to open (by itself), to be open	verb-u	ぎんこうは くじに あきます。	銀行は九時にあきます。	The bank opens at nine.
 verbs_do	しまる	閉まる	to close (by itself), to be closed	verb-u	ぎんこうは さんじに しまります。	銀行は三時に閉まります。	The bank closes at three.
 verbs_do	つける	つける	to turn on (a light, a device)	verb-ru	でんきを つけて ください。	電気をつけてください。	Please turn on the light.
 verbs_do	けす	消す	to turn off; to erase	verb-u	テレビを けして ください。	テレビを消してください。	Please turn off the TV.
@@ -110,7 +110,7 @@ verbs_more	わすれる	忘れる	to forget, to leave behind	verb-ru	でんし�
 verbs_more	なくす	なくす	to lose	verb-u	かぎを なくしました。	鍵をなくしました。	I lost my key.
 verbs_more	こまる	困る	to be in trouble, to be stuck	verb-u	さいふを なくして こまって います。	財布をなくして困っています。	I lost my wallet and I'm in trouble.
 verbs_more	ちがう	違う	to be different, to be wrong	verb-u	その こたえは ちがいます。	その答えは違います。	That answer is wrong.
-verbs_more	なる	なる	to become	verb-u	らいねん はたちに なります。	来年二十歳になります。	I'll turn twenty next year.
+verbs_more	なる	なる	to become	verb-u	らいねん はたちに なります。	来年はたちになります。	I'll turn twenty next year.
 verbs_more	うまれる	生まれる	to be born	verb-ru	いもうとは はるに うまれました。	妹は春に生まれました。	My younger sister was born in spring.
 verbs_more	けっこんする	結婚する	to get married	verb-irr	あねは らいげつ けっこんします。	姉は来月結婚します。	My older sister is getting married next month.
 verbs_more	しぬ	死ぬ	to die	verb-u	うちの ねこが きょねん しにました。	うちの猫が去年死にました。	Our cat died last year.
@@ -168,7 +168,7 @@ adj_feel	わるい	悪い	bad	adj-i	たばこは からだに わるいです。
 adj_feel	おいしい	おいしい	delicious, tasty	adj-i	コンビニの おにぎりは おいしいです。	コンビニのおにぎりはおいしいです。	Convenience store rice balls are tasty.
 adj_feel	まずい	まずい	bad-tasting	adj-i	この コーヒーは まずいです。	このコーヒーはまずいです。	This coffee tastes awful.
 adj_feel	あまい	甘い	sweet	adj-i	この ケーキは とても あまいです。	このケーキはとても甘いです。	This cake is very sweet.
-adj_feel	からい	辛い	spicy, hot	adj-i	この カレーは からいです。	このカレーは辛いです。	This curry is spicy.
+adj_feel	からい	辛い	spicy, hot	adj-i	この カレーは からいです。	このカレーはからいです。	This curry is spicy.
 adj_feel	たのしい	楽しい	fun, enjoyable	adj-i	きのうの パーティーは たのしかったです。	昨日のパーティーは楽しかったです。	Yesterday's party was fun.
 adj_feel	おもしろい	面白い	interesting, funny	adj-i	この まんがは とても おもしろいです。	この漫画はとても面白いです。	This manga is really interesting.
 adj_feel	つまらない	つまらない	boring	adj-i	その えいがは つまらなかったです。	その映画はつまらなかったです。	That film was boring.

@@ -54,6 +54,9 @@ MM_COLORS = ["lavender", "matcha", "sky", "persimmon", "yuzu", "sakura", "teal"]
 # Single kanji the voice could read several ways on their own: say the kana instead.
 AMBIGUOUS = set("方側辺間先背日月上下中前後外今人生分本何年時円家色所物者気金戸角門店国後北南東西右左元")
 
+# Words whose kanji the voice tends to misread (開く as ひらく, 辛い as つらい): say the kana.
+SAY_KANA = {("あく", "開く"), ("からい", "辛い"), ("じょうず", "上手"), ("へた", "下手")}
+
 KANJI = re.compile(r"[一-鿿㐀-䶿々]")
 KANA_ONLY = re.compile(r"^[぀-ヿ・ー\s、,]+$")
 
@@ -112,7 +115,7 @@ def build():
             "pos": pos or None,
             "ex": {"kana": ex_kana, "kanji": ex_kanji or ex_kana.replace(" ", ""), "en": ex_en} if ex_kana else None,
             "tags": [],
-            "say": kana if kanji and kanji in AMBIGUOUS else None,
+            "say": kana if kanji and (kanji in AMBIGUOUS or (kana, kanji) in SAY_KANA) else None,
         }
         owner[wid] = lid
         list_words[lid].append(wid)

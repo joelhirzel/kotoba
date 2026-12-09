@@ -1,0 +1,211 @@
+list_id	kana	kanji	english	pos	example_kana	example_kanji	example_en
+verbs_daily	おきる	起きる	to get up, to wake up	verb-ru	まいあさ しちじに おきます。	毎朝七時に起きます。	I get up at seven every morning.
+verbs_daily	ねる	寝る	to go to bed, to sleep	verb-ru	まいばん じゅういちじに ねます。	毎晩十一時に寝ます。	I go to bed at eleven every night.
+verbs_daily	あらう	洗う	to wash	verb-u	ごはんの まえに てを あらいます。	ご飯の前に手を洗います。	I wash my hands before meals.
+verbs_daily	みがく	磨く	to brush (teeth), to polish	verb-u	ねる まえに はを みがきます。	寝る前に歯を磨きます。	I brush my teeth before bed.
+verbs_daily	あびる	浴びる	to take (a shower)	verb-ru	あさ シャワーを あびます。	朝シャワーを浴びます。	I take a shower in the morning.
+verbs_daily	たべる	食べる	to eat	verb-ru	あさごはんに パンを たべます。	朝ご飯にパンを食べます。	I eat bread for breakfast.
+verbs_daily	のむ	飲む	to drink; to take (medicine)	verb-u	まいあさ コーヒーを のみます。	毎朝コーヒーを飲みます。	I drink coffee every morning.
+verbs_daily	きる	着る	to wear (on the upper body)	verb-ru	きょうは あかい セーターを きます。	今日は赤いセーターを着ます。	Today I'm wearing a red sweater.
+verbs_daily	はく	履く	to wear (shoes, trousers)	verb-u	あたらしい くつを はきます。	新しい靴を履きます。	I'll put on my new shoes.
+verbs_daily	かぶる	かぶる	to wear (a hat)	verb-u	なつは ぼうしを かぶります。	夏は帽子をかぶります。	In summer I wear a hat.
+verbs_daily	かける	掛ける	to wear (glasses)	verb-ru	ちちは めがねを かけて います。	父は眼鏡をかけています。	My father wears glasses.
+verbs_daily	しめる	締める	to wear (a tie), to fasten	verb-ru	かいしゃでは ネクタイを しめます。	会社ではネクタイを締めます。	I wear a tie at work.
+verbs_daily	ぬぐ	脱ぐ	to take off (clothes, shoes)	verb-u	げんかんで くつを ぬいで ください。	玄関で靴を脱いでください。	Please take your shoes off at the entrance.
+verbs_daily	すむ	住む	to live (in a place)	verb-u	とうきょうに すんで います。	東京に住んでいます。	I live in Tokyo.
+verbs_daily	はたらく	働く	to work	verb-u	あには ぎんこうで はたらいて います。	兄は銀行で働いています。	My older brother works at a bank.
+verbs_daily	つとめる	勤める	to work for (a company)	verb-ru	ちちは ちいさい かいしゃに つとめて います。	父は小さい会社に勤めています。	My father works for a small company.
+verbs_daily	つかれる	疲れる	to get tired	verb-ru	きょうは とても つかれました。	今日はとても疲れました。	I'm really tired today.
+verbs_daily	やすむ	休む	to rest; to take a day off	verb-u	かぜで がっこうを やすみました。	風邪で学校を休みました。	I stayed home from school with a cold.
+verbs_daily	そうじする	掃除する	to clean	verb-irr	どようびに へやを そうじします。	土曜日に部屋を掃除します。	I clean my room on Saturdays.
+verbs_daily	せんたくする	洗濯する	to do the laundry	verb-irr	にちようびの あさに せんたくします。	日曜日の朝に洗濯します。	I do the laundry on Sunday mornings.
+verbs_daily	りょうりする	料理する	to cook	verb-irr	わたしは まいばん りょうりします。	私は毎晩料理します。	I cook every evening.
+verbs_daily	かいものする	買い物する	to go shopping	verb-irr	えきの まえの スーパーで かいものします。	駅の前のスーパーで買い物します。	I shop at the supermarket in front of the station.
+verbs_daily	すう	吸う	to smoke; to breathe in	verb-u	ここで たばこを すわないで ください。	ここでたばこを吸わないでください。	Please don't smoke here.
+verbs_move	いく	行く	to go	verb-u	あした きょうとへ いきます。	明日京都へ行きます。	I'm going to Kyoto tomorrow.
+verbs_move	くる	来る	to come	verb-irr	どようびに ともだちが うちに きます。	土曜日に友達がうちに来ます。	A friend is coming to my place on Saturday.
+verbs_move	かえる	帰る	to go home, to return (home)	verb-u	ろくじに うちへ かえります。	六時にうちへ帰ります。	I go home at six.
+verbs_move	でかける	出かける	to go out	verb-ru	にちようびは かぞくと でかけます。	日曜日は家族と出かけます。	On Sundays I go out with my family.
+verbs_move	でる	出る	to leave, to go out (of)	verb-ru	まいあさ はちじに うちを でます。	毎朝八時にうちを出ます。	I leave home at eight every morning.
+verbs_move	はいる	入る	to enter, to go in	verb-u	ねこが はこに はいりました。	猫が箱に入りました。	The cat got into the box.
+verbs_move	つく	着く	to arrive	verb-u	ひこうきは ごご さんじに つきます。	飛行機は午後三時に着きます。	The plane arrives at 3 p.m.
+verbs_move	あるく	歩く	to walk	verb-u	まいにち えきまで あるきます。	毎日駅まで歩きます。	I walk to the station every day.
+verbs_move	はしる	走る	to run	verb-u	あさ こうえんを はしります。	朝、公園を走ります。	I go running in the park in the morning.
+verbs_move	さんぽする	散歩する	to take a walk	verb-irr	ゆうがた いぬと さんぽします。	夕方、犬と散歩します。	In the evening I take the dog for a walk.
+verbs_move	わたる	渡る	to cross	verb-u	あの はしを わたって ください。	あの橋を渡ってください。	Please cross that bridge.
+verbs_move	まがる	曲がる	to turn	verb-u	つぎの かどを みぎに まがって ください。	次の角を右に曲がってください。	Please turn right at the next corner.
+verbs_move	のる	乗る	to get on, to ride	verb-u	とうきょうえきで しんかんせんに のります。	東京駅で新幹線に乗ります。	I get on the shinkansen at Tokyo Station.
+verbs_move	おりる	降りる	to get off	verb-ru	わたしは しぶやで おります。	私は渋谷で降ります。	I get off at Shibuya.
+verbs_move	とまる	止まる	to stop	verb-u	この でんしゃは つぎの えきに とまりません。	この電車は次の駅に止まりません。	This train doesn't stop at the next station.
+verbs_move	およぐ	泳ぐ	to swim	verb-u	なつは うみで およぎます。	夏は海で泳ぎます。	In summer I swim in the sea.
+verbs_move	とぶ	飛ぶ	to fly	verb-u	とりが そらを とんで います。	鳥が空を飛んでいます。	A bird is flying in the sky.
+verbs_move	のぼる	登る	to climb	verb-u	なつやすみに やまに のぼりました。	夏休みに山に登りました。	I climbed a mountain in the summer holidays.
+verbs_move	りょこうする	旅行する	to travel	verb-irr	らいねん にほんを りょこうします。	来年日本を旅行します。	Next year I'll travel around Japan.
+verbs_move	たつ	立つ	to stand (up)	verb-u	みなさん たって ください。	皆さん、立ってください。	Everyone, please stand up.
+verbs_move	すわる	座る	to sit (down)	verb-u	どうぞ この いすに すわって ください。	どうぞこの椅子に座ってください。	Please have a seat on this chair.
+verbs_move	ならぶ	並ぶ	to line up, to stand in line	verb-u	みせの まえに ひとが ならんで います。	店の前に人が並んでいます。	People are lining up in front of the shop.
+verbs_move	いる	いる	to be, to exist (people, animals)	verb-ru	こうえんに こどもが たくさん います。	公園に子供がたくさんいます。	There are lots of children in the park.
+verbs_move	ある	ある	to be, to exist (things)	verb-u	つくえの うえに ほんが あります。	机の上に本があります。	There is a book on the desk.
+verbs_do	する	する	to do	verb-irr	ともだちと テニスを します。	友達とテニスをします。	I play tennis with friends.
+verbs_do	やる	やる	to do (casual)	verb-u	しゅくだいは もう やりましたか？	宿題はもうやりましたか？	Have you done your homework yet?
+verbs_do	つくる	作る	to make	verb-u	ははと ケーキを つくりました。	母とケーキを作りました。	I made a cake with my mother.
+verbs_do	みる	見る	to see, to look at, to watch	verb-ru	こんばん えいがを みます。	今晩映画を見ます。	I'm watching a film tonight.
+verbs_do	みせる	見せる	to show	verb-ru	その しゃしんを みせて ください。	その写真を見せてください。	Please show me that photo.
+verbs_do	きく	聞く	to listen, to hear; to ask	verb-u	でんしゃで おんがくを ききます。	電車で音楽を聞きます。	I listen to music on the train.
+verbs_do	よむ	読む	to read	verb-u	まいあさ しんぶんを よみます。	毎朝新聞を読みます。	I read the newspaper every morning.
+verbs_do	かく	書く	to write	verb-u	ともだちに てがみを かきます。	友達に手紙を書きます。	I'm writing a letter to a friend.
+verbs_do	はなす	話す	to speak, to talk	verb-u	ともだちと にほんごで はなします。	友達と日本語で話します。	I talk with my friends in Japanese.
+verbs_do	いう	言う	to say	verb-u	これは にほんごで なんと いいますか？	これは日本語で何と言いますか？	How do you say this in Japanese?
+verbs_do	べんきょうする	勉強する	to study	verb-irr	まいにち にほんごを べんきょうします。	毎日日本語を勉強します。	I study Japanese every day.
+verbs_do	ならう	習う	to learn (from someone), to take lessons	verb-u	ははに りょうりを ならって います。	母に料理を習っています。	I'm learning to cook from my mother.
+verbs_do	おしえる	教える	to teach; to tell	verb-ru	でんわばんごうを おしえて ください。	電話番号を教えてください。	Please tell me your phone number.
+verbs_do	つかう	使う	to use	verb-u	はしを つかって ごはんを たべます。	箸を使ってご飯を食べます。	I eat rice with chopsticks.
+verbs_do	きる	切る	to cut	verb-u	ナイフで パンを きります。	ナイフでパンを切ります。	I cut the bread with a knife.
+verbs_do	あける	開ける	to open (something)	verb-ru	まどを あけて ください。	窓を開けてください。	Please open the window.
+verbs_do	しめる	閉める	to close, to shut (something)	verb-ru	ドアを しめて ください。	ドアを閉めてください。	Please close the door.
+verbs_do	あく	開く	to open (by itself), to be open	verb-u	ぎんこうは くじに あきます。	銀行は九時に開きます。	The bank opens at nine.
+verbs_do	しまる	閉まる	to close (by itself), to be closed	verb-u	ぎんこうは さんじに しまります。	銀行は三時に閉まります。	The bank closes at three.
+verbs_do	つける	つける	to turn on (a light, a device)	verb-ru	でんきを つけて ください。	電気をつけてください。	Please turn on the light.
+verbs_do	けす	消す	to turn off; to erase	verb-u	テレビを けして ください。	テレビを消してください。	Please turn off the TV.
+verbs_do	きえる	消える	to go out (light), to disappear	verb-ru	へやの でんきが きえました。	部屋の電気が消えました。	The light in the room went out.
+verbs_do	はじめる	始める	to begin, to start (something)	verb-ru	では テストを はじめます。	では、テストを始めます。	All right, let's begin the test.
+verbs_do	はじまる	始まる	to begin (by itself)	verb-u	えいがは しちじに はじまります。	映画は七時に始まります。	The film starts at seven.
+verbs_do	おわる	終わる	to end, to finish	verb-u	しごとは ろくじに おわります。	仕事は六時に終わります。	Work finishes at six.
+verbs_do	おく	置く	to put, to place	verb-u	かばんは ここに おいて ください。	かばんはここに置いてください。	Please put your bag here.
+verbs_do	いれる	入れる	to put in	verb-ru	コーヒーに さとうを いれますか？	コーヒーに砂糖を入れますか？	Do you take sugar in your coffee?
+verbs_do	だす	出す	to take out; to send (a letter)	verb-u	ゆうびんきょくで てがみを だします。	郵便局で手紙を出します。	I'm posting a letter at the post office.
+verbs_do	ならべる	並べる	to line up (things), to arrange	verb-ru	テーブルに おさらを ならべて ください。	テーブルにお皿を並べてください。	Please set out the plates on the table.
+verbs_do	とる	取る	to take, to pass (an object)	verb-u	その しおを とって ください。	その塩を取ってください。	Could you pass me the salt?
+verbs_do	とる	撮る	to take (a photo)	verb-u	ここで しゃしんを とりましょう。	ここで写真を撮りましょう。	Let's take a photo here.
+verbs_do	おす	押す	to push, to press	verb-u	この ボタンを おして ください。	このボタンを押してください。	Please press this button.
+verbs_do	ひく	引く	to pull; to catch (a cold)	verb-u	ドアを ひいて ください。	ドアを引いてください。	Please pull the door.
+verbs_do	うたう	歌う	to sing	verb-u	みんなで うたを うたいました。	みんなで歌を歌いました。	We all sang a song together.
+verbs_do	ひく	弾く	to play (piano, guitar)	verb-u	いもうとは ピアノを ひきます。	妹はピアノを弾きます。	My younger sister plays the piano.
+verbs_do	あそぶ	遊ぶ	to play, to have fun	verb-u	こどもたちが こうえんで あそんで います。	子供たちが公園で遊んでいます。	The children are playing in the park.
+verbs_do	はる	貼る	to stick, to put on (a stamp)	verb-u	ふうとうに きってを はって ください。	封筒に切手を貼ってください。	Please put a stamp on the envelope.
+verbs_more	あげる	あげる	to give	verb-ru	ともだちに はなを あげました。	友達に花をあげました。	I gave my friend some flowers.
+verbs_more	くれる	くれる	to give (to me)	verb-ru	ははが この とけいを くれました。	母がこの時計をくれました。	My mother gave me this watch.
+verbs_more	もらう	もらう	to receive, to get	verb-u	たんじょうびに ちちから ほんを もらいました。	誕生日に父から本をもらいました。	I got a book from my father for my birthday.
+verbs_more	わたす	渡す	to hand (over)	verb-u	この てがみを せんせいに わたして ください。	この手紙を先生に渡してください。	Please give this letter to the teacher.
+verbs_more	かう	買う	to buy	verb-u	デパートで くつを かいました。	デパートで靴を買いました。	I bought shoes at the department store.
+verbs_more	うる	売る	to sell	verb-u	あの みせは ふるい ほんを うって います。	あの店は古い本を売っています。	That shop sells second-hand books.
+verbs_more	かす	貸す	to lend	verb-u	ペンを かして ください。	ペンを貸してください。	Could you lend me a pen?
+verbs_more	かりる	借りる	to borrow	verb-ru	としょかんで ほんを かりました。	図書館で本を借りました。	I borrowed a book from the library.
+verbs_more	かえす	返す	to give back, to return (a thing)	verb-u	あした としょかんに ほんを かえします。	明日図書館に本を返します。	I'll take the book back to the library tomorrow.
+verbs_more	もつ	持つ	to hold, to have, to carry	verb-u	かさを もって いますか？	傘を持っていますか？	Do you have an umbrella?
+verbs_more	いる	要る	to need	verb-u	ふくろは いりますか？	袋は要りますか？	Do you need a bag?
+verbs_more	かかる	かかる	to take (time, money)	verb-u	えきまで じゅうごふん かかります。	駅まで十五分かかります。	It takes fifteen minutes to the station.
+verbs_more	まつ	待つ	to wait	verb-u	えきの まえで まって います。	駅の前で待っています。	I'll be waiting in front of the station.
+verbs_more	あう	会う	to meet	verb-u	にちようびに ともだちに あいます。	日曜日に友達に会います。	I'm meeting a friend on Sunday.
+verbs_more	よぶ	呼ぶ	to call (out), to invite	verb-u	タクシーを よんで ください。	タクシーを呼んでください。	Please call a taxi.
+verbs_more	かける	掛ける	to call (on the phone)	verb-ru	あとで でんわを かけます。	あとで電話をかけます。	I'll call you later.
+verbs_more	たのむ	頼む	to ask (a favour), to request	verb-u	ははに かいものを たのみました。	母に買い物を頼みました。	I asked my mother to do the shopping.
+verbs_more	こたえる	答える	to answer	verb-ru	せんせいの しつもんに こたえます。	先生の質問に答えます。	I answer the teacher's question.
+verbs_more	しる	知る	to know	verb-u	あの ひとを しって いますか？	あの人を知っていますか？	Do you know that person?
+verbs_more	わかる	分かる	to understand	verb-u	にほんごが すこし わかります。	日本語が少し分かります。	I understand a little Japanese.
+verbs_more	できる	できる	to be able to, can	verb-ru	あには りょうりが できます。	兄は料理ができます。	My older brother can cook.
+verbs_more	おもう	思う	to think	verb-u	あしたは あめが ふると おもいます。	明日は雨が降ると思います。	I think it will rain tomorrow.
+verbs_more	おぼえる	覚える	to memorize, to remember	verb-ru	まいにち あたらしい ことばを おぼえます。	毎日新しい言葉を覚えます。	I learn new words by heart every day.
+verbs_more	わすれる	忘れる	to forget, to leave behind	verb-ru	でんしゃに かさを わすれました。	電車に傘を忘れました。	I left my umbrella on the train.
+verbs_more	なくす	なくす	to lose	verb-u	かぎを なくしました。	鍵をなくしました。	I lost my key.
+verbs_more	こまる	困る	to be in trouble, to be stuck	verb-u	さいふを なくして こまって います。	財布をなくして困っています。	I lost my wallet and I'm in trouble.
+verbs_more	ちがう	違う	to be different, to be wrong	verb-u	その こたえは ちがいます。	その答えは違います。	That answer is wrong.
+verbs_more	なる	なる	to become	verb-u	らいねん はたちに なります。	来年二十歳になります。	I'll turn twenty next year.
+verbs_more	うまれる	生まれる	to be born	verb-ru	いもうとは はるに うまれました。	妹は春に生まれました。	My younger sister was born in spring.
+verbs_more	けっこんする	結婚する	to get married	verb-irr	あねは らいげつ けっこんします。	姉は来月結婚します。	My older sister is getting married next month.
+verbs_more	しぬ	死ぬ	to die	verb-u	うちの ねこが きょねん しにました。	うちの猫が去年死にました。	Our cat died last year.
+verbs_more	なく	泣く	to cry	verb-u	あかちゃんが ないて います。	赤ちゃんが泣いています。	The baby is crying.
+verbs_more	なく	鳴く	to make a sound (animals), to sing (birds)	verb-u	とりが きれいな こえで ないて います。	鳥がきれいな声で鳴いています。	The birds are singing beautifully.
+verbs_more	はれる	晴れる	to clear up, to be sunny	verb-ru	あしたは はれるでしょう。	明日は晴れるでしょう。	It will probably be sunny tomorrow.
+verbs_more	くもる	曇る	to get cloudy	verb-u	きょうは くもって います。	今日は曇っています。	It's cloudy today.
+verbs_more	ふる	降る	to fall (rain, snow)	verb-u	そとは あめが ふって います。	外は雨が降っています。	It's raining outside.
+verbs_more	さす	差す	to put up (an umbrella)	verb-u	あめの ひは かさを さします。	雨の日は傘をさします。	On rainy days I put up an umbrella.
+verbs_more	ふく	吹く	to blow (wind)	verb-u	きょうは つよい かぜが ふいて います。	今日は強い風が吹いています。	A strong wind is blowing today.
+verbs_more	さく	咲く	to bloom	verb-u	はるに さくらが さきます。	春に桜が咲きます。	Cherry blossoms bloom in spring.
+adj_things	おおきい	大きい	big	adj-i	あの ビルは とても おおきいです。	あのビルはとても大きいです。	That building is very big.
+adj_things	ちいさい	小さい	small	adj-i	この ねこは まだ ちいさいです。	この猫はまだ小さいです。	This cat is still small.
+adj_things	たかい	高い	expensive; tall, high	adj-i	この とけいは とても たかいです。	この時計はとても高いです。	This watch is very expensive.
+adj_things	ひくい	低い	low, short (height)	adj-i	この つくえは ひくいです。	この机は低いです。	This desk is low.
+adj_things	やすい	安い	cheap	adj-i	この みせの やさいは やすいです。	この店の野菜は安いです。	The vegetables in this shop are cheap.
+adj_things	ながい	長い	long	adj-i	この かわは とても ながいです。	この川はとても長いです。	This river is very long.
+adj_things	みじかい	短い	short (length)	adj-i	この ズボンは みじかいです。	このズボンは短いです。	These trousers are short.
+adj_things	あたらしい	新しい	new	adj-i	この くるまは まだ あたらしいです。	この車はまだ新しいです。	This car is still new.
+adj_things	ふるい	古い	old (things)	adj-i	この おてらは とても ふるいです。	このお寺はとても古いです。	This temple is very old.
+adj_things	ひろい	広い	wide, spacious	adj-i	あたらしい へやは ひろいです。	新しい部屋は広いです。	My new room is spacious.
+adj_things	せまい	狭い	narrow, small (room)	adj-i	とうきょうの アパートは せまいです。	東京のアパートは狭いです。	Apartments in Tokyo are small.
+adj_things	おもい	重い	heavy	adj-i	この かばんは おもいです。	このかばんは重いです。	This bag is heavy.
+adj_things	かるい	軽い	light (not heavy)	adj-i	この パソコンは とても かるいです。	このパソコンはとても軽いです。	This laptop is very light.
+adj_things	とおい	遠い	far	adj-i	えきは ここから とおいですか？	駅はここから遠いですか？	Is the station far from here?
+adj_things	ちかい	近い	near, close	adj-i	わたしの うちは えきから ちかいです。	私のうちは駅から近いです。	My home is close to the station.
+adj_things	はやい	速い	fast	adj-i	しんかんせんは とても はやいです。	新幹線はとても速いです。	The shinkansen is very fast.
+adj_things	おそい	遅い	slow; late	adj-i	この バスは とても おそいです。	このバスはとても遅いです。	This bus is very slow.
+adj_things	はやい	早い	early	adj-i	ちちは あさが はやいです。	父は朝が早いです。	My father is an early riser.
+adj_things	あつい	暑い	hot (weather)	adj-i	とうきょうの なつは とても あついです。	東京の夏はとても暑いです。	Summer in Tokyo is very hot.
+adj_things	さむい	寒い	cold (weather)	adj-i	きょうは さむいですね。	今日は寒いですね。	It's cold today, isn't it?
+adj_things	あたたかい	暖かい	warm	adj-i	はるは あたたかいです。	春は暖かいです。	Spring is warm.
+adj_things	すずしい	涼しい	cool	adj-i	あきは すずしいです。	秋は涼しいです。	Autumn is cool.
+adj_things	あつい	熱い	hot (to the touch)	adj-i	この おちゃは あついです。	このお茶は熱いです。	This tea is hot.
+adj_things	つめたい	冷たい	cold (to the touch)	adj-i	つめたい みずを ください。	冷たい水をください。	Cold water, please.
+adj_things	あかるい	明るい	bright, light	adj-i	この へやは あかるいです。	この部屋は明るいです。	This room is bright.
+adj_things	くらい	暗い	dark	adj-i	よるの こうえんは くらいです。	夜の公園は暗いです。	The park is dark at night.
+adj_things	おおい	多い	many, a lot	adj-i	とうきょうは ひとが おおいです。	東京は人が多いです。	There are a lot of people in Tokyo.
+adj_things	すくない	少ない	few, little	adj-i	この まちは ひとが すくないです。	この町は人が少ないです。	There are few people in this town.
+adj_things	あつい	厚い	thick (book, wall)	adj-i	この じしょは とても あついです。	この辞書はとても厚いです。	This dictionary is very thick.
+adj_things	うすい	薄い	thin; weak (drink)	adj-i	この ほんは うすくて かるいです。	この本は薄くて軽いです。	This book is thin and light.
+adj_things	ふとい	太い	thick, fat (round things)	adj-i	この きは とても ふといです。	この木はとても太いです。	This tree has a very thick trunk.
+adj_things	ほそい	細い	thin, slender, narrow	adj-i	この みちは ほそいです。	この道は細いです。	This road is narrow.
+adj_things	まるい	丸い	round	adj-i	まるい テーブルを かいました。	丸いテーブルを買いました。	I bought a round table.
+adj_things	つよい	強い	strong	adj-i	あの チームは とても つよいです。	あのチームはとても強いです。	That team is very strong.
+adj_things	よわい	弱い	weak	adj-i	わたしたちの チームは まだ よわいです。	私たちのチームはまだ弱いです。	Our team is still weak.
+adj_things	あかい	赤い	red	adj-i	あかい りんごを みっつ ください。	赤いりんごを三つください。	Three red apples, please.
+adj_things	あおい	青い	blue	adj-i	きょうは そらが あおいです。	今日は空が青いです。	The sky is blue today.
+adj_things	しろい	白い	white	adj-i	ふゆの ふじさんは しろいです。	冬の富士山は白いです。	Mt. Fuji is white in winter.
+adj_things	くろい	黒い	black	adj-i	くろい かばんを もって います。	黒いかばんを持っています。	I have a black bag.
+adj_things	きいろい	黄色い	yellow	adj-i	きいろい はなが さいて います。	黄色い花が咲いています。	Yellow flowers are blooming.
+adj_things	ちゃいろい	茶色い	brown	adj-i	ちゃいろい くつを はいて います。	茶色い靴を履いています。	I'm wearing brown shoes.
+adj_feel	いい	いい	good (also よい)	adj-i	きょうは いい てんきですね。	今日はいい天気ですね。	Nice weather today, isn't it?
+adj_feel	わるい	悪い	bad	adj-i	たばこは からだに わるいです。	たばこは体に悪いです。	Smoking is bad for your health.
+adj_feel	おいしい	おいしい	delicious, tasty	adj-i	コンビニの おにぎりは おいしいです。	コンビニのおにぎりはおいしいです。	Convenience store rice balls are tasty.
+adj_feel	まずい	まずい	bad-tasting	adj-i	この コーヒーは まずいです。	このコーヒーはまずいです。	This coffee tastes awful.
+adj_feel	あまい	甘い	sweet	adj-i	この ケーキは とても あまいです。	このケーキはとても甘いです。	This cake is very sweet.
+adj_feel	からい	辛い	spicy, hot	adj-i	この カレーは からいです。	このカレーは辛いです。	This curry is spicy.
+adj_feel	たのしい	楽しい	fun, enjoyable	adj-i	きのうの パーティーは たのしかったです。	昨日のパーティーは楽しかったです。	Yesterday's party was fun.
+adj_feel	おもしろい	面白い	interesting, funny	adj-i	この まんがは とても おもしろいです。	この漫画はとても面白いです。	This manga is really interesting.
+adj_feel	つまらない	つまらない	boring	adj-i	その えいがは つまらなかったです。	その映画はつまらなかったです。	That film was boring.
+adj_feel	うれしい	うれしい	happy, glad	adj-i	うれしい ニュースが あります。	うれしいニュースがあります。	I have some happy news.
+adj_feel	かなしい	悲しい	sad	adj-i	きのう かなしい えいがを みました。	昨日悲しい映画を見ました。	I watched a sad film yesterday.
+adj_feel	こわい	怖い	scary; afraid	adj-i	わたしは いぬが こわいです。	私は犬が怖いです。	I'm scared of dogs.
+adj_feel	いそがしい	忙しい	busy	adj-i	きょうは しごとが いそがしいです。	今日は仕事が忙しいです。	I'm busy with work today.
+adj_feel	むずかしい	難しい	difficult	adj-i	かんじは むずかしいです。	漢字は難しいです。	Kanji is difficult.
+adj_feel	やさしい	易しい	easy	adj-i	きょうの テストは やさしかったです。	今日のテストは易しかったです。	Today's test was easy.
+adj_feel	やさしい	優しい	kind, gentle	adj-i	わたしの せんせいは とても やさしいです。	私の先生はとても優しいです。	My teacher is very kind.
+adj_feel	かわいい	かわいい	cute	adj-i	その ぼうしは かわいいですね。	その帽子はかわいいですね。	That hat is cute!
+adj_feel	わかい	若い	young	adj-i	この まちは わかい ひとが おおいです。	この町は若い人が多いです。	There are lots of young people in this town.
+adj_feel	いたい	痛い	painful, sore	adj-i	あさから あたまが いたいです。	朝から頭が痛いです。	I've had a headache since this morning.
+adj_feel	ほしい	欲しい	wanted, (I) want (a thing)	adj-i	あたらしい くるまが ほしいです。	新しい車が欲しいです。	I want a new car.
+adj_feel	あぶない	危ない	dangerous	adj-i	この はしは ふるくて あぶないです。	この橋は古くて危ないです。	This bridge is old and dangerous.
+adj_feel	うるさい	うるさい	noisy, annoying	adj-i	となりの へやが うるさいです。	隣の部屋がうるさいです。	The room next door is noisy.
+adj_feel	きたない	汚い	dirty	adj-i	おとうとの へやは きたないです。	弟の部屋は汚いです。	My younger brother's room is dirty.
+adj_na	すき	好き	liked, (I) like	adj-na	わたしは ねこが すきです。	私は猫が好きです。	I like cats.
+adj_na	だいすき	大好き	loved, (I) really like	adj-na	わたしは すしが だいすきです。	私はすしが大好きです。	I love sushi.
+adj_na	きらい	嫌い	disliked, (I) don't like	adj-na	おとうとは やさいが きらいです。	弟は野菜が嫌いです。	My younger brother doesn't like vegetables.
+adj_na	いや	いや	unpleasant, (I) don't want	adj-na	あめの ひは いやですね。	雨の日はいやですね。	Rainy days are horrible, aren't they?
+adj_na	じょうず	上手	good at, skilful	adj-na	あねは りょうりが じょうずです。	姉は料理が上手です。	My older sister is a good cook.
+adj_na	へた	下手	bad at, unskilful	adj-na	わたしは うたが へたです。	私は歌が下手です。	I'm bad at singing.
+adj_na	げんき	元気	healthy, well, full of energy	adj-na	うちの いぬは いつも げんきです。	うちの犬はいつも元気です。	Our dog is always full of energy.
+adj_na	じょうぶ	丈夫	strong, sturdy; healthy	adj-na	この かばんは とても じょうぶです。	このかばんはとても丈夫です。	This bag is very sturdy.
+adj_na	しずか	静か	quiet	adj-na	としょかんでは しずかに して ください。	図書館では静かにしてください。	Please be quiet in the library.
+adj_na	にぎやか	にぎやか	lively, busy (place)	adj-na	よるの しんじゅくは にぎやかです。	夜の新宿はにぎやかです。	Shinjuku is lively at night.
+adj_na	きれい	きれい	pretty, beautiful; clean	adj-na	ふじさんは きれいですね。	富士山はきれいですね。	Mt. Fuji is beautiful, isn't it?
+adj_na	ゆうめい	有名	famous	adj-na	この みせの ラーメンは ゆうめいです。	この店のラーメンは有名です。	This shop's ramen is famous.
+adj_na	りっぱ	立派	splendid, fine, impressive	adj-na	りっぱな いえですね。	立派な家ですね。	What a splendid house!
+adj_na	しんせつ	親切	kind (to others), helpful	adj-na	えきの ひとは とても しんせつでした。	駅の人はとても親切でした。	The station staff were very kind.
+adj_na	べんり	便利	convenient, handy	adj-na	コンビニは とても べんりです。	コンビニはとても便利です。	Convenience stores are very handy.
+adj_na	ひま	暇	free (not busy)	adj-na	あしたは ひまですか？	明日は暇ですか？	Are you free tomorrow?
+adj_na	たいへん	大変	hard, tough	adj-na	しごとは たいへんですが たのしいです。	仕事は大変ですが楽しいです。	Work is hard, but fun.
+adj_na	たいせつ	大切	important, precious	adj-na	これは たいせつな しゃしんです。	これは大切な写真です。	This is a precious photo.
+adj_na	だいじょうぶ	大丈夫	all right, okay	adj-na	ひとりで だいじょうぶですか？	一人で大丈夫ですか？	Will you be all right on your own?
+adj_na	だめ	だめ	no good, not allowed	adj-na	この ペンは もう だめです。	このペンはもうだめです。	This pen is no good anymore.
+adj_na	けっこう	結構	fine, enough (no thank you)	adj-na	おちゃは もう けっこうです。	お茶はもう結構です。	No more tea for me, thank you.
+adj_na	いろいろ	いろいろ	various	adj-na	いろいろな くにの ひとが います。	いろいろな国の人がいます。	There are people from various countries.
+adj_na	おなじ	同じ	same	adj-na	わたしたちは おなじ クラスです。	私たちは同じクラスです。	We're in the same class.

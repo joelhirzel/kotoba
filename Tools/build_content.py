@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Builds Kotoba/Resources/content.json from the TSV sources in Data/.
+
+Data/lists.tsv        the N5 lists (id, title, kana, writer)
+Data/n5/*.tsv         N5 words: list_id kana kanji english pos example_kana example_kanji example_en
+Data/extra/*.tsv   extra word lists (Japanese, English with the reading in brackets)
+Data/extra_readings.tsv  readings for extra kanji words exported without one
+
+Run from the project folder:  python3 Tools/build_content.py
+"""
+import csv
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "Data"
+OUT = ROOT / "Kotoba" / "Resources" / "content.json"
+
+# Learning order of the N5 lists, with an SF Symbol and colour each.
+N5_ORDER = [
+    ("greetings", "hand.wave.fill", "sakura"),
+    ("people", "person.2.fill", "lavender"),
+    ("family", "figure.2.and.child.holdinghands", "persimmon"),
+    ("numbers", "number", "sky"),
+    ("time", "clock.fill", "sky"),
+    ("food", "fork.knife", "matcha"),
+    ("verbs_daily", "sunrise.fill", "yuzu"),
+    ("adj_things", "scalemass.fill", "teal"),
+    ("home", "house.fill", "persimmon"),
+    ("things", "bag.fill", "lavender"),
+    ("questions", "questionmark.bubble.fill", "sakura"),
+    ("verbs_move", "figure.walk", "teal"),
+    ("town", "building.2.fill", "yuzu"),
+    ("travel", "tram.fill", "sky"),
+    ("position", "arrow.up.and.down.and.arrow.left.and.right", "teal"),
+    ("calendar", "calendar", "sky"),
+    ("counting", "list.number", "lavender"),
+    ("adj_feel", "face.smiling", "sakura"),
+    ("adj_na", "sparkles", "lavender"),
+    ("body", "heart.fill", "persimmon"),
+    ("clothes", "tshirt.fill", "sakura"),
+    ("nature", "cloud.sun.fill", "matcha"),
+    ("school", "book.fill", "yuzu"),
+    ("work", "briefcase.fill", "teal"),
+    ("verbs_do", "hammer.fill", "persimmon"),
+    ("verbs_more", "gift.fill", "sakura"),
+    ("adverbs", "slider.horizontal.3", "lavender"),
+    ("linking", "link", "teal"),
+]
+MM_COLORS = ["lavender", "matcha", "sky", "persimmon", "yuzu", "sakura", "teal"]
+
+# Single kanji the voice could read several ways on their own: say the kana instead.
+AMBIGUOUS = set("方側辺間先背日月上下中前後外今人生分本何年時円家色所物者気金戸角門店国後北南東西右左元")
+
+KANJI = re.compile(r"[一-鿿㐀-䶿々]")
+KANA_ONLY = re.compile(r"^[぀-ヿ・ー\s、,]+$")
+
+problems = []
+
+
+def read_tsv(path):
+    with open(path, encoding="utf-8") as f:
+        return list(csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
+
+
+def word_id(kana, kanji):
+    return f"{kana}|{kanji or kana}"
+
+
+def build():
+    lists_meta = {r[0]: r for r in read_tsv(DATA / "lists.tsv")[1:] if r}
+    words = {}  # id -> word dict
+    list_words = {lid: [] for lid, _, _ in N5_ORDER}
+    owner = {}  # word id -> list id
+
+    rank = {lid: i for i, (lid, _, _) in enumerate(N5_ORDER)}
+    rows = []
+    for path in sorted((DATA / "n5").glob("*.tsv")):
+        for n, r in enumerate(read_tsv(path)[1:], start=2):
+            if not r or not "".join(r).strip():
+                continue
+            if len(r) != 8:
+                problems.append(f"{path.name}:{n} has {len(r)} fields")
+                continue
+            rows.append((path.name, n, [c.strip() for c in r]))
+
+    # Earlier lists in learning order win when two writers listed the same word.
+    for fname, n, (lid, kana, kanji, en, pos, ex_kana, ex_kanji, ex_en) in sorted(
+        rows, key=lambda x: (rank.get(x[2][0], 99), x[0], x[1])
+    ):
+        if lid not in list_words:
+            problems.append(f"{fname}:{n} unknown list {lid}")
+            continue
+        if KANJI.search(kana) or KANJI.search(ex_kana):
+            problems.append(f"{fname}:{n} kanji in kana field: {kana} / {ex_kana}")
+        kanji = kanji if kanji and kanji != kana else None
+        wid = word_id(kana, kanji)
+        if wid in words:
+            if words[wid]["en"] != en:
+                # Same spelling, different meaning: keep both.
+                wid = f"{wid}|{en}"
+            else:
+                problems.append(f"duplicate {kana} ({en}) in {lid}, kept in {owner[wid]}")
+                continue
+        words[wid] = {
+            "id": wid,
+            "kana": kana,
+            "kanji": kanji,
+            "en": en,
+            "pos": pos or None,
+            "ex": {"kana": ex_kana, "kanji": ex_kanji or ex_kana.replace(" ", ""), "en": ex_en} if ex_kana else None,
+            "tags": [],
+            "say": kana if kanji and kanji in AMBIGUOUS else None,
+        }
+        owner[wid] = lid
+        list_words[lid].append(wid)
+
+    lists = []
+    for lid, symbol, color in N5_ORDER:
+        meta = lists_meta.get(lid)
+        if not meta:
+            problems.append(f"list {lid} missing from lists.tsv")
+            continue
+        if not list_words[lid]:
+            problems.append(f"list {lid} has no words yet")
+            continue
+        lists.append({
+            "id": lid, "title": meta[1], "kana": meta[2], "section": "n5",
+            "symbol": symbol, "color": color, "words": list_words[lid],
+        })
+
+    # Extra words
+    by_kanji = {}
+    by_kana = {}
+    for w in words.values():
+        if w["kanji"]:
+            by_kanji.setdefault(w["kanji"], []).append(w)
+        by_kana.setdefault(w["kana"], []).append(w)
+
+    readings_path = DATA / "extra_readings.tsv"
+    extra_readings = {}
+    if readings_path.exists():
+        for r in read_tsv(readings_path)[1:]:
+            if len(r) >= 2:
+                extra_readings[r[0]] = r[1]
+
+    files = sorted((DATA / "extra").glob("extra-japanese-english*.tsv"),
+                   key=lambda p: int(re.search(r"-(\d+)\.tsv$", p.name).group(1)) if re.search(r"-(\d+)\.tsv$", p.name) else 1)
+    missing_readings = []
+    stats = {"matched": 0, "new": 0, "kanji_cards": 0}
+    for i, path in enumerate(files, start=1):
+        ids = []
+        for r in read_tsv(path):
+            if len(r) < 2 or not r[0].strip():
+                continue
+            jp, en = r[0].strip(), r[1].strip()
+            reading = None
+            m = re.match(r"^(.*?)\s*\(([^()]*)\)\s*$", en)
+            if m and KANA_ONLY.match(m.group(2)):
+                en, reading = m.group(1).strip(), re.split(r"[,、]\s*", m.group(2))[0].strip()
+            if len(jp) == 1 and KANJI.match(jp):
+                stats["kanji_cards"] += 1
+                continue  # single-kanji cards: not words
+            if KANJI.search(jp):
+                kanji, kana = jp, reading or extra_readings.get(jp)
+                cand = by_kanji.get(jp, [])
+                if not kana and len(cand) >= 1:
+                    kana = cand[0]["kana"]
+                if not kana:
+                    missing_readings.append((jp, en))
+                    continue
+            else:
+                kanji, kana = None, jp
+            match = None
+            if kanji:
+                match = next((w for w in by_kanji.get(kanji, []) if w["kana"] == kana), None)
+            else:
+                cands = by_kana.get(kana, [])
+                if len(cands) == 1:
+                    match = cands[0]
+                elif cands:
+                    words_en = set(re.findall(r"[a-z]+", en.lower()))
+                    match = next((w for w in cands if words_en & set(re.findall(r"[a-z]+", w["en"].lower()))), None)
+            if match:
+                if "extra" not in match["tags"]:
+                    match["tags"].append("extra")
+                wid = match["id"]
+                stats["matched"] += 1
+            else:
+                wid = "mm:" + word_id(kana, kanji)
+                if wid not in words:
+                    words[wid] = {"id": wid, "kana": kana, "kanji": kanji, "en": en, "pos": None, "ex": None, "tags": ["extra"]}
+                    stats["new"] += 1
+            if wid not in ids:
+                ids.append(wid)
+        if ids:
+            lists.append({
+                "id": f"extra-{i}", "title": f"Extra words {i}", "kana": f"ことば {i}", "section": "extra",
+                "symbol": "square.stack.3d.up.fill", "color": MM_COLORS[(i - 1) % len(MM_COLORS)], "words": ids,
+            })
+
+    used = {wid for l in lists for wid in l["words"]}
+    out_words = []
+    for w in words.values():
+        if w["id"] not in used:
+            continue
+        w = {k: v for k, v in w.items() if v not in (None, [])}
+        out_words.append(w)
+
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps({"lists": lists, "words": out_words}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    n5 = sum(len(l["words"]) for l in lists if l["section"] == "n5")
+    print(f"N5: {n5} words in {sum(1 for l in lists if l['section'] == 'n5')} lists")
+    for l in lists:
+        if l["section"] == "n5":
+            print(f"  {l['id']:<12} {len(l['words'])}")
+    print(f"Extra words: {sum(1 for l in lists if l['section'] == 'extra')} lists, "
+          f"{stats['matched']} rows matched to N5 words, {stats['new']} extra words, {stats['kanji_cards']} single-kanji cards skipped")
+    if missing_readings:
+        print(f"Extra words without a reading ({len(missing_readings)}), add them to Data/extra_readings.tsv:")
+        for jp, en in missing_readings:
+            print(f"  {jp}\t{en}")
+    for p in problems:
+        print("!", p)
+    print(f"Wrote {OUT.relative_to(ROOT)} ({OUT.stat().st_size // 1024} KB)")
+
+
+if __name__ == "__main__":
+    build()
+    sys.exit(0)

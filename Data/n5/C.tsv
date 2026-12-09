@@ -1,0 +1,200 @@
+list_id	kana	kanji	english	pos	example_kana	example_kanji	example_en
+clothes	ふく	服	clothes	noun	あたらしい ふくを きて、パーティーに いきます。	新しい服を着て、パーティーに行きます。	I'm putting on new clothes and going to a party.
+clothes	ようふく	洋服	clothes (western-style)	noun	この みせの ようふくは たかいです。	この店の洋服は高いです。	The clothes in this shop are expensive.
+clothes	ぼうし	帽子	hat, cap	noun	なつは ぼうしを かぶって ください。	夏は帽子をかぶってください。	Please wear a hat in summer.
+clothes	めがね	眼鏡	glasses	noun	あには めがねを かけて います。	兄は眼鏡をかけています。	My older brother wears glasses.
+clothes	シャツ	シャツ	shirt	noun	しろい シャツを きて います。	白いシャツを着ています。	I'm wearing a white shirt.
+clothes	ワイシャツ	ワイシャツ	dress shirt, business shirt	noun	かいしゃには ワイシャツを きて いきます。	会社にはワイシャツを着て行きます。	I wear a dress shirt to the office.
+clothes	ネクタイ	ネクタイ	tie, necktie	noun	あおい ネクタイを しめて います。	青いネクタイを締めています。	He's wearing a blue tie.
+clothes	せびろ	背広	business suit (men's)	noun	ちちは まいにち せびろを きます。	父は毎日背広を着ます。	My father wears a suit every day.
+clothes	セーター	セーター	sweater, jumper	noun	ははに あかい セーターを もらいました。	母に赤いセーターをもらいました。	I got a red sweater from my mother.
+clothes	うわぎ	上着	jacket, outer layer	noun	へやの なかでは うわぎを ぬいで ください。	部屋の中では上着を脱いでください。	Please take off your jacket indoors.
+clothes	コート	コート	coat	noun	そとは さむいですから、コートを きて ください。	外は寒いですから、コートを着てください。	It's cold outside, so please wear a coat.
+clothes	ズボン	ズボン	trousers, pants	noun	この ズボンは すこし ながいです。	このズボンは少し長いです。	These trousers are a bit long.
+clothes	スカート	スカート	skirt	noun	あねは みじかい スカートを はいて います。	姉は短いスカートをはいています。	My older sister is wearing a short skirt.
+clothes	くつした	靴下	socks	noun	ふゆは くつしたを はいて ねます。	冬は靴下を履いて寝ます。	In winter I sleep with socks on.
+clothes	くつ	靴	shoes	noun	いえに はいる まえに、くつを ぬぎます。	家に入る前に、靴を脱ぎます。	You take off your shoes before going into a house.
+clothes	スリッパ	スリッパ	slippers	noun	トイレには トイレの スリッパが あります。	トイレにはトイレのスリッパがあります。	The toilet has its own toilet slippers.
+clothes	ポケット	ポケット	pocket	noun	かぎは ポケットの なかに あります。	鍵はポケットの中にあります。	The key is in my pocket.
+clothes	ボタン	ボタン	button	noun	シャツの ボタンが ひとつ ありません。	シャツのボタンが一つありません。	A button is missing from my shirt.
+clothes	ハンカチ	ハンカチ	handkerchief	noun	にほんでは いつも ハンカチを もって います。	日本ではいつもハンカチを持っています。	In Japan I always carry a handkerchief.
+clothes	いろ	色	colour	noun	すきな いろは なんですか。	好きな色は何ですか。	What's your favourite colour?
+clothes	あか	赤	red	noun	わたしの くるまは あかです。	私の車は赤です。	My car is red.
+clothes	あお	青	blue, green (traffic lights)	noun	うみの あおが きれいです。	海の青がきれいです。	The blue of the sea is beautiful.
+clothes	きいろ	黄色	yellow	noun	バナナは きいろです。	バナナは黄色です。	Bananas are yellow.
+clothes	みどり	緑	green	noun	はるの やまは みどりが きれいです。	春の山は緑がきれいです。	The mountains are a lovely green in spring.
+clothes	しろ	白	white	noun	ゆきの いろは しろです。	雪の色は白です。	Snow is white.
+clothes	くろ	黒	black	noun	おまわりさんの くるまは しろと くろです。	おまわりさんの車は白と黒です。	Police cars are white and black.
+clothes	ちゃいろ	茶色	brown	noun	ちゃいろの くつを かいました。	茶色の靴を買いました。	I bought brown shoes.
+nature	てんき	天気	weather	noun	きょうは いい てんきですね。	今日はいい天気ですね。	Nice weather today, isn't it?
+nature	はれ	晴れ	sunny weather, clear skies	noun	あしたは はれでしょう。	明日は晴れでしょう。	It will probably be sunny tomorrow.
+nature	くもり	曇り	cloudy weather	noun	けさは くもりでしたが、ひるから はれました。	今朝は曇りでしたが、昼から晴れました。	It was cloudy this morning, but it cleared up at noon.
+nature	あめ	雨	rain	noun	あめが ふって いますから、かさを もって いきます。	雨が降っていますから、傘を持って行きます。	It's raining, so I'll take an umbrella.
+nature	ゆき	雪	snow	noun	きのうは ゆきが たくさん ふりました。	昨日は雪がたくさん降りました。	A lot of snow fell yesterday.
+nature	かぜ	風	wind	noun	きょうは かぜが つよいです。	今日は風が強いです。	The wind is strong today.
+nature	そら	空	sky	noun	そらが あおくて きれいです。	空が青くてきれいです。	The sky is blue and beautiful.
+nature	はる	春	spring	noun	にほんの はるは さくらが きれいです。	日本の春は桜がきれいです。	In spring the cherry blossoms in Japan are beautiful.
+nature	なつ	夏	summer	noun	とうきょうの なつは とても あついです。	東京の夏はとても暑いです。	Summers in Tokyo are very hot.
+nature	あき	秋	autumn, fall	noun	あきは すずしくて いいですね。	秋は涼しくていいですね。	Autumn is nice and cool, isn't it?
+nature	ふゆ	冬	winter	noun	スイスの ふゆは とても さむいです。	スイスの冬はとても寒いです。	Winters in Switzerland are very cold.
+nature	やま	山	mountain	noun	にちようびに やまに のぼりました。	日曜日に山に登りました。	I climbed a mountain on Sunday.
+nature	かわ	川	river	noun	こどもたちが かわで あそんで います。	子供たちが川で遊んでいます。	Children are playing in the river.
+nature	うみ	海	sea, ocean	noun	なつやすみに うみへ いきたいです。	夏休みに海へ行きたいです。	I want to go to the sea in the summer holidays.
+nature	いけ	池	pond	noun	こうえんに おおきな いけが あります。	公園に大きな池があります。	There's a big pond in the park.
+nature	き	木	tree	noun	きの したで おべんとうを たべました。	木の下でお弁当を食べました。	We ate our packed lunches under a tree.
+nature	はな	花	flower	noun	ははに はなを あげました。	母に花をあげました。	I gave my mother flowers.
+nature	どうぶつ	動物	animal	noun	こどもは どうぶつが だいすきです。	子供は動物が大好きです。	Children love animals.
+nature	いぬ	犬	dog	noun	まいあさ いぬと さんぽを します。	毎朝犬と散歩をします。	I go for a walk with my dog every morning.
+nature	ねこ	猫	cat	noun	ねこが いすの うえで ねて います。	猫が椅子の上で寝ています。	The cat is sleeping on the chair.
+nature	とり	鳥	bird	noun	あさ、とりが ないて います。	朝、鳥が鳴いています。	The birds are singing this morning.
+nature	さかな	魚	fish	noun	いけに あかい さかなが います。	池に赤い魚がいます。	There are red fish in the pond.
+nature	ペット	ペット	pet	noun	わたしの ペットは ちいさい いぬです。	私のペットは小さい犬です。	My pet is a small dog.
+school	がっこう	学校	school	noun	がっこうは はちじはんに はじまります。	学校は8時半に始まります。	School starts at 8:30.
+school	だいがく	大学	university, college	noun	ちちと ははは だいがくで あいました。	父と母は大学で会いました。	My parents met at university.
+school	きょうしつ	教室	classroom	noun	きょうしつに がくせいが にじゅうにん います。	教室に学生が20人います。	There are twenty students in the classroom.
+school	クラス	クラス	class (group of students)	noun	わたしの クラスには いろいろな くにの ひとが います。	私のクラスにはいろいろな国の人がいます。	There are people from many countries in my class.
+school	せんせい	先生	teacher (also for doctors)	noun	せんせい、しつもんが あります。	先生、質問があります。	Teacher, I have a question.
+school	がくせい	学生	student	noun	わたしは にほんごがっこうの がくせいです。	私は日本語学校の学生です。	I'm a student at a Japanese language school.
+school	せいと	生徒	pupil (school student)	noun	せんせいが せいとに かんじを おしえて います。	先生が生徒に漢字を教えています。	The teacher is teaching kanji to the pupils.
+school	りゅうがくせい	留学生	international student	noun	らいねん、とうきょうで りゅうがくせいに なります。	来年、東京で留学生になります。	Next year I'll be an international student in Tokyo.
+school	じゅぎょう	授業	class, lesson	noun	じゅぎょうは くじから じゅうにじまでです。	授業は9時から12時までです。	Classes are from nine to twelve.
+school	べんきょう	勉強	study	noun	まいにち にほんごを べんきょうして います。	毎日日本語を勉強しています。	I study Japanese every day.
+school	れんしゅう	練習	practice	noun	まいばん かんじの れんしゅうを します。	毎晩漢字の練習をします。	I practise kanji every evening.
+school	しゅくだい	宿題	homework	noun	しゅくだいを わすれました。	宿題を忘れました。	I forgot my homework.
+school	テスト	テスト	test	noun	テストは あまり むずかしくなかったです。	テストはあまり難しくなかったです。	The test wasn't very difficult.
+school	もんだい	問題	question (on a test), problem	noun	さんばんの もんだいが わかりません。	3番の問題が分かりません。	I don't understand question 3.
+school	しつもん	質問	question (that you ask)	noun	しつもんは ありますか。	質問はありますか。	Are there any questions?
+school	いみ	意味	meaning	noun	この ことばの いみは なんですか。	この言葉の意味は何ですか。	What does this word mean?
+school	ことば	言葉	word, language	noun	あたらしい ことばを ノートに かきます。	新しい言葉をノートに書きます。	I write new words in my notebook.
+school	ご	語	language (after a country name)	suffix	ドイツごと フランスごを はなします。	ドイツ語とフランス語を話します。	I speak German and French.
+school	にほんご	日本語	japanese (language)	noun	にほんごは すこし わかります。	日本語は少し分かります。	I understand a little Japanese.
+school	えいご	英語	english (language)	noun	えいごで いいですか。	英語でいいですか。	Is English OK?
+school	ひらがな	ひらがな	hiragana	noun	なまえを ひらがなで かいて ください。	名前をひらがなで書いてください。	Please write your name in hiragana.
+school	かたかな	カタカナ	katakana	noun	がいこくの ことばは かたかなで かきます。	外国の言葉はカタカナで書きます。	Foreign words are written in katakana.
+school	かんじ	漢字	kanji, chinese characters	noun	かんじは むずかしいですが、おもしろいです。	漢字は難しいですが、面白いです。	Kanji are hard but interesting.
+school	ぶんしょう	文章	text, piece of writing	noun	この ぶんしょうを こえを だして よんで ください。	この文章を声を出して読んでください。	Please read this text aloud.
+school	さくぶん	作文	essay, composition	noun	にほんごで さくぶんを かきました。	日本語で作文を書きました。	I wrote an essay in Japanese.
+school	はなし	話	talk, story	noun	せんせいの はなしは いつも おもしろいです。	先生の話はいつも面白いです。	The teacher's talks are always interesting.
+school	ほん	本	book	noun	としょかんで ほんを にさつ かりました。	図書館で本を2冊借りました。	I borrowed two books from the library.
+school	ページ	ページ	page	noun	じゅうごページを みて ください。	15ページを見てください。	Please look at page 15.
+school	じしょ	辞書	dictionary	noun	この じしょは あついですが、べんりです。	この辞書は厚いですが、便利です。	This dictionary is thick but useful.
+school	じびき	字引	dictionary (old-fashioned word)	noun	おじいさんの じびきは とても ふるいです。	おじいさんの字引はとても古いです。	Grandpa's dictionary is very old.
+school	ノート	ノート	notebook	noun	あたらしい ノートを さんさつ かいました。	新しいノートを3冊買いました。	I bought three new notebooks.
+school	かみ	紙	paper	noun	かみを いちまい ください。	紙を1枚ください。	One sheet of paper, please.
+school	えんぴつ	鉛筆	pencil	noun	テストは えんぴつで かいて ください。	テストは鉛筆で書いてください。	Please write the test in pencil.
+school	ペン	ペン	pen	noun	すみません、ペンを かして ください。	すみません、ペンを貸してください。	Excuse me, could you lend me a pen?
+school	ボールペン	ボールペン	ballpoint pen	noun	この ボールペンは ひゃくえんでした。	このボールペンは100円でした。	This ballpoint pen cost 100 yen.
+school	まんねんひつ	万年筆	fountain pen	noun	ちちに まんねんひつを もらいました。	父に万年筆をもらいました。	My father gave me a fountain pen.
+work	しごと	仕事	work, job	noun	しごとは なんじに おわりますか。	仕事は何時に終わりますか。	What time does work finish?
+work	かいしゃ	会社	company, office	noun	ちちは でんしゃで かいしゃに いきます。	父は電車で会社に行きます。	My father goes to the office by train.
+work	かいしゃいん	会社員	office worker, company employee	noun	あには かいしゃいんで、まいにち いそがしいです。	兄は会社員で、毎日忙しいです。	My older brother is an office worker and is busy every day.
+work	アルバイト	アルバイト	part-time job	noun	どようびに レストランで アルバイトを します。	土曜日にレストランでアルバイトをします。	I work part-time at a restaurant on Saturdays.
+work	コピー	コピー	copy, photocopy	noun	この かみを ごまい コピーして ください。	この紙を5枚コピーしてください。	Please make five copies of this sheet.
+work	やすみ	休み	holiday, day off, break	noun	あしたは しごとが やすみです。	明日は仕事が休みです。	I have the day off work tomorrow.
+work	なつやすみ	夏休み	summer holidays	noun	なつやすみは なんにち ありますか。	夏休みは何日ありますか。	How many days of summer holiday do you get?
+work	さんぽ	散歩	walk, stroll	noun	ばんごはんの あとで こうえんを さんぽします。	晩ご飯の後で公園を散歩します。	After dinner I take a walk in the park.
+work	かいもの	買い物	shopping	noun	デパートへ かいものに いきます。	デパートへ買い物に行きます。	I'm going shopping at the department store.
+work	りょこう	旅行	trip, travel	noun	きょねん、かぞくと きょうとへ りょこうしました。	去年、家族と京都へ旅行しました。	Last year I travelled to Kyoto with my family.
+work	がいこく	外国	foreign country, abroad	noun	らいねんから がいこくで はたらきます。	来年から外国で働きます。	From next year I'll work abroad.
+work	パーティー	パーティー	party	noun	どようびの パーティーに きませんか。	土曜日のパーティーに来ませんか。	Would you like to come to the party on Saturday?
+work	スポーツ	スポーツ	sport, sports	noun	まいしゅう ともだちと スポーツを します。	毎週友達とスポーツをします。	I play sports with friends every week.
+work	プール	プール	swimming pool	noun	なつは まいにち プールで およぎます。	夏は毎日プールで泳ぎます。	In summer I swim in the pool every day.
+work	おんがく	音楽	music	noun	でんしゃの なかで おんがくを ききます。	電車の中で音楽を聞きます。	I listen to music on the train.
+work	うた	歌	song	noun	この うたを しって いますか。	この歌を知っていますか。	Do you know this song?
+work	ギター	ギター	guitar	noun	よる、へやで ギターを ひきます。	夜、部屋でギターを弾きます。	At night I play the guitar in my room.
+work	レコード	レコード	record (music)	noun	ちちは ふるい レコードを たくさん もって います。	父は古いレコードをたくさん持っています。	My father has lots of old records.
+work	えいが	映画	film, movie	noun	こんばん えいがを みに いきませんか。	今晩映画を見に行きませんか。	Shall we go and see a film tonight?
+work	えいがかん	映画館	cinema, movie theatre	noun	えいがかんの まえで あいましょう。	映画館の前で会いましょう。	Let's meet in front of the cinema.
+work	しゃしん	写真	photo	noun	ここで しゃしんを とっても いいですか。	ここで写真を撮ってもいいですか。	May I take a photo here?
+work	カメラ	カメラ	camera	noun	この カメラは ちいさくて かるいです。	このカメラは小さくて軽いです。	This camera is small and light.
+work	フィルム	フィルム	film (for a camera)	noun	カメラに フィルムを いれました。	カメラにフィルムを入れました。	I put film in the camera.
+work	え	絵	picture, painting, drawing	noun	こどもが ねこの えを かきました。	子供が猫の絵を描きました。	The child drew a picture of a cat.
+questions	なに	何	what	pronoun	あさごはんに なにを たべましたか。	朝ご飯に何を食べましたか。	What did you have for breakfast?
+questions	なん	なん	what (before d/t/n sounds and counters)	pronoun	これは なんですか。	これは何ですか。	What is this?
+questions	なにか	何か	something, anything	pronoun	なにか のみませんか。	何か飲みませんか。	Would you like something to drink?
+questions	だれ	誰	who	pronoun	あの ひとは だれですか。	あの人は誰ですか。	Who is that person?
+questions	どなた	どなた	who (polite)	pronoun	しつれいですが、どなたですか。	失礼ですが、どなたですか。	Excuse me, but who are you?
+questions	だれか	誰か	someone, anyone	pronoun	だれか きて ください。	誰か来てください。	Somebody, please come!
+questions	いつ	いつ	when	pronoun	たんじょうびは いつですか。	誕生日はいつですか。	When is your birthday?
+questions	どうして	どうして	why	adverb	どうして にほんごを べんきょうして いますか。	どうして日本語を勉強していますか。	Why are you studying Japanese?
+questions	なぜ	なぜ	why (more formal)	adverb	なぜ きのう がっこうを やすみましたか。	なぜ昨日学校を休みましたか。	Why were you absent from school yesterday?
+questions	どう	どう	how, how about	adverb	テストは どうでしたか。	テストはどうでしたか。	How was the test?
+questions	いかが	いかが	how about (polite)	adverb	コーヒーは いかがですか。	コーヒーはいかがですか。	Would you like some coffee?
+questions	いくら	いくら	how much (price)	noun	この シャツは いくらですか。	このシャツはいくらですか。	How much is this shirt?
+questions	いくつ	いくつ	how many, how old	noun	りんごは いくつ ありますか。	りんごはいくつありますか。	How many apples are there?
+questions	どのくらい	どのくらい	how long, how much, how far	adverb	えきまで どのくらい かかりますか。	駅までどのくらいかかりますか。	How long does it take to get to the station?
+questions	これ	これ	this one (near me)	pronoun	これを ください。	これをください。	I'll take this one, please.
+questions	それ	それ	that one (near you)	pronoun	それは わたしの ペンです。	それは私のペンです。	That's my pen.
+questions	あれ	あれ	that one (over there)	pronoun	あれは ふじさんですか。	あれは富士山ですか。	Is that Mount Fuji over there?
+questions	どれ	どれ	which one (of three or more)	pronoun	あなたの かさは どれですか。	あなたの傘はどれですか。	Which umbrella is yours?
+questions	この	この	this (+ noun)	pronoun	この でんしゃは とうきょうへ いきますか。	この電車は東京へ行きますか。	Does this train go to Tokyo?
+questions	その	その	that (+ noun, near you)	pronoun	その かばんは どこで かいましたか。	そのかばんはどこで買いましたか。	Where did you buy that bag?
+questions	あの	あの	that (+ noun, over there)	pronoun	あの たかい たてものは なんですか。	あの高い建物は何ですか。	What's that tall building over there?
+questions	どの	どの	which (+ noun)	pronoun	どの ひとが せんせいですか。	どの人が先生ですか。	Which person is the teacher?
+questions	ここ	ここ	here	pronoun	ここで たばこを すわないで ください。	ここでたばこを吸わないでください。	Please don't smoke here.
+questions	そこ	そこ	there (near you)	pronoun	そこに すわって ください。	そこに座ってください。	Please sit there.
+questions	あそこ	あそこ	over there	pronoun	トイレは あそこです。	トイレはあそこです。	The toilet is over there.
+questions	どこ	どこ	where	pronoun	えきは どこですか。	駅はどこですか。	Where is the station?
+questions	こちら	こちら	this way, this person (polite)	pronoun	こちらは たなかさんです。	こちらは田中さんです。	This is Mr Tanaka.
+questions	そちら	そちら	that way, your side (polite)	pronoun	あしたの ごご、そちらへ いきます。	明日の午後、そちらへ行きます。	I'll come over to you tomorrow afternoon.
+questions	あちら	あちら	that way, over there (polite)	pronoun	でぐちは あちらです。	出口はあちらです。	The exit is over there.
+questions	どちら	どちら	which (of two), where (polite)	pronoun	コーヒーと こうちゃと どちらが いいですか。	コーヒーと紅茶とどちらがいいですか。	Which would you like, coffee or tea?
+questions	こっち	こっち	this way, here (casual)	pronoun	こっちへ きて ください。	こっちへ来てください。	Come over here, please.
+questions	そっち	そっち	that way, there (casual)	pronoun	そっちは あぶないですよ。	そっちは危ないですよ。	It's dangerous over there!
+questions	あっち	あっち	over there (casual)	pronoun	あっちに おいしい みせが ありますよ。	あっちにおいしい店がありますよ。	There's a good restaurant over there.
+questions	どっち	どっち	which (of two), which way (casual)	pronoun	あかと あお、どっちが すきですか。	赤と青、どっちが好きですか。	Red or blue, which do you like?
+questions	こんな	こんな	this kind of, like this	pronoun	こんな ふくが ほしいです。	こんな服が欲しいです。	I want clothes like these.
+questions	そんな	そんな	that kind of, like that	pronoun	いいえ、そんな ことは ありません。	いいえ、そんなことはありません。	No, not at all.
+questions	あんな	あんな	that kind of (over there)	pronoun	あんな おおきい いえに すみたいです。	あんな大きい家に住みたいです。	I'd like to live in a big house like that.
+questions	どんな	どんな	what kind of	pronoun	どんな おんがくを ききますか。	どんな音楽を聞きますか。	What kind of music do you listen to?
+questions	そう	そう	so, that way	adverb	はい、そうです。	はい、そうです。	Yes, that's right.
+adverbs	とても	とても	very	adverb	この カレーは とても からいです。	このカレーはとても辛いです。	This curry is very spicy.
+adverbs	すこし	少し	a little, a few	adverb	さとうを すこし いれて ください。	砂糖を少し入れてください。	Please put in a little sugar.
+adverbs	ちょっと	ちょっと	a little (casual), a moment	adverb	ちょっと まって ください。	ちょっと待ってください。	Just a moment, please.
+adverbs	たくさん	たくさん	a lot, many	adverb	きのうは たくさん あるきました。	昨日はたくさん歩きました。	I walked a lot yesterday.
+adverbs	おおぜい	大勢	many people, a crowd	adverb	えきに ひとが おおぜい います。	駅に人が大勢います。	There are crowds of people at the station.
+adverbs	ぜんぶ	全部	all, everything	noun	ぜんぶで いくらですか。	全部でいくらですか。	How much is it altogether?
+adverbs	もっと	もっと	more	adverb	もっと ゆっくり はなして ください。	もっとゆっくり話してください。	Please speak more slowly.
+adverbs	いちばん	一番	most, best, number one	adverb	かぞくで ちちが いちばん せが たかいです。	家族で父が一番背が高いです。	My father is the tallest in my family.
+adverbs	ちょうど	ちょうど	exactly, just	adverb	いま ちょうど じゅうにじです。	今ちょうど12時です。	It's exactly twelve o'clock.
+adverbs	いつも	いつも	always	adverb	あさは いつも コーヒーを のみます。	朝はいつもコーヒーを飲みます。	I always drink coffee in the morning.
+adverbs	たいてい	たいてい	usually	adverb	にちようびは たいてい うちに います。	日曜日はたいていうちにいます。	I'm usually at home on Sundays.
+adverbs	よく	よく	often, well	adverb	よく この みせで ひるごはんを たべます。	よくこの店で昼ご飯を食べます。	I often have lunch at this place.
+adverbs	ときどき	時々	sometimes	adverb	ときどき ははに でんわを します。	時々母に電話をします。	I sometimes call my mother.
+adverbs	あまり	あまり	not very, not much (with a negative)	adverb	テレビは あまり みません。	テレビはあまり見ません。	I don't watch TV much.
+adverbs	ぜんぜん	全然	not at all (with a negative)	adverb	おさけは ぜんぜん のみません。	お酒は全然飲みません。	I don't drink alcohol at all.
+adverbs	もう	もう	already, (+ number) more	adverb	もう ひるごはんを たべましたか。	もう昼ご飯を食べましたか。	Have you had lunch already?
+adverbs	まだ	まだ	still, not yet	adverb	いいえ、まだ たべて いません。	いいえ、まだ食べていません。	No, I haven't eaten yet.
+adverbs	また	また	again	adverb	また きて ください。	また来てください。	Please come again.
+adverbs	すぐ	すぐ	right away, soon	adverb	でんしゃは すぐ きますよ。	電車はすぐ来ますよ。	The train will come soon.
+adverbs	はじめて	初めて	for the first time	adverb	はじめて にほんへ いきました。	初めて日本へ行きました。	I went to Japan for the first time.
+adverbs	だんだん	だんだん	gradually	adverb	だんだん さむく なりました。	だんだん寒くなりました。	It has gradually got colder.
+adverbs	ゆっくり	ゆっくり	slowly, (take it) easy	adverb	どうぞ ゆっくり して ください。	どうぞゆっくりしてください。	Please make yourself at home.
+adverbs	まっすぐ	まっすぐ	straight, directly	adverb	この みちを まっすぐ いって ください。	この道をまっすぐ行ってください。	Please go straight along this road.
+adverbs	いっしょに	一緒に	together	adverb	いっしょに かえりましょう。	一緒に帰りましょう。	Let's go home together.
+adverbs	ひとりで	一人で	alone, by oneself	adverb	ひとりで とうきょうに すんで います。	一人で東京に住んでいます。	I live alone in Tokyo.
+adverbs	たぶん	多分	probably, maybe	adverb	せんせいは たぶん きょうしつに います。	先生はたぶん教室にいます。	The teacher is probably in the classroom.
+adverbs	ほんとう	本当	true, real	noun	それは ほんとうですか。	それは本当ですか。	Is that true?
+adverbs	ほんとうに	本当に	really, truly	adverb	ほんとうに ありがとう ございます。	本当にありがとうございます。	Thank you so much.
+linking	そして	そして	and, and then	conjunction	この みせは やすいです。そして、おいしいです。	この店は安いです。そして、おいしいです。	This place is cheap. And it's tasty.
+linking	それから	それから	after that, and then	conjunction	シャワーを あびました。それから、ねました。	シャワーを浴びました。それから、寝ました。	I took a shower. After that, I went to bed.
+linking	でも	でも	but	conjunction	きのうは あめでした。でも、たのしかったです。	昨日は雨でした。でも、楽しかったです。	It rained yesterday. But it was fun.
+linking	しかし	しかし	however (formal)	conjunction	この へやは ひろいです。しかし、えきから とおいです。	この部屋は広いです。しかし、駅から遠いです。	This room is spacious. However, it's far from the station.
+linking	だから	だから	so, that's why	conjunction	あしたは テストです。だから、こんばんは べんきょうします。	明日はテストです。だから、今晩は勉強します。	There's a test tomorrow. So I'm studying tonight.
+linking	じゃあ	じゃあ	well then (casual)	conjunction	じゃあ、いっしょに いきましょう。	じゃあ、一緒に行きましょう。	Well then, let's go together.
+linking	では	では	well then (polite)	conjunction	では、はじめましょう。	では、始めましょう。	Well then, let's begin.
+linking	それでは	それでは	well then (formal)	conjunction	それでは、じゅぎょうを おわります。	それでは、授業を終わります。	Well then, that's the end of the lesson.
+linking	とき	とき	when, at the time	noun	こどもの とき、スイスに すんで いました。	子供のとき、スイスに住んでいました。	When I was a child, I lived in Switzerland.
+linking	ながら	ながら	while (doing)	suffix	おんがくを ききながら べんきょうします。	音楽を聞きながら勉強します。	I study while listening to music.
+linking	ごろ	ごろ	around, about (a point in time)	suffix	まいばん じゅういちじごろ ねます。	毎晩11時ごろ寝ます。	I go to bed around eleven every night.
+linking	すぎ	過ぎ	past, after (a time)	suffix	くじすぎに えきに つきました。	9時過ぎに駅に着きました。	I got to the station just after nine.
+linking	ぐらい	ぐらい	about, approximately (an amount)	suffix	えきまで あるいて じゅっぷんぐらいです。	駅まで歩いて10分ぐらいです。	It's about a ten-minute walk to the station.
+linking	だけ	だけ	only, just	suffix	おかねは せんえんだけ あります。	お金は千円だけあります。	I only have 1,000 yen.
+linking	ずつ	ずつ	each, at a time	suffix	ひとり ふたつずつ とって ください。	一人二つずつ取ってください。	Please take two each.
+linking	じゅう	じゅう	throughout, all over (after a noun)	suffix	きのうは いちにちじゅう ねて いました。	昨日は一日中寝ていました。	I slept all day yesterday.
+linking	ちゅう	ちゅう	during, in the middle of (after a noun)	suffix	じゅぎょうちゅうは にほんごで はなして ください。	授業中は日本語で話してください。	Please speak Japanese during class.
+linking	たち	たち	plural (for people)	suffix	わたしたちは スイスから きました。	私たちはスイスから来ました。	We came from Switzerland.
+linking	や	や	and (listing some examples)	conjunction	つくえの うえに ペンや ノートが あります。	机の上にペンやノートがあります。	There are pens, notebooks and so on on the desk.
+linking	など	など	and so on, etc.	suffix	やさいや くだものなどを かいました。	野菜や果物などを買いました。	I bought vegetables, fruit and so on.
+linking	ほう	ほう	side, (in comparisons) the one that is more	noun	バスより でんしゃの ほうが はやいです。	バスより電車のほうが速いです。	The train is faster than the bus.
+linking	ほか	ほか	other, another	noun	ほかの いろは ありますか。	ほかの色はありますか。	Do you have it in another colour?

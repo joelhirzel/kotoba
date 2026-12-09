@@ -18,9 +18,11 @@ struct Word: Codable, Identifiable, Hashable {
     let pos: String?
     let ex: Example?
     let tags: [String]?
+    /// Set when the kanji alone could be read several ways (方: ほう or かた), so the voice reads the kana.
+    let say: String?
 
     /// What the voice reads: kanji when there is one, so it picks the right pitch accent (箸 vs 橋).
-    var speechText: String { kanji ?? kana }
+    var speechText: String { say ?? kanji ?? kana }
 
     var hasKanji: Bool {
         guard let kanji else { return false }

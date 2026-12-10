@@ -79,7 +79,7 @@ final class Pass {
         }
     }
 
-    /// ✓ or ✗. The other button changes the answer, the same button again takes it back.
+    /// Knew it or missed it. The other answer changes it, the same answer again takes it back.
     func toggle(_ id: String, knew: Bool, progress: ProgressStore) {
         let before = marks[id]
         if let undo = undos[id] {
@@ -97,7 +97,8 @@ final class Pass {
     var missed: [String] { marks.filter { !$0.value }.map(\.key) }
 }
 
-/// One word: Japanese on the left, English on the right, ✗ and ✓ at the end.
+/// One word: Japanese on the left, English on the right.
+/// Tap to peek, swipe right for "knew it", swipe left for "missed it".
 /// Every row has the same height, whatever is hidden or shown, so words keep their place.
 struct WordRow: View {
     @Environment(ProgressStore.self) private var progress
@@ -112,15 +113,16 @@ struct WordRow: View {
     var onDetail: (Word) -> Void = { _ in }
 
     static let height: CGFloat = 58
+    /// How far a swipe has to travel to count.
+    private static let trigger: CGFloat = 56
+
+    @State private var drag: CGFloat = 0
 
     var body: some View {
         let p = progress.progress(word.id)
         let hidden: Side? = pass.isOpen(word.id) ? nil : facing.hidden(reviews: p?.reviews ?? 0)
         HStack(spacing: 10) {
-            Circle()
-                .fill(progress.isDue(word.id) ? palette.fill : .clear)
-                .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
+            indicator
             cell(covered: hidden == .japanese, length: word.kana.count * 17) {
                 japanese(level: p?.level)
             }
@@ -131,22 +133,15 @@ struct WordRow: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
             }
-            // The same width in every mode, so both columns stay where they are.
-            if facing == .open {
-                LevelPlant(level: p?.level)
-                    .padding(.trailing, 9)
-                    .frame(width: 84, alignment: .trailing)
-            } else {
-                HStack(spacing: 0) {
-                    markButton(knew: false)
-                    markButton(knew: true)
-                }
-                .frame(width: 84)
-            }
+            LevelPlant(level: p?.level, size: 22)
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
+        .padding(.leading, 10)
+        .padding(.trailing, 14)
         .frame(height: Self.height)
+        .background(.white)
+        .offset(x: drag)
+        .background { swipeBackground }
+        .clipped()
         .contentShape(Rectangle())
         .onTapGesture {
             if hidden != nil {
@@ -156,8 +151,65 @@ struct WordRow: View {
                 onDetail(word)
             }
         }
+        .gesture(RowSwipe(
+            onChange: { x in
+                // Follows the finger, then resists.
+                let limit: CGFloat = 110
+                drag = abs(x) <= limit ? x : (x > 0 ? 1 : -1) * (limit + (abs(x) - limit) * 0.2)
+            },
+            onEnd: { x, velocity in
+                let flick = abs(x) > 24 && abs(velocity) > 700 && (x > 0) == (velocity > 0)
+                if abs(x) >= Self.trigger || flick { mark(x > 0) }
+                withAnimation(.snappy(duration: 0.22)) { drag = 0 }
+            }
+        ))
+        .sensoryFeedback(.selection, trigger: abs(drag) >= Self.trigger)
         .sensoryFeedback(.impact(weight: .light), trigger: pass.marks[word.id])
-        .accessibilityElement(children: .contain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: "Knew it") { mark(true) }
+        .accessibilityAction(named: "Missed it") { mark(false) }
+    }
+
+    /// Swiping right says "knew it", left "missed it". The other way changes the answer, the same way again takes it back.
+    private func mark(_ knew: Bool) {
+        let wasHidden = !pass.isOpen(word.id)
+        pass.toggle(word.id, knew: knew, progress: progress)
+        if wasHidden { onReveal(word) }
+    }
+
+    /// What shows behind the row while it is being swiped.
+    @ViewBuilder private var swipeBackground: some View {
+        if drag != 0 {
+            let knew = drag > 0
+            let armed = abs(drag) >= Self.trigger
+            let color = knew ? Theme.knew : Theme.missed
+            ZStack(alignment: knew ? .leading : .trailing) {
+                armed ? color : color.opacity(0.16)
+                Image(systemName: knew ? "checkmark" : "xmark")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(armed ? .white : color)
+                    .padding(.horizontal, 18)
+            }
+        }
+    }
+
+    /// Today's answer, or a dot when the word is due.
+    private var indicator: some View {
+        // A ZStack keeps its width when empty, so the words never shift sideways.
+        ZStack {
+            if let knew = pass.marks[word.id] {
+                Image(systemName: knew ? "checkmark" : "xmark")
+                    .font(.system(size: 11, weight: .heavy))
+                    .foregroundStyle(knew ? Theme.knew : Theme.missed)
+                    .accessibilityLabel(knew ? "Knew it" : "Missed it")
+            } else if progress.isDue(word.id) {
+                Circle()
+                    .fill(palette.fill)
+                    .frame(width: 7, height: 7)
+                    .accessibilityLabel("Due")
+            }
+        }
+        .frame(width: 14)
     }
 
     // MARK: Cells
@@ -167,7 +219,7 @@ struct WordRow: View {
             if covered {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(palette.tint)
-                    .frame(width: CGFloat(min(max(length, 44), 118)), height: 20)
+                    .frame(width: CGFloat(min(max(length, 44), 140)), height: 20)
                     .accessibilityLabel("Hidden. Tap to peek.")
             } else {
                 content()
@@ -201,30 +253,48 @@ struct WordRow: View {
                 .minimumScaleFactor(0.7)
         }
     }
+}
 
-    // MARK: Marking
+/// A sideways drag on a row. Scrolling up and down and the back swipe from the left edge keep working.
+struct RowSwipe: UIGestureRecognizerRepresentable {
+    var onChange: (CGFloat) -> Void
+    var onEnd: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
 
-    private func markButton(knew: Bool) -> some View {
-        let mark = pass.marks[word.id]
-        let on = mark == knew
-        let color = knew ? Theme.knew : Theme.missed
-        return Button {
-            let wasHidden = !pass.isOpen(word.id)
-            pass.toggle(word.id, knew: knew, progress: progress)
-            if wasHidden { onReveal(word) }
-        } label: {
-            Image(systemName: knew ? "checkmark" : "xmark")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(on ? .white : (mark == nil ? Theme.ink3 : Theme.ink3.opacity(0.45)))
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(on ? color : .clear))
-                .overlay(Circle().stroke(on ? .clear : Theme.line, lineWidth: 1.5))
-                .frame(width: 42, height: Self.height)
-                .contentShape(Rectangle())
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        let x = pan.translation(in: pan.view).x
+        switch pan.state {
+        case .changed: onChange(x)
+        case .ended: onEnd(x, pan.velocity(in: pan.view).x)
+        case .cancelled, .failed: onEnd(0, 0)
+        default: break
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(knew ? "Knew it" : "Missed it")
-        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view else { return false }
+            let v = pan.velocity(in: view)
+            // Only clearly sideways drags, and not from the left edge: that one goes back.
+            guard abs(v.x) > abs(v.y) * 1.5 else { return false }
+            let start = pan.location(in: nil).x - pan.translation(in: view).x
+            return start > 30
+        }
+
+        /// Scrolling and the swipe that goes back a page wait until this one has decided.
+        /// It gives up at once on an up-and-down drag, so scrolling feels the same, and a sideways flick
+        /// on a word is never taken for a scroll or for going back.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer
+        }
     }
 }
 
@@ -358,7 +428,7 @@ struct WordDetail: View {
                 }
             }
         } else {
-            Text("Not started yet. It starts when you mark it ✓ or ✗.")
+            Text("Not started yet. It starts with your first swipe.")
                 .font(.rounded(14, .medium))
                 .foregroundStyle(Theme.ink2)
         }
@@ -377,8 +447,8 @@ struct DashedDivider: View {
         Line()
             .stroke(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
             .frame(height: 1)
-            .padding(.leading, 29)
-            .padding(.trailing, 16)
+            .padding(.leading, 34)
+            .padding(.trailing, 14)
     }
 
     private struct Line: Shape {

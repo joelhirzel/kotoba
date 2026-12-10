@@ -187,7 +187,7 @@ final class ProgressStore {
 
     // MARK: Changing
 
-    /// What `mark` changed, so a tap on the other button (or the same one again) can take it back.
+    /// What `mark` changed, so it can be taken back.
     struct Undo {
         let id: String
         fileprivate let word: WordProgress?
@@ -197,7 +197,7 @@ final class ProgressStore {
         fileprivate var practised = 0
     }
 
-    /// One tap on ✓ or ✗, from any list. There is no "add words first": the first tap starts a word.
+    /// One swipe on a word, from any list. There is no "add words first": the first answer starts a word.
     /// - First meeting: the word starts as a sprout (knew) or a seed (missed) and comes back tomorrow.
     /// - Due word: a real review. One level up and a longer wait, or back to seed and due tomorrow.
     /// - Word that isn't due: knowing it is practice and changes nothing; missing it sends it back to seed.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One list, top to bottom. Hide a side, peek, mark ✓ or ✗ in any order; nothing has to be added first.
+/// One list, top to bottom. Hide a side, peek, swipe right or left in any order; nothing has to be added first.
 struct WordListView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
@@ -43,7 +43,7 @@ struct WordListView: View {
                         .padding(.top, 18)
                         .padding(.bottom, 6)
                     if progress.startedCount < 30 {
-                        Text("Tap a hidden word to peek. ✓ if you knew it, ✗ if not. Tap an open word for its example sentence.")
+                        Text("Tap a hidden word to peek. Swipe right if you knew it, left if you missed it. Tap an open word for its example sentence.")
                             .font(.rounded(13, .medium))
                             .foregroundStyle(Theme.ink3)
                             .frame(maxWidth: .infinity, alignment: .leading)

@@ -5,6 +5,8 @@ Data/lists.tsv        the N5 lists (id, title, kana, writer)
 Data/n5/*.tsv         N5 words: list_id kana kanji english pos example_kana example_kanji example_en
 Data/extra/*.tsv   extra word lists (Japanese, English with the reading in brackets)
 Data/extra_readings.tsv  readings for extra kanji words exported without one
+Data/extra_topics.tsv    topic list for each extra word that isn't N5 (id, topic)
+Data/more_topics.tsv        extra topic lists for those words (id, title, kana)
 
 Run from the project folder:  python3 Tools/build_content.py
 """
@@ -50,6 +52,9 @@ N5_ORDER = [
     ("linking", "link", "teal"),
 ]
 MM_COLORS = ["lavender", "matcha", "sky", "persimmon", "yuzu", "sakura", "teal"]
+
+# SF Symbol and colour for the extra topic lists in Data/more_topics.tsv.
+MORE_STYLE = {}
 
 # Single kanji the voice could read several ways on their own: say the kana instead.
 AMBIGUOUS = set("方側辺間先背日月上下中前後外今人生分本何年時円家色所物者気金戸角門店国後北南東西右左元")
@@ -152,6 +157,8 @@ def build():
     files = sorted((DATA / "extra").glob("extra-japanese-english*.tsv"),
                    key=lambda p: int(re.search(r"-(\d+)\.tsv$", p.name).group(1)) if re.search(r"-(\d+)\.tsv$", p.name) else 1)
     missing_readings = []
+    extras = []
+    mm_lists = []
     stats = {"matched": 0, "new": 0, "kanji_cards": 0}
     for i, path in enumerate(files, start=1):
         ids = []
@@ -198,11 +205,45 @@ def build():
                     stats["new"] += 1
             if wid not in ids:
                 ids.append(wid)
+        for wid in ids:
+            if wid.startswith("mm:") and wid not in extras:
+                extras.append(wid)
         if ids:
-            lists.append({
+            mm_lists.append({
                 "id": f"extra-{i}", "title": f"Extra words {i}", "kana": f"ことば {i}", "section": "extra",
                 "symbol": "square.stack.3d.up.fill", "color": MM_COLORS[(i - 1) % len(MM_COLORS)], "words": ids,
             })
+
+    # Extra words that aren't N5 join the topic lists, after the N5 words, in the order they were met.
+    topics_path = DATA / "extra_topics.tsv"
+    if topics_path.exists():
+        topic_of = {r[0]: r[1].strip() for r in read_tsv(topics_path)[1:] if len(r) >= 2}
+        by_id = {l["id"]: l for l in lists}
+        for l in lists:
+            l["extrasFrom"] = len(l["words"])
+        more_path = DATA / "more_topics.tsv"
+        for j, r in enumerate(read_tsv(more_path)[1:] if more_path.exists() else []):
+            if len(r) < 3 or not r[0].strip():
+                continue
+            lid = r[0].strip()
+            symbol, color = MORE_STYLE.get(lid, ("square.stack.fill", MM_COLORS[j % len(MM_COLORS)]))
+            by_id[lid] = {"id": lid, "title": r[1].strip(), "kana": r[2].strip(), "section": "more",
+                          "symbol": symbol, "color": color, "words": [], "extrasFrom": 0}
+            lists.append(by_id[lid])
+        unsorted = []
+        for wid in extras:
+            lid = topic_of.get(wid)
+            if lid in by_id:
+                by_id[lid]["words"].append(wid)
+            else:
+                unsorted.append(wid)
+        if unsorted:
+            problems.append(f"{len(unsorted)} extra words have no topic in extra_topics.tsv; they're in 'Other words'")
+            lists.append({"id": "unsorted", "title": "Other words", "kana": "そのほか", "section": "more",
+                          "symbol": "tray.fill", "color": "lavender", "words": unsorted, "extrasFrom": 0})
+        lists = [l for l in lists if l["words"]]
+    else:
+        lists.extend(mm_lists)
 
     # Example sentences written later for the extra words.
     for path in sorted(DATA.glob("extra_examples_*.tsv")):
@@ -248,14 +289,15 @@ def build():
         payload["renamed"] = renamed
     OUT.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
-    n5 = sum(len(l["words"]) for l in lists if l["section"] == "n5")
+    n5 = sum(l.get("extrasFrom", len(l["words"])) for l in lists if l["section"] == "n5")
     print(f"N5: {n5} words in {sum(1 for l in lists if l['section'] == 'n5')} lists")
     for l in lists:
-        if l["section"] == "n5":
-            print(f"  {l['id']:<12} {len(l['words'])}")
+        core = l.get("extrasFrom", len(l["words"]))
+        extra = len(l["words"]) - core
+        print(f"  {l['section']:<8} {l['id']:<14} {core:>3}" + (f" + {extra} extra" if extra else ""))
     no_ex = sum(1 for w in words.values() if w["id"] in used and not w.get("ex"))
     print(f"Words without an example sentence: {no_ex}")
-    print(f"Extra words: {sum(1 for l in lists if l['section'] == 'extra')} lists, "
+    print(f"Extra words: {len(files)} exports, "
           f"{stats['matched']} rows matched to N5 words, {stats['new']} extra words, {stats['kanji_cards']} single-kanji cards skipped")
     if missing_readings:
         print(f"Extra words without a reading ({len(missing_readings)}), add them to Data/extra_readings.tsv:")

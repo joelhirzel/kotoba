@@ -36,11 +36,16 @@ struct WordList: Codable, Identifiable, Hashable {
     let id: String
     let title: String
     let kana: String
-    /// "n5" or "extra"
+    /// "n5" for the N5 topics, "more" for extra topics made from extra words.
     let section: String
     let symbol: String
     let color: String
     let words: [String]
+    /// Where the extra words that aren't N5 start in `words`. Nil when there are none.
+    var extrasFrom: Int?
+
+    /// The N5 words of this list, without the extra words.
+    var coreWords: ArraySlice<String> { words.prefix(extrasFrom ?? words.count) }
 }
 
 private struct ContentFile: Codable {
@@ -80,7 +85,7 @@ final class Content {
         for list in file.lists {
             for id in list.words {
                 if home[id] == nil { home[id] = list }
-                if list.section == "n5", seen.insert(id).inserted { path.append(id) }
+                if list.section == "n5", list.coreWords.contains(id), seen.insert(id).inserted { path.append(id) }
             }
         }
         n5Path = path
@@ -88,7 +93,7 @@ final class Content {
     }
 
     var n5Lists: [WordList] { lists.filter { $0.section == "n5" } }
-    var extraLists: [WordList] { lists.filter { $0.section == "extra" } }
+    var moreLists: [WordList] { lists.filter { $0.section != "n5" } }
 
     func list(_ id: String) -> WordList? { lists.first { $0.id == id } }
 

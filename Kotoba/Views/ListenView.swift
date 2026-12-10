@@ -54,14 +54,14 @@ struct ListenView: View {
         Menu {
             Button("Today's words", systemImage: "sun.max") { loadToday() }
             Button("Everything I'm learning", systemImage: "leaf") { loadLearning() }
-            Menu("N5 lists") {
+            Menu("N5 topics") {
                 ForEach(content.n5Lists) { list in
                     Button(list.title) { load(list) }
                 }
             }
-            if !content.extraLists.isEmpty {
-                Menu("Extra words") {
-                    ForEach(content.extraLists) { list in
+            if !content.moreLists.isEmpty {
+                Menu("More topics") {
+                    ForEach(content.moreLists) { list in
                         Button(list.title) { load(list) }
                     }
                 }

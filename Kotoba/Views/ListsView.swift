@@ -7,9 +7,9 @@ struct ListsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                section("N5 words", detail: "\(content.n5Path.filter { progress.isStarted($0) }.count) of \(content.n5Path.count) started", lists: content.n5Lists)
-                if !content.extraLists.isEmpty {
-                    section("Extra words", detail: "your exports, in order", lists: content.extraLists)
+                section("N5 topics", detail: "\(content.n5Path.filter { progress.isStarted($0) }.count) of \(content.n5Path.count) N5 words met", lists: content.n5Lists)
+                if !content.moreLists.isEmpty {
+                    section("More topics", detail: "words of your own", lists: content.moreLists)
                 }
             }
             .padding(.horizontal, 20)

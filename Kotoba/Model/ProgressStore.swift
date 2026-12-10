@@ -187,6 +187,55 @@ final class ProgressStore {
         save()
     }
 
+    /// What `mark` changed, so a tap on the other button (or the same one again) can take it back.
+    struct Undo {
+        let id: String
+        let before: WordProgress?
+        let resultBefore: Bool?
+        let day: String
+    }
+
+    /// One tap on Knew it or Missed it, from any list.
+    /// - A word not started yet starts here.
+    /// - A due word moves in the schedule: up a level, or back to seed.
+    /// - A word that isn't due only moves when missed: knowing it early doesn't skip ahead.
+    @discardableResult
+    func mark(_ id: String, knew: Bool) -> Undo {
+        let now = Date.now
+        let day = Self.dayKey(now)
+        let undo = Undo(id: id, before: words[id], resultBefore: days[day]?.results[id], day: day)
+        if words[id] == nil {
+            words[id] = WordProgress(level: 0, due: today, started: now)
+            days[day, default: DayLog()].added += 1
+        }
+        var p = words[id]!
+        let due = p.due <= today
+        if due {
+            p.level = knew ? min(p.level + 1, 5) : 0
+            if !knew { p.lapses += 1 }
+            p.due = calendar.date(byAdding: .day, value: knew ? Self.intervals[p.level] : 1, to: today)!
+        } else if !knew && !(p.level == 0) {
+            p.level = 0
+            p.lapses += 1
+            p.due = calendar.date(byAdding: .day, value: 1, to: today)!
+        }
+        p.reviews += 1
+        p.last = now
+        words[id] = p
+        days[day, default: DayLog()].results[id] = knew
+        save()
+        return undo
+    }
+
+    func undo(_ u: Undo) {
+        words[u.id] = u.before
+        if u.before == nil, let added = days[u.day]?.added, added > 0 {
+            days[u.day]?.added = added - 1
+        }
+        days[u.day, default: DayLog()].results[u.id] = u.resultBefore
+        save()
+    }
+
     /// Knew it: one level up and a longer wait. Missed it: back to seed, due tomorrow.
     func answer(_ id: String, knew: Bool) {
         guard var p = words[id] else { return }

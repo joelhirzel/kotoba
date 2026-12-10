@@ -1,262 +1,366 @@
 import SwiftUI
 
-/// What one review pass knows: which words are covered, peeked at and answered. Lists never reorder.
-@Observable
-final class ReviewSession {
-    private(set) var covered: Set<String> = []
-    private(set) var revealed: Set<String> = []
-    private(set) var results: [String: Bool] = [:]
-    /// Second passes over missed words don't move them in the schedule again.
-    private(set) var practice: Set<String> = []
+/// Which side of each word is hidden while going through a list.
+enum Facing: String, CaseIterable, Identifiable {
+    /// Japanese shown, English hidden.
+    case japanese
+    /// English shown, Japanese hidden.
+    case english
+    /// Each word switches side every time it is reviewed.
+    case mixed
+    /// Nothing hidden: for reading a list.
+    case open
 
-    func begin(due: Set<String>, earlier: [String: Bool]) {
-        covered = due
-        revealed = []
-        results = earlier
-        practice = []
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .japanese: "あ → A"
+        case .english: "A → あ"
+        case .mixed: "Mix"
+        case .open: "Both"
+        }
     }
 
-    func isCovered(_ id: String) -> Bool { covered.contains(id) && !revealed.contains(id) && results[id] == nil }
-    func isAsking(_ id: String) -> Bool { covered.contains(id) && revealed.contains(id) && results[id] == nil }
+    var spoken: String {
+        switch self {
+        case .japanese: "Japanese to English"
+        case .english: "English to Japanese"
+        case .mixed: "Mixed directions"
+        case .open: "Show both sides"
+        }
+    }
+
+    func hidden(reviews: Int) -> Side? {
+        switch self {
+        case .japanese: .english
+        case .english: .japanese
+        case .mixed: reviews.isMultiple(of: 2) ? .english : .japanese
+        case .open: nil
+        }
+    }
+}
+
+enum Side {
+    case japanese, english
+}
+
+/// One pass through a list: what has been peeked at and marked. Nothing in here is saved.
+@Observable
+final class Pass {
+    private(set) var revealed: Set<String> = []
+    private(set) var marks: [String: Bool] = [:]
+    private var undos: [String: ProgressStore.Undo] = [:]
+
+    func isOpen(_ id: String) -> Bool { revealed.contains(id) || marks[id] != nil }
+
+    /// Starts from answers given earlier today, so it's clear where you stopped.
+    func begin(marks earlier: [String: Bool]) {
+        marks = earlier
+        revealed = []
+        undos = [:]
+    }
 
     func reveal(_ id: String) { revealed.insert(id) }
 
-    func record(_ id: String, knew: Bool) -> Bool {
-        results[id] = knew
-        return !practice.contains(id)
+    /// Covers everything again for another pass.
+    func restart() {
+        revealed = []
+        marks = [:]
+        undos = [:]
     }
 
-    var missed: [String] { results.filter { !$0.value }.map(\.key) }
-    var open: Int { covered.filter { results[$0] == nil }.count }
-
-    func goOverMissed() {
-        let ids = missed
+    /// Covers these words again, keeping the rest of the pass.
+    func cover(_ ids: [String]) {
         for id in ids {
-            results[id] = nil
             revealed.remove(id)
-            covered.insert(id)
-            practice.insert(id)
+            marks[id] = nil
+            undos[id] = nil
         }
     }
 
-    func practiseAll(_ ids: [String]) {
-        for id in ids {
-            results[id] = nil
-            revealed.remove(id)
-            covered.insert(id)
-            practice.insert(id)
+    /// ✓ or ✗. The other button changes the answer, the same button again takes it back.
+    func toggle(_ id: String, knew: Bool, progress: ProgressStore) {
+        let before = marks[id]
+        if let undo = undos[id] {
+            progress.undo(undo)
+            undos[id] = nil
+            marks[id] = nil
+            if before == knew { return }
         }
+        undos[id] = progress.mark(id, knew: knew)
+        marks[id] = knew
+        revealed.insert(id)
     }
+
+    var knewCount: Int { marks.values.filter { $0 }.count }
+    var missed: [String] { marks.filter { !$0.value }.map(\.key) }
 }
 
-enum RowMode {
-    case browse, review
-}
-
+/// One word: Japanese on the left, English on the right, ✗ and ✓ at the end.
+/// Every row has the same height, whatever is hidden or shown, so words keep their place.
 struct WordRow: View {
+    @Environment(ProgressStore.self) private var progress
+
+    let word: Word
+    let palette: Palette
+    let facing: Facing
+    let pass: Pass
+    /// Called when the hidden side is uncovered, by a tap or by marking.
+    var onReveal: (Word) -> Void = { _ in }
+    /// Called when an uncovered word is tapped.
+    var onDetail: (Word) -> Void = { _ in }
+
+    static let height: CGFloat = 58
+
+    var body: some View {
+        let p = progress.progress(word.id)
+        let hidden: Side? = pass.isOpen(word.id) ? nil : facing.hidden(reviews: p?.reviews ?? 0)
+        HStack(spacing: 10) {
+            Circle()
+                .fill(progress.isDue(word.id) ? palette.fill : .clear)
+                .frame(width: 7, height: 7)
+                .accessibilityHidden(true)
+            cell(covered: hidden == .japanese, length: word.kana.count * 17) {
+                japanese(level: p?.level)
+            }
+            cell(covered: hidden == .english, length: word.en.count * 7) {
+                Text(word.en)
+                    .font(.rounded(15, .medium))
+                    .foregroundStyle(Theme.ink2)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+            // The same width in every mode, so both columns stay where they are.
+            if facing == .open {
+                LevelPlant(level: p?.level)
+                    .padding(.trailing, 9)
+                    .frame(width: 84, alignment: .trailing)
+            } else {
+                HStack(spacing: 0) {
+                    markButton(knew: false)
+                    markButton(knew: true)
+                }
+                .frame(width: 84)
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .frame(height: Self.height)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if hidden != nil {
+                pass.reveal(word.id)
+                onReveal(word)
+            } else {
+                onDetail(word)
+            }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: pass.marks[word.id])
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: Cells
+
+    private func cell(covered: Bool, length: Int, @ViewBuilder content: () -> some View) -> some View {
+        ZStack(alignment: .leading) {
+            if covered {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(palette.tint)
+                    .frame(width: CGFloat(min(max(length, 44), 118)), height: 20)
+                    .accessibilityLabel("Hidden. Tap to peek.")
+            } else {
+                content()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Kana first; kanji join in once the word has grown far enough.
+    @ViewBuilder private func japanese(level: Int?) -> some View {
+        let lvl = level ?? -1
+        if word.hasKanji, let kanji = word.kanji, lvl >= 5 {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(word.kana).font(.kana(11)).foregroundStyle(Theme.ink2)
+                Text(kanji).font(.kana(19)).foregroundStyle(Theme.ink)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+        } else if word.hasKanji, let kanji = word.kanji, lvl >= ProgressStore.kanjiLevel {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(word.kana).font(.kana(19)).foregroundStyle(Theme.ink)
+                Text(kanji).font(.kana(12)).foregroundStyle(Theme.ink2)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+        } else {
+            Text(word.kana)
+                .font(.kana(19))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+        }
+    }
+
+    // MARK: Marking
+
+    private func markButton(knew: Bool) -> some View {
+        let mark = pass.marks[word.id]
+        let on = mark == knew
+        let color = knew ? Theme.knew : Theme.missed
+        return Button {
+            let wasHidden = !pass.isOpen(word.id)
+            pass.toggle(word.id, knew: knew, progress: progress)
+            if wasHidden { onReveal(word) }
+        } label: {
+            Image(systemName: knew ? "checkmark" : "xmark")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(on ? .white : (mark == nil ? Theme.ink3 : Theme.ink3.opacity(0.45)))
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(on ? color : .clear))
+                .overlay(Circle().stroke(on ? .clear : Theme.line, lineWidth: 1.5))
+                .frame(width: 42, height: Self.height)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(knew ? "Knew it" : "Missed it")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The direction switch and the two toggles above a list.
+struct PassControls: View {
+    @Binding var facing: Facing
+    /// Nil where the order can't be shuffled.
+    var shuffled: Binding<Bool>?
+    @Binding var sound: Bool
+    let palette: Palette
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Picker("Direction", selection: $facing) {
+                ForEach(Facing.allCases) { f in
+                    Text(f.label).accessibilityLabel(f.spoken).tag(f)
+                }
+            }
+            .pickerStyle(.segmented)
+            if let shuffled {
+                toggle("shuffle", isOn: shuffled, label: "Shuffle")
+            }
+            toggle(sound ? "speaker.wave.2.fill" : "speaker.slash.fill", isOn: $sound, label: "Say each word when it's uncovered")
+        }
+    }
+
+    private func toggle(_ symbol: String, isOn: Binding<Bool>, label: String) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(isOn.wrappedValue ? palette.deep : Theme.ink3)
+                .frame(width: 38, height: 34)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(isOn.wrappedValue ? palette.tint : Theme.badge))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
+    }
+}
+
+/// The word on its own, with its example sentence. Opens from the bottom, so the list doesn't move.
+struct WordDetail: View {
     @Environment(ProgressStore.self) private var progress
     @Environment(Speaker.self) private var speaker
     @Environment(PodcastPlayer.self) private var player
 
-    let number: Int
     let word: Word
     let palette: Palette
-    let mode: RowMode
-    let session: ReviewSession
-    @Binding var expanded: String?
-
-    private var p: WordProgress? { progress.progress(word.id) }
-    private var level: Int? { p?.level }
-    private var isOpen: Bool { expanded == word.id }
-    /// Early levels ask "what does this mean?", later ones "how do you say this?".
-    private var produce: Bool { (level ?? 0) >= ProgressStore.produceLevel }
 
     var body: some View {
-        VStack(spacing: 0) {
-            row
-            if showsCard {
-                card
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(word.kana)
+                        .font(.kana(30))
+                        .foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if word.hasKanji, let kanji = word.kanji {
+                        Text(kanji).font(.kana(18)).foregroundStyle(Theme.ink2)
+                    }
+                    Text(word.en)
+                        .font(.rounded(18, .semibold))
+                        .foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Button {
+                    say(word.speechText)
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 52, height: 52)
+                        .background(Circle().fill(palette.fill))
+                }
+                .accessibilityLabel("Say \(word.kana)")
             }
-        }
-        .opacity(dimmed ? 0.4 : 1)
-    }
 
-    private var inSession: Bool { session.covered.contains(word.id) }
-    private var dimmed: Bool { mode == .review && !inSession && session.results[word.id] == nil }
-    private var showsCard: Bool {
-        switch mode {
-        case .browse: isOpen
-        case .review: session.isAsking(word.id) || (isOpen && session.results[word.id] != nil)
-        }
-    }
-
-    // MARK: Row
-
-    private var row: some View {
-        HStack(spacing: 14) {
-            NumberBadge(
-                number: number,
-                palette: badgePalette,
-                result: mode == .review ? session.results[word.id] : nil
-            )
-            VStack(alignment: .leading, spacing: 3) {
-                lines
-            }
-            Spacer(minLength: 8)
-            trailing
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 11)
-        .frame(minHeight: 60)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: tap)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint(session.isCovered(word.id) && mode == .review ? "Shows the answer" : "Shows the example")
-    }
-
-    private var badgePalette: Palette? {
-        mode == .review && inSession ? palette : nil
-    }
-
-    @ViewBuilder private var lines: some View {
-        if mode == .review && session.isCovered(word.id) {
-            if produce {
-                Text(word.en).font(.rounded(18, .semibold)).foregroundStyle(Theme.ink)
-            } else {
-                JapaneseText(word: word, level: level)
-            }
-            peek
-        } else if mode == .review && produce && inSession {
-            Text(word.en).font(.rounded(18, .semibold)).foregroundStyle(Theme.ink)
-            JapaneseText(word: word, level: level, size: 19)
-        } else {
-            JapaneseText(word: word, level: level)
-            Text(word.en)
-                .font(.rounded(15, .medium))
-                .foregroundStyle(Theme.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    /// A soft bar where the answer will appear, about as long as the hidden text.
-    private var peek: some View {
-        let hidden = produce ? word.kana.count * 18 : word.en.count * 7
-        return Capsule()
-            .fill(palette.tint)
-            .frame(width: CGFloat(min(max(hidden, 56), 190)), height: 14)
-            .padding(.vertical, 3)
-            .accessibilityLabel("Hidden. Tap to peek.")
-    }
-
-    @ViewBuilder private var trailing: some View {
-        if mode == .review, let knew = session.results[word.id] {
-            Image(systemName: knew ? "checkmark.circle.fill" : "arrow.uturn.backward.circle.fill")
-                .font(.system(size: 22))
-                .foregroundStyle(knew ? Theme.knew : Theme.missed)
-                .accessibilityLabel(knew ? "Knew it" : "Missed it")
-        } else if mode == .browse && progress.isNewToday(word.id) {
-            Text("new")
-                .font(.rounded(12, .bold))
-                .foregroundStyle(Theme.sunInk.opacity(0.8))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Theme.sun.opacity(0.28)))
-        } else {
-            LevelPlant(level: level)
-        }
-    }
-
-    private func tap() {
-        withAnimation(.snappy(duration: 0.25)) {
-            if mode == .review && session.isCovered(word.id) {
-                session.reveal(word.id)
-                expanded = word.id
-                say(word.speechText)
-            } else {
-                expanded = isOpen ? nil : word.id
-            }
-        }
-    }
-
-    // MARK: Card
-
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 12) {
             if let ex = word.ex {
                 Button {
                     say(ex.kanji)
                 } label: {
                     HStack(alignment: .top, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 5) {
                             Text(ex.kana)
-                                .font(.kana(17))
+                                .font(.kana(18))
                                 .foregroundStyle(Theme.ink)
                                 .lineSpacing(4)
                             Text(ex.en)
-                                .font(.rounded(14, .medium))
+                                .font(.rounded(15, .medium))
                                 .foregroundStyle(Theme.ink2)
                         }
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         Image(systemName: speaker.speakingText == ex.kanji ? "speaker.wave.2.fill" : "speaker.wave.1")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(palette.deep)
                             .padding(.top, 3)
                     }
-                    .padding(12)
+                    .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white))
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Example: \(ex.en). Plays the sentence.")
             }
-            HStack(spacing: 10) {
-                Button {
-                    say(word.speechText)
-                } label: {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(Circle().fill(palette.fill))
-                }
-                .accessibilityLabel("Say \(word.kana)")
-                Spacer()
-                actions
-            }
+
+            status
+            Spacer(minLength: 0)
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(palette.tint.opacity(0.55)))
+        .padding(.horizontal, 22)
+        .padding(.top, 28)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .presentationDetents([.height(word.ex == nil ? 250 : 370), .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(palette.tint)
     }
 
-    @ViewBuilder private var actions: some View {
-        if mode == .review && session.isAsking(word.id) {
-            Button("Missed it") { answer(false) }
-                .buttonStyle(PillButtonStyle(fill: .white, text: Theme.missed))
-            Button("Knew it") { answer(true) }
-                .buttonStyle(PillButtonStyle(fill: Theme.knew, text: .white))
-        } else if p == nil {
-            Button("Start learning") {
-                progress.start([word.id])
-            }
-            .buttonStyle(PillButtonStyle(fill: .white, text: palette.deep))
-        } else if let p {
-            HStack(spacing: 6) {
-                LevelPlant(level: p.level, size: 22)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(ProgressStore.levelNames[p.level].capitalized)
-                        .font(.rounded(14, .bold))
-                        .foregroundStyle(Theme.ink2)
-                    if let next = progress.nextReviewText(word.id) {
-                        Text(next.prefix(1).capitalized + next.dropFirst()).font(.rounded(12, .medium)).foregroundStyle(Theme.ink3)
-                    }
+    @ViewBuilder private var status: some View {
+        if let p = progress.progress(word.id) {
+            HStack(spacing: 8) {
+                LevelPlant(level: p.level, size: 24)
+                Text(ProgressStore.levelNames[p.level].capitalized)
+                    .font(.rounded(15, .bold))
+                    .foregroundStyle(Theme.ink)
+                if let next = progress.nextReviewText(word.id) {
+                    Text("· " + next).font(.rounded(15, .medium)).foregroundStyle(Theme.ink2)
                 }
             }
+        } else {
+            Text("Not started yet. It starts when you mark it ✓ or ✗.")
+                .font(.rounded(14, .medium))
+                .foregroundStyle(Theme.ink2)
         }
     }
 
@@ -264,15 +368,6 @@ struct WordRow: View {
     private func say(_ text: String) {
         if player.isPlaying { player.pause() }
         speaker.say(text)
-    }
-
-    private func answer(_ knew: Bool) {
-        withAnimation(.snappy(duration: 0.25)) {
-            if session.record(word.id, knew: knew) {
-                progress.answer(word.id, knew: knew)
-            }
-            expanded = nil
-        }
     }
 }
 
@@ -282,8 +377,8 @@ struct DashedDivider: View {
         Line()
             .stroke(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
             .frame(height: 1)
-            .padding(.leading, 60)
-            .padding(.trailing, 20)
+            .padding(.leading, 29)
+            .padding(.trailing, 16)
     }
 
     private struct Line: Shape {

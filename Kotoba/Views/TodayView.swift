@@ -5,8 +5,6 @@ struct TodayView: View {
     @Environment(ProgressStore.self) private var progress
     @Environment(Router.self) private var router
 
-    private let newBatch = 10
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -62,7 +60,7 @@ struct TodayView: View {
 
     // MARK: Review
 
-    private var doneToday: Int { progress.todayLog.results.count }
+    private var doneToday: Int { progress.reviewedToday.count }
     private var dueNow: Int { progress.dueIDs.count }
     private var totalToday: Int { doneToday + dueNow }
 
@@ -76,7 +74,7 @@ struct TodayView: View {
                 Text("Nothing to review yet")
                     .font(.rounded(26, .heavy))
                     .foregroundStyle(.white)
-                Text("Add a few new words below to get started.")
+                Text("Open a list and mark a few words. They come back here tomorrow.")
                     .font(.rounded(15, .medium))
                     .foregroundStyle(.white.opacity(0.85))
             } else {
@@ -115,43 +113,46 @@ struct TodayView: View {
 
     // MARK: New words
 
+    /// The first N5 list that still has words you haven't met.
     private var nextList: WordList? {
-        content.n5Lists.first { list in list.words.contains { !progress.isStarted($0) } }
+        content.n5Lists.first { list in list.coreWords.contains { !progress.isStarted($0) } }
     }
 
     private var newWordsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let addedToday = progress.todayLog.added
+        return VStack(alignment: .leading, spacing: 12) {
             if let list = nextList {
-                let fresh = list.words.filter { !progress.isStarted($0) }
-                HStack(alignment: .center, spacing: 14) {
-                    ListIcon(list: list, size: 46)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Learn new words")
-                            .font(.rounded(17, .bold))
-                            .foregroundStyle(Theme.ink)
-                        Text("Next up: \(list.title)")
-                            .font(.rounded(14, .medium))
-                            .foregroundStyle(Theme.ink2)
+                let fresh = list.coreWords.filter { !progress.isStarted($0) }.count
+                NavigationLink(value: Route.list(list.id)) {
+                    HStack(alignment: .center, spacing: 14) {
+                        ListIcon(list: list, size: 46)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Next up: \(list.title)")
+                                .font(.rounded(17, .bold))
+                                .foregroundStyle(Theme.ink)
+                                .multilineTextAlignment(.leading)
+                            Text("\(fresh) new \(fresh == 1 ? "word" : "words") waiting")
+                                .font(.rounded(14, .medium))
+                                .foregroundStyle(Theme.ink2)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Theme.ink3)
                     }
-                    Spacer()
-                    Button {
-                        let ids = Array(fresh.prefix(newBatch))
-                        progress.start(ids)
-                        router.open(.list(list.id))
-                    } label: {
-                        Text("+ \(min(newBatch, fresh.count))")
-                    }
-                    .buttonStyle(PillButtonStyle(fill: Theme.ubeTint, text: Theme.ubeDeep))
-                    .accessibilityLabel("Add \(min(newBatch, fresh.count)) new words from \(list.title)")
+                    .contentShape(Rectangle())
                 }
-                Text("Each new word comes back about 3 times in its first week.")
-                    .font(.rounded(13, .medium))
-                    .foregroundStyle(Theme.ink3)
+                .buttonStyle(.plain)
             } else {
-                Text("You've started every N5 word. すごい!")
+                Text("You've met every N5 word. すごい!")
                     .font(.rounded(17, .bold))
                     .foregroundStyle(Theme.ink)
             }
+            Text(addedToday > 0
+                 ? "\(addedToday) new \(addedToday == 1 ? "word" : "words") today. They come back for review tomorrow."
+                 : "Go through any list at your own pace. A word you mark comes back for review tomorrow.")
+                .font(.rounded(13, .medium))
+                .foregroundStyle(Theme.ink3)
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white))

@@ -4,14 +4,25 @@ import SwiftUI
 struct TodayReviewView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
-    @State private var session = ReviewSession()
-    @State private var expanded: String?
-    @State private var groups: [(list: WordList, words: [(Int, Word)])] = []
+    @Environment(PodcastPlayer.self) private var player
+    @Environment(Speaker.self) private var speaker
+
+    @AppStorage("today.facing") private var facing: Facing = .mixed
+    @AppStorage("list.sound") private var sound = true
+    @State private var pass = Pass()
+    @State private var detail: Word?
+    @State private var ids: [String] = []
+    @State private var groups: [(list: WordList, words: [Word])] = []
+    @State private var built = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 summary
+                if !ids.isEmpty {
+                    PassControls(facing: $facing, shuffled: nil, sound: $sound, palette: .lavender)
+                        .padding(.horizontal, 6)
+                }
                 ForEach(groups, id: \.list.id) { group in
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 10) {
@@ -20,11 +31,11 @@ struct TodayReviewView: View {
                             Text(group.list.kana).font(.kana(13)).foregroundStyle(group.list.palette.deep)
                             Spacer()
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 14)
                         .padding(.top, 14)
                         .padding(.bottom, 4)
-                        ForEach(Array(group.words.enumerated()), id: \.element.1.id) { i, item in
-                            WordRow(number: item.0, word: item.1, palette: group.list.palette, mode: .review, session: session, expanded: $expanded)
+                        ForEach(Array(group.words.enumerated()), id: \.element.id) { i, word in
+                            WordRow(word: word, palette: group.list.palette, facing: facing, pass: pass, onReveal: revealed) { detail = $0 }
                             if i < group.words.count - 1 { DashedDivider() }
                         }
                     }
@@ -34,35 +45,50 @@ struct TodayReviewView: View {
                 }
                 footer
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 10)
             .padding(.bottom, 40)
         }
         .background(Theme.cream.ignoresSafeArea())
         .navigationTitle("Today's review")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $detail) { word in
+            WordDetail(word: word, palette: content.homeList[word.id]?.palette ?? .lavender)
+        }
         .onAppear(perform: build)
+        .onChange(of: facing) { pass.cover(ids.filter { progress.isDue($0) }) }
     }
 
+    /// The words are fixed when the page opens, so rows stay put while they are answered.
     private func build() {
-        guard groups.isEmpty else { return }
-        let earlier = progress.todayLog.results
-        let ids = progress.dueIDs.union(earlier.keys)
-        session.begin(due: ids, earlier: earlier)
+        guard !built else { return }
+        built = true
+        let earlier = progress.reviewedToday
+        let all = progress.dueIDs.union(earlier.keys)
+        pass.begin(marks: earlier)
         var byList: [String: [(Int, Word)]] = [:]
-        for id in ids {
+        for id in all {
             guard let word = content.wordsByID[id], let list = content.homeList[id],
                   let position = list.words.firstIndex(of: id) else { continue }
-            byList[list.id, default: []].append((position + 1, word))
+            byList[list.id, default: []].append((position, word))
         }
         groups = content.lists.compactMap { list in
             guard let items = byList[list.id] else { return nil }
-            return (list, items.sorted { $0.0 < $1.0 })
+            return (list, items.sorted { $0.0 < $1.0 }.map(\.1))
         }
+        ids = groups.flatMap { $0.words.map(\.id) }
     }
 
+    private func revealed(_ word: Word) {
+        guard sound else { return }
+        if player.isPlaying { player.pause() }
+        speaker.say(word.speechText)
+    }
+
+    private var left: Int { ids.filter { progress.isDue($0) }.count }
+
     private var summary: some View {
-        let total = session.covered.count
-        let done = total - session.open
+        let total = ids.count
+        let done = total - left
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(done) / \(total)")
@@ -72,34 +98,31 @@ struct TodayReviewView: View {
                 Spacer()
             }
             ProgressPills(done: done, total: total, on: Theme.ube, off: Theme.line)
-            Text("Tap a word to peek, then say if you knew it.")
-                .font(.rounded(14, .medium))
-                .foregroundStyle(Theme.ink2)
         }
         .padding(.top, 8)
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 10)
     }
 
     @ViewBuilder private var footer: some View {
-        if session.open == 0 && !session.covered.isEmpty {
-            let missed = session.missed.count
+        if ids.isEmpty {
+            ContentUnavailableView("Nothing due today", systemImage: "leaf", description: Text("Open a list and mark a few words. They come back here tomorrow."))
+        } else if left == 0 {
+            let missed = ids.filter { pass.marks[$0] == false }
             VStack(spacing: 12) {
                 Onigiri(size: 70)
-                Text(missed == 0 ? "All done. よくできました!" : "Done for today. \(missed) missed come back tomorrow.")
+                Text(missed.isEmpty ? "All done. よくできました!" : "Done for today. \(missed.count) missed come back tomorrow.")
                     .font(.rounded(17, .bold))
                     .foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.center)
-                if missed > 0 {
-                    Button("Go over the \(missed) missed again") {
-                        withAnimation { session.goOverMissed() }
+                if !missed.isEmpty {
+                    Button("Go over the \(missed.count) missed again") {
+                        pass.cover(missed)
                     }
                     .buttonStyle(PillButtonStyle(fill: Theme.ubeTint, text: Theme.ubeDeep))
                 }
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 10)
-        } else if session.covered.isEmpty {
-            ContentUnavailableView("Nothing due today", systemImage: "leaf", description: Text("Add new words on the Today screen."))
         }
     }
 }

@@ -12,10 +12,14 @@ struct WordProgress: Codable, Hashable {
     var last: Date?
 }
 
-/// What happened on one day: which words were reviewed and whether they were known.
+/// What happened on one day.
 struct DayLog: Codable, Hashable {
+    /// Words answered that day and whether they were known: reviews that were due, first meetings and misses.
     var results: [String: Bool] = [:]
+    /// Words met for the first time that day.
     var added: Int = 0
+    /// Extra passes over words that weren't due. They don't move a word in the schedule.
+    var practised: Int = 0
 }
 
 private struct ProgressFile: Codable {
@@ -44,6 +48,7 @@ extension DayLog {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         results = try c.decodeIfPresent([String: Bool].self, forKey: .results) ?? [:]
         added = try c.decodeIfPresent(Int.self, forKey: .added) ?? 0
+        practised = try c.decodeIfPresent(Int.self, forKey: .practised) ?? 0
     }
 }
 
@@ -66,8 +71,6 @@ final class ProgressStore {
     static let levelNames = ["seed", "sprout", "young plant", "bud", "flower", "full bloom"]
     /// From this level on, kanji appear next to the kana.
     static let kanjiLevel = 4
-    /// From this level on, reviews ask English → Japanese.
-    static let produceLevel = 2
 
     /// Set when a saved file existed but couldn't be read. The file was copied to Backups first.
     private(set) var loadProblem = false
@@ -130,9 +133,15 @@ final class ProgressStore {
         return p.due <= today
     }
 
+    /// Met for the first time today.
     func isNewToday(_ id: String) -> Bool {
         guard let p = words[id] else { return false }
-        return p.reviews == 0 && calendar.isDate(p.started, inSameDayAs: .now)
+        return calendar.isDate(p.started, inSameDayAs: .now)
+    }
+
+    /// Today's answers for words that were already being learned: the reviews, without today's new words.
+    var reviewedToday: [String: Bool] {
+        todayLog.results.filter { !isNewToday($0.key) && (known?.contains($0.key) ?? true) }
     }
 
     var dueIDs: Set<String> {
@@ -148,14 +157,18 @@ final class ProgressStore {
 
     var todayLog: DayLog { days[Self.dayKey(.now)] ?? DayLog() }
 
-    /// Days in a row with at least one review, counting today only once something was reviewed.
+    /// Days in a row with at least one word answered, counting today only once something was answered.
     var streak: Int {
+        func active(_ day: Date) -> Bool {
+            guard let log = days[Self.dayKey(day)] else { return false }
+            return !log.results.isEmpty || log.practised > 0
+        }
         var count = 0
         var day = today
-        if days[Self.dayKey(day)]?.results.isEmpty ?? true {
+        if !active(day) {
             day = calendar.date(byAdding: .day, value: -1, to: day)!
         }
-        while let log = days[Self.dayKey(day)], !log.results.isEmpty {
+        while active(day) {
             count += 1
             day = calendar.date(byAdding: .day, value: -1, to: day)!
         }
@@ -174,84 +187,67 @@ final class ProgressStore {
 
     // MARK: Changing
 
-    /// Starts words as seeds, due today.
-    func start(_ ids: [String]) {
-        let now = Date.now
-        var added = 0
-        for id in ids where words[id] == nil {
-            words[id] = WordProgress(level: 0, due: today, started: now)
-            added += 1
-        }
-        guard added > 0 else { return }
-        days[Self.dayKey(now), default: DayLog()].added += added
-        save()
-    }
-
     /// What `mark` changed, so a tap on the other button (or the same one again) can take it back.
     struct Undo {
         let id: String
-        let before: WordProgress?
-        let resultBefore: Bool?
-        let day: String
+        fileprivate let word: WordProgress?
+        fileprivate let day: String
+        fileprivate let result: Bool?
+        fileprivate var added = 0
+        fileprivate var practised = 0
     }
 
-    /// One tap on Knew it or Missed it, from any list.
-    /// - A word not started yet starts here.
-    /// - A due word moves in the schedule: up a level, or back to seed.
-    /// - A word that isn't due only moves when missed: knowing it early doesn't skip ahead.
+    /// One tap on ✓ or ✗, from any list. There is no "add words first": the first tap starts a word.
+    /// - First meeting: the word starts as a sprout (knew) or a seed (missed) and comes back tomorrow.
+    /// - Due word: a real review. One level up and a longer wait, or back to seed and due tomorrow.
+    /// - Word that isn't due: knowing it is practice and changes nothing; missing it sends it back to seed.
     @discardableResult
     func mark(_ id: String, knew: Bool) -> Undo {
         let now = Date.now
         let day = Self.dayKey(now)
-        let undo = Undo(id: id, before: words[id], resultBefore: days[day]?.results[id], day: day)
-        if words[id] == nil {
-            words[id] = WordProgress(level: 0, due: today, started: now)
-            days[day, default: DayLog()].added += 1
+        var undo = Undo(id: id, word: words[id], day: day, result: days[day]?.results[id])
+        var log = days[day] ?? DayLog()
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
+
+        if var p = words[id] {
+            if p.due <= today {
+                p.level = knew ? min(p.level + 1, 5) : 0
+                if !knew { p.lapses += 1 }
+                p.due = knew ? calendar.date(byAdding: .day, value: Self.intervals[p.level], to: today)! : tomorrow
+                p.reviews += 1
+                log.results[id] = knew
+            } else if !knew {
+                if p.level > 0 {
+                    p.level = 0
+                    p.lapses += 1
+                }
+                p.due = tomorrow
+                p.reviews += 1
+                log.results[id] = false
+            } else {
+                log.practised += 1
+                undo.practised = 1
+            }
+            p.last = now
+            words[id] = p
+        } else {
+            words[id] = WordProgress(level: knew ? 1 : 0, due: tomorrow, started: now, last: now)
+            log.added += 1
+            undo.added = 1
+            log.results[id] = knew
         }
-        var p = words[id]!
-        let due = p.due <= today
-        if due {
-            p.level = knew ? min(p.level + 1, 5) : 0
-            if !knew { p.lapses += 1 }
-            p.due = calendar.date(byAdding: .day, value: knew ? Self.intervals[p.level] : 1, to: today)!
-        } else if !knew && !(p.level == 0) {
-            p.level = 0
-            p.lapses += 1
-            p.due = calendar.date(byAdding: .day, value: 1, to: today)!
-        }
-        p.reviews += 1
-        p.last = now
-        words[id] = p
-        days[day, default: DayLog()].results[id] = knew
+        days[day] = log
         save()
         return undo
     }
 
     func undo(_ u: Undo) {
-        words[u.id] = u.before
-        if u.before == nil, let added = days[u.day]?.added, added > 0 {
-            days[u.day]?.added = added - 1
-        }
-        days[u.day, default: DayLog()].results[u.id] = u.resultBefore
-        save()
-    }
-
-    /// Knew it: one level up and a longer wait. Missed it: back to seed, due tomorrow.
-    func answer(_ id: String, knew: Bool) {
-        guard var p = words[id] else { return }
-        let now = Date.now
-        if knew {
-            p.level = min(p.level + 1, 5)
-        } else {
-            p.level = 0
-            p.lapses += 1
-        }
-        let wait = knew ? Self.intervals[p.level] : 1
-        p.due = calendar.date(byAdding: .day, value: wait, to: today)!
-        p.reviews += 1
-        p.last = now
-        words[id] = p
-        days[Self.dayKey(now), default: DayLog()].results[id] = knew
+        words[u.id] = u.word
+        var log = days[u.day] ?? DayLog()
+        log.results[u.id] = u.result
+        log.added = max(log.added - u.added, 0)
+        log.practised = max(log.practised - u.practised, 0)
+        days[u.day] = log
         save()
     }
 

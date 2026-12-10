@@ -113,32 +113,6 @@ struct LevelPlant: View {
     }
 }
 
-/// The number in front of each word. Due words get the list's colour.
-struct NumberBadge: View {
-    let number: Int
-    var palette: Palette?
-    var result: Bool?
-
-    var body: some View {
-        Text("\(number)")
-            .font(.rounded(12, .bold))
-            .monospacedDigit()
-            .foregroundStyle(foreground)
-            .frame(width: 26, height: 26)
-            .background(Circle().fill(background))
-    }
-
-    private var foreground: Color {
-        if let result { return result ? Theme.knew : Theme.missed }
-        return palette?.deep ?? Theme.ink2
-    }
-
-    private var background: Color {
-        if let result { return (result ? Theme.knew : Theme.missed).opacity(0.12) }
-        return palette?.tint ?? Theme.badge
-    }
-}
-
 /// White capsule button on coloured cards.
 struct PillButtonStyle: ButtonStyle {
     var fill: Color = .white
@@ -183,30 +157,6 @@ struct SectionTitle: View {
             if let detail {
                 Text(detail).font(.rounded(14, .semibold)).foregroundStyle(Theme.ink2)
             }
-        }
-    }
-}
-
-/// Kana by default; kanji join in once the word has grown far enough.
-struct JapaneseText: View {
-    let word: Word
-    let level: Int?
-    var size: CGFloat = 21
-
-    var body: some View {
-        let lvl = level ?? -1
-        if word.hasKanji, let kanji = word.kanji, lvl >= 5 {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(word.kana).font(.kana(size * 0.5)).foregroundStyle(Theme.ink2)
-                Text(kanji).font(.kana(size)).foregroundStyle(Theme.ink)
-            }
-        } else if word.hasKanji, let kanji = word.kanji, lvl >= ProgressStore.kanjiLevel {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(word.kana).font(.kana(size)).foregroundStyle(Theme.ink)
-                Text(kanji).font(.kana(size * 0.68)).foregroundStyle(Theme.ink2)
-            }
-        } else {
-            Text(word.kana).font(.kana(size)).foregroundStyle(Theme.ink)
         }
     }
 }

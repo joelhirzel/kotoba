@@ -23,6 +23,8 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | `Data/extra/` | Extra word lists, one list each |
 | `Data/extra_readings.tsv` | Readings for extra words exported without one |
 | `Data/extra_examples_*.tsv` | Example sentences for extra words that aren't N5 |
+| `Data/extra_topics.tsv` | Topic list for each extra word that isn't N5 |
+| `Data/more_topics.tsv` | Extra topic lists for those words |
 | `Data/renamed.tsv` | Old word id → new id, so corrected words keep their progress |
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
 
@@ -44,13 +46,18 @@ It prints the word count per list and any problems (duplicates, kanji in kana fi
 - Every field is optional when the app reads `progress.json`, so new fields can be added without breaking old files. If a file still can't be read, the app copies it to Backups instead of overwriting it.
 - Before the first change of each day the app copies `progress.json` to Backups (On My iPhone › Kotoba › Backups in the Files app, last 30 days). Settings › Restore from a backup… reads these files as well as backups saved to iCloud Drive.
 
-## How review works
+## How learning works
 
-- Levels: seed (just started), sprout, young plant, bud, flower, full bloom.
-- Knew it: one level up. Next review after 1, 3, 7, 14, then 30 days.
-- Missed it: back to seed, due tomorrow. "Go over the missed again" repeats them in the same sitting without moving them in the schedule.
-- From sprout on, reviews ask English → Japanese. From flower on, kanji appear next to the kana.
-- Lists never reorder: due words are covered in place.
+- A list is just there: nothing has to be added first. Japanese is on the left, English on the right, and every row keeps its height and place.
+- Above the list: hide the English (あ → A), hide the Japanese (A → あ), Mix (each word switches side at every review) or Both (nothing hidden). Shuffle breaks the order once the position has done its job.
+- Tap a hidden word to peek. ✓ knew it, ✗ missed it, also without peeking. The other button changes the answer, the same button again takes it back.
+- Tap an open word for its example sentence, its kanji and its level.
+- Levels: seed, sprout, young plant, bud, flower, full bloom.
+  - First ✓ or ✗ on a word starts it: sprout or seed, back tomorrow.
+  - Due word: ✓ is one level up and waits 1, 3, 7, 14, then 30 days. ✗ is back to seed, due tomorrow.
+  - Word that isn't due: ✓ is practice and changes nothing. ✗ sends it back to seed.
+- Today collects every due word from all lists, grouped by list and in list order.
+- From flower on, kanji appear next to the kana.
 
 ## Voices
 

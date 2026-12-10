@@ -54,7 +54,22 @@ N5_ORDER = [
 MM_COLORS = ["lavender", "matcha", "sky", "persimmon", "yuzu", "sakura", "teal"]
 
 # SF Symbol and colour for the extra topic lists in Data/more_topics.tsv.
-MORE_STYLE = {}
+MORE_STYLE = {
+    "dishes": ("frying.pan.fill", "persimmon"),
+    "shopping": ("cart.fill", "sakura"),
+    "sports": ("figure.run", "sky"),
+    "fun": ("music.note", "lavender"),
+    "events": ("party.popper.fill", "yuzu"),
+    "jobs": ("person.text.rectangle.fill", "teal"),
+    "world": ("globe.asia.australia.fill", "matcha"),
+    "tech": ("laptopcomputer", "sky"),
+    "relations": ("person.2.wave.2.fill", "sakura"),
+    "feelings": ("theatermasks.fill", "persimmon"),
+    "language": ("bubble.left.and.bubble.right.fill", "lavender"),
+    "verb_pairs": ("arrow.left.arrow.right", "teal"),
+    "society": ("building.columns.fill", "yuzu"),
+    "ideas": ("lightbulb.fill", "matcha"),
+}
 
 # Single kanji the voice could read several ways on their own: say the kana instead.
 AMBIGUOUS = set("方側辺間先背日月上下中前後外今人生分本何年時円家色所物者気金戸角門店国後北南東西右左元")
@@ -154,6 +169,16 @@ def build():
             if len(r) >= 2:
                 extra_readings[r[0]] = r[1]
 
+    # Progress is saved per word id ("kana|kanji"). Data/renamed.tsv maps an old id to the one that
+    # replaces it, so the app moves the progress over. Two uses: a corrected kana or kanji, and a
+    # Extra word that is an N5 word in another spelling (子ども and 子供), which then counts as that word.
+    renamed = {}
+    renamed_path = DATA / "renamed.tsv"
+    if renamed_path.exists():
+        for r in read_tsv(renamed_path)[1:]:
+            if len(r) >= 2 and r[0].strip():
+                renamed[r[0].strip()] = r[1].strip()
+
     files = sorted((DATA / "extra").glob("extra-japanese-english*.tsv"),
                    key=lambda p: int(re.search(r"-(\d+)\.tsv$", p.name).group(1)) if re.search(r"-(\d+)\.tsv$", p.name) else 1)
     missing_readings = []
@@ -193,6 +218,8 @@ def build():
                 elif cands:
                     words_en = set(re.findall(r"[a-z]+", en.lower()))
                     match = next((w for w in cands if words_en & set(re.findall(r"[a-z]+", w["en"].lower()))), None)
+            if not match:
+                match = words.get(renamed.get("mm:" + word_id(kana, kanji)))
             if match:
                 if "extra" not in match["tags"]:
                     match["tags"].append("extra")
@@ -245,6 +272,16 @@ def build():
     else:
         lists.extend(mm_lists)
 
+    # Meanings that replace a cut-off or misleading one from the extra word list.
+    meanings_path = DATA / "extra_meanings.tsv"
+    if meanings_path.exists():
+        for r in read_tsv(meanings_path)[1:]:
+            if len(r) >= 2 and r[0].strip():
+                if r[0].strip() in words:
+                    words[r[0].strip()]["en"] = r[1].strip()
+                else:
+                    problems.append(f"extra_meanings.tsv: {r[0].strip()} is not a word in the app")
+
     # Example sentences written later for the extra words.
     for path in sorted(DATA.glob("extra_examples_*.tsv")):
         for r in read_tsv(path)[1:]:
@@ -261,18 +298,12 @@ def build():
         w = {k: v for k, v in w.items() if v not in (None, [])}
         out_words.append(w)
 
-    # Progress is saved per word id ("kana|kanji"). When a word's kana or kanji is corrected,
-    # Data/renamed.tsv maps the old id to the new one so the app moves the progress over.
     new_ids = {w["id"] for w in out_words}
-    renamed = {}
-    renamed_path = DATA / "renamed.tsv"
-    if renamed_path.exists():
-        for r in read_tsv(renamed_path)[1:]:
-            if len(r) >= 2 and r[0].strip():
-                old_id, new_id = r[0].strip(), r[1].strip()
-                if new_id not in new_ids:
-                    problems.append(f"renamed.tsv: {new_id} is not a word in the app")
-                renamed[old_id] = new_id
+    for old_id, new_id in renamed.items():
+        if new_id not in new_ids:
+            problems.append(f"renamed.tsv: {new_id} is not a word in the app")
+        if old_id in new_ids:
+            problems.append(f"renamed.tsv: {old_id} is still a word in the app")
     if OUT.exists():
         old_ids = {w["id"] for w in json.loads(OUT.read_text(encoding="utf-8"))["words"]}
         old_ids |= set(json.loads(OUT.read_text(encoding="utf-8")).get("renamed", {}))

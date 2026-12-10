@@ -46,6 +46,8 @@ struct WordList: Codable, Identifiable, Hashable {
 private struct ContentFile: Codable {
     let lists: [WordList]
     let words: [Word]
+    /// Old word id → new id, for words whose kana or kanji changed (Data/renamed.tsv).
+    var renamed: [String: String]?
 }
 
 /// The bundled word lists. Read-only; progress lives in `ProgressStore`.
@@ -57,6 +59,8 @@ final class Content {
     let n5Path: [String]
     /// For each word, the first list it appears in.
     let homeList: [String: WordList]
+    /// Old word id → new id, so progress follows a corrected word.
+    let renamed: [String: String]
 
     init() {
         let url = Bundle.main.url(forResource: "content", withExtension: "json")
@@ -67,6 +71,7 @@ final class Content {
             file = ContentFile(lists: [], words: [])
         }
         lists = file.lists
+        renamed = file.renamed ?? [:]
         wordsByID = Dictionary(file.words.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
         var seen = Set<String>()

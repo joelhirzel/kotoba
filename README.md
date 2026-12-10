@@ -23,6 +23,7 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | `Data/extra/` | Extra word lists, one list each |
 | `Data/extra_readings.tsv` | Readings for extra words exported without one |
 | `Data/extra_examples_*.tsv` | Example sentences for extra words that aren't N5 |
+| `Data/renamed.tsv` | Old word id → new id, so corrected words keep their progress |
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
 
 ## Changing words
@@ -33,7 +34,15 @@ Edit the TSV files in `Data/`, then run:
 python3 Tools/build_content.py
 ```
 
-It prints the word count per list and any problems (duplicates, kanji in kana fields, extra words without a reading). Progress is stored per word id (`kana|kanji`), so fixing an English meaning or an example keeps progress, but changing a word's kana or kanji starts it over.
+It prints the word count per list and any problems (duplicates, kanji in kana fields, extra words without a reading).
+
+## Keeping progress safe
+
+- Progress lives on the iPhone in `progress.json`. Installing a new build from Xcode keeps it. Deleting the app deletes it.
+- Progress is saved per word id (`kana|kanji`). Fixing an English meaning or an example sentence, adding lists or changing the design keeps it.
+- When a word's kana or kanji changes, its id changes. The build script then warns that the id disappeared: add `old_id<TAB>new_id` to `Data/renamed.tsv` and the app moves the progress over at launch. Keep those lines for good.
+- Every field is optional when the app reads `progress.json`, so new fields can be added without breaking old files. If a file still can't be read, the app copies it to Backups instead of overwriting it.
+- Before the first change of each day the app copies `progress.json` to Backups (On My iPhone › Kotoba › Backups in the Files app, last 30 days). Settings › Restore from a backup… reads these files as well as backups saved to iCloud Drive.
 
 ## How review works
 

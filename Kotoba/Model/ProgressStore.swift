@@ -24,6 +24,38 @@ private struct ProgressFile: Codable {
     var days: [String: DayLog]
 }
 
+// Saved progress must keep loading after the app changes: every field is optional when reading,
+// so a file written by an older or newer version still opens.
+extension WordProgress {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let now = Date.now
+        level = min(max(try c.decodeIfPresent(Int.self, forKey: .level) ?? 0, 0), 5)
+        due = try c.decodeIfPresent(Date.self, forKey: .due) ?? Calendar.current.startOfDay(for: now)
+        started = try c.decodeIfPresent(Date.self, forKey: .started) ?? now
+        lapses = try c.decodeIfPresent(Int.self, forKey: .lapses) ?? 0
+        reviews = try c.decodeIfPresent(Int.self, forKey: .reviews) ?? 0
+        last = try c.decodeIfPresent(Date.self, forKey: .last)
+    }
+}
+
+extension DayLog {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        results = try c.decodeIfPresent([String: Bool].self, forKey: .results) ?? [:]
+        added = try c.decodeIfPresent(Int.self, forKey: .added) ?? 0
+    }
+}
+
+extension ProgressFile {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        words = try c.decodeIfPresent([String: WordProgress].self, forKey: .words) ?? [:]
+        days = try c.decodeIfPresent([String: DayLog].self, forKey: .days) ?? [:]
+    }
+}
+
 @Observable
 final class ProgressStore {
     private(set) var words: [String: WordProgress] = [:]
@@ -37,17 +69,52 @@ final class ProgressStore {
     /// From this level on, reviews ask English → Japanese.
     static let produceLevel = 2
 
+    /// Set when a saved file existed but couldn't be read. The file was copied to Backups first.
+    private(set) var loadProblem = false
+    /// Ids of the words in the app. Progress for other ids is kept, but not counted as due.
+    private var known: Set<String>?
+
     private let fileURL: URL
+    /// Daily copies, visible in the Files app under On My iPhone › Kotoba › Backups.
+    let backupDir: URL
+    private var lastSnapshotDay: String?
     private let calendar = Calendar.current
+    private static let keptSnapshots = 30
 
     init() {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let fm = FileManager.default
+        let dir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appendingPathComponent("progress.json")
-        if let data = try? Data(contentsOf: fileURL), let file = try? Self.decoder.decode(ProgressFile.self, from: data) {
+        backupDir = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Backups")
+        try? fm.createDirectory(at: backupDir, withIntermediateDirectories: true)
+
+        guard fm.fileExists(atPath: fileURL.path) else { return }
+        do {
+            let file = try Self.decoder.decode(ProgressFile.self, from: Data(contentsOf: fileURL))
             words = file.words
             days = file.days
+        } catch {
+            // Never overwrite progress that couldn't be read: keep a copy to restore later.
+            let stamp = Self.dayKey(.now) + " " + String(Int(Date.now.timeIntervalSince1970))
+            try? fm.copyItem(at: fileURL, to: backupDir.appendingPathComponent("unreadable \(stamp).json"))
+            loadProblem = true
         }
+    }
+
+    /// Called once at launch with the words in this version of the app.
+    /// `renamed` maps old word ids to new ones, so a word whose kana or kanji was corrected keeps its progress.
+    func adopt(knownIDs: Set<String>, renamed: [String: String]) {
+        var moved = false
+        for (old, new) in renamed {
+            if let p = words[old], words[new] == nil {
+                words[new] = p
+                words[old] = nil
+                moved = true
+            }
+        }
+        known = knownIDs
+        if moved { save() }
     }
 
     // MARK: Reading
@@ -70,7 +137,13 @@ final class ProgressStore {
 
     var dueIDs: Set<String> {
         let t = today
-        return Set(words.filter { $0.value.due <= t }.map(\.key))
+        return Set(words.filter { $0.value.due <= t && (known?.contains($0.key) ?? true) }.map(\.key))
+    }
+
+    /// Words started that are in this version of the app.
+    var startedCount: Int {
+        guard let known else { return words.count }
+        return words.keys.filter(known.contains).count
     }
 
     var todayLog: DayLog { days[Self.dayKey(.now)] ?? DayLog() }
@@ -159,8 +232,27 @@ final class ProgressStore {
     // MARK: Saving and backup
 
     private func save() {
+        snapshotOncePerDay()
         guard let data = try? exportData() else { return }
         try? data.write(to: fileURL, options: .atomic)
+    }
+
+    /// Before the first change of each day, copies yesterday's state to Backups and keeps the last 30 days.
+    private func snapshotOncePerDay() {
+        let day = Self.dayKey(.now)
+        guard lastSnapshotDay != day else { return }
+        lastSnapshotDay = day
+        let fm = FileManager.default
+        let target = backupDir.appendingPathComponent("progress \(day).json")
+        guard fm.fileExists(atPath: fileURL.path), !fm.fileExists(atPath: target.path) else { return }
+        try? fm.copyItem(at: fileURL, to: target)
+        let old = ((try? fm.contentsOfDirectory(atPath: backupDir.path)) ?? [])
+            .filter { $0.hasPrefix("progress ") && $0.hasSuffix(".json") }
+            .sorted()
+            .dropLast(Self.keptSnapshots)
+        for name in old {
+            try? fm.removeItem(at: backupDir.appendingPathComponent(name))
+        }
     }
 
     func exportData() throws -> Data {

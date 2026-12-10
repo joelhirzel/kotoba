@@ -37,11 +37,17 @@ struct SettingsView: View {
             } header: {
                 Text("Backup")
             } footer: {
-                Text("Your progress lives on this iPhone. Save a backup to iCloud Drive now and then, for example before reinstalling the app from Xcode.")
+                VStack(alignment: .leading, spacing: 6) {
+                    if progress.loadProblem {
+                        Text("Your saved progress couldn't be read. A copy is in Files › On My iPhone › Kotoba › Backups, named \u{201C}unreadable\u{201D}.")
+                            .foregroundStyle(.red)
+                    }
+                    Text("The app keeps a copy of each day's progress in Files › On My iPhone › Kotoba › Backups. Those disappear if the app is deleted, so save a backup to iCloud Drive now and then.")
+                }
             }
 
             Section {
-                LabeledContent("Words started", value: "\(progress.words.count)")
+                LabeledContent("Words started", value: "\(progress.startedCount)")
                 LabeledContent("Days in a row", value: "\(progress.streak)")
                 Button("Reset all progress", role: .destructive) { confirmReset = true }
             } header: {

@@ -220,8 +220,33 @@ def build():
         w = {k: v for k, v in w.items() if v not in (None, [])}
         out_words.append(w)
 
+    # Progress is saved per word id ("kana|kanji"). When a word's kana or kanji is corrected,
+    # Data/renamed.tsv maps the old id to the new one so the app moves the progress over.
+    new_ids = {w["id"] for w in out_words}
+    renamed = {}
+    renamed_path = DATA / "renamed.tsv"
+    if renamed_path.exists():
+        for r in read_tsv(renamed_path)[1:]:
+            if len(r) >= 2 and r[0].strip():
+                old_id, new_id = r[0].strip(), r[1].strip()
+                if new_id not in new_ids:
+                    problems.append(f"renamed.tsv: {new_id} is not a word in the app")
+                renamed[old_id] = new_id
+    if OUT.exists():
+        old_ids = {w["id"] for w in json.loads(OUT.read_text(encoding="utf-8"))["words"]}
+        old_ids |= set(json.loads(OUT.read_text(encoding="utf-8")).get("renamed", {}))
+        gone = sorted(old_ids - new_ids - set(renamed))
+        if gone:
+            print(f"! {len(gone)} word ids disappeared. Progress on them would stop counting.")
+            print("  If they were corrected rather than removed, add 'old_id<TAB>new_id' to Data/renamed.tsv:")
+            for i in gone[:30]:
+                print("   ", i)
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"lists": lists, "words": out_words}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    payload = {"lists": lists, "words": out_words}
+    if renamed:
+        payload["renamed"] = renamed
+    OUT.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     n5 = sum(len(l["words"]) for l in lists if l["section"] == "n5")
     print(f"N5: {n5} words in {sum(1 for l in lists if l['section'] == 'n5')} lists")

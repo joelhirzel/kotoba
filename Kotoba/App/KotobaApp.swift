@@ -2,13 +2,18 @@ import SwiftUI
 
 @main
 struct KotobaApp: App {
-    @State private var content = Content()
-    @State private var progress = ProgressStore()
+    @State private var content: Content
+    @State private var progress: ProgressStore
     @State private var player = PodcastPlayer()
     @State private var speaker = Speaker()
     @State private var router = Router()
 
     init() {
+        let content = Content()
+        let progress = ProgressStore()
+        progress.adopt(knownIDs: Set(content.wordsByID.keys), renamed: content.renamed)
+        _content = State(initialValue: content)
+        _progress = State(initialValue: progress)
         Voices.preload()
     }
 

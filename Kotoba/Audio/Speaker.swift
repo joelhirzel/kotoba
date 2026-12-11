@@ -17,6 +17,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         synth.delegate = self
     }
 
+    /// `rate` is for the on-device voice. A recording plays at the speaker's own pace.
     func say(_ text: String, lang: SpeechLang = .ja, rate: Float = 0.9) {
         willSpeak?()
         stop()
@@ -27,6 +28,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
             AudioSessionSetup.activate()
             player = p
             p.play()
+            debugLog("recorded, tapped: \(clean)")
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(p.duration))
                 if self?.speakingText == text { self?.speakingText = nil }

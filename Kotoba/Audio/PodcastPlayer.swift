@@ -253,7 +253,8 @@ final class PodcastPlayer {
             out.append((.japanese(1), engine.silence(sleep ? 1.4 : 1.0)))
             out.append((.japanese(2), b))
         }
-        if withExamples, let ex = word.ex, let b = await engine.render(ex.kanji, voice: ja, lang: .ja, rate: rate * 0.95) {
+        // The on-device voice rushes sentences, so it gets a little less speed. A recording doesn't need that.
+        if withExamples, let ex = word.ex, let b = await engine.render(ex.kanji, voice: ja, lang: .ja, rate: rate * 0.95, recordedRate: rate) {
             out.append((.example, engine.silence(0.8)))
             out.append((.example, b))
         }

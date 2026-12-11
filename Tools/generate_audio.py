@@ -23,6 +23,7 @@ import re
 import subprocess
 import sys
 import time
+import ssl
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -43,6 +44,21 @@ API = "https://api.elevenlabs.io/v1/text-to-speech"
 # Charged per character on the Starter plan for this model, as seen on the test clips.
 CREDITS_PER_CHAR = 0.5
 
+
+
+def tls_context():
+    """Certificate checks always stay on. The python.org Python for macOS ships without root
+    certificates until "Install Certificates.command" is run, so fall back to the system's list."""
+    context = ssl.create_default_context()
+    if not context.get_ca_certs() and not os.path.exists(ssl.get_default_verify_paths().openssl_cafile or ""):
+        for path in ("/etc/ssl/cert.pem",):
+            if os.path.exists(path):
+                context.load_verify_locations(cafile=path)
+                break
+    return context
+
+
+TLS = tls_context()
 
 def clean(text):
     """The app takes the spaces out of Japanese before it speaks or looks up a file."""
@@ -129,7 +145,7 @@ def speak(text, secret):
     wait = 2.0
     for attempt in range(6):
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            with urllib.request.urlopen(request, timeout=120, context=TLS) as response:
                 data = response.read()
                 kind = response.headers.get("Content-Type", "")
             if not kind.startswith("audio/") or len(data) < 500:

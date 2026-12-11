@@ -107,17 +107,24 @@ nonisolated final class AudioEngine: @unchecked Sendable {
     // MARK: Rendering
 
     /// Speech for a piece of text: a recorded file when one exists, otherwise the given on-device voice.
-    func render(_ text: String, voice: AVSpeechSynthesisVoice?, lang: SpeechLang, rate: Float) async -> AVAudioPCMBuffer? {
+    /// `rate` is for the on-device voice. A recording plays at `recordedRate` (1 is the speaker's own pace),
+    /// which is `rate` unless the caller says otherwise.
+    func render(_ text: String, voice: AVSpeechSynthesisVoice?, lang: SpeechLang, rate: Float, recordedRate: Float? = nil) async -> AVAudioPCMBuffer? {
         // Spaces between Japanese phrases are for reading only; the voice would pause at each one.
         let clean = lang == .ja ? text.replacingOccurrences(of: " ", with: "") : text
-        let key = "\(voice?.identifier ?? lang.rawValue)|\(rate)|\(clean)"
+        let fileRate = recordedRate ?? rate
+        let key = "\(voice?.identifier ?? lang.rawValue)|\(rate)|\(fileRate)|\(clean)"
         if let hit = lock.withLock({ cache[key] }) {
             return hit
         }
 
         var result: AVAudioPCMBuffer?
         if lang == .ja, let url = Bundle.main.url(forResource: Voices.audioKey(clean), withExtension: "mp3") {
-            result = readFile(url)
+            // Off the main thread: decoding and changing the pace take a moment.
+            result = await Task.detached(priority: .userInitiated) {
+                self.readFile(url, rate: fileRate)
+            }.value
+            debugLog("recorded \(result == nil ? "failed" : "ok") at \(fileRate): \(clean)")
         }
         if result == nil {
             // Off the main thread: the voice may need it while it starts up.
@@ -137,12 +144,58 @@ nonisolated final class AudioEngine: @unchecked Sendable {
         return result
     }
 
-    private func readFile(_ url: URL) -> AVAudioPCMBuffer? {
+    private func readFile(_ url: URL, rate: Float) -> AVAudioPCMBuffer? {
         guard let file = try? AVAudioFile(forReading: url),
               let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
-              (try? file.read(into: buf)) != nil
+              (try? file.read(into: buf)) != nil,
+              let plain = convert(buf)
         else { return nil }
-        return convert(buf)
+        // Close enough to the speaker's own pace: leave the recording untouched.
+        guard abs(rate - 1) > 0.02 else { return plain }
+        return Self.stretch(plain, rate: rate) ?? plain
+    }
+
+    /// The same recording slower or faster, at the same pitch. Worked out ahead of time in an engine of its own
+    /// that makes no sound, so the engine that plays stays as simple as it is.
+    static func stretch(_ buf: AVAudioPCMBuffer, rate: Float) -> AVAudioPCMBuffer? {
+        let format = buf.format
+        let offline = AVAudioEngine()
+        let player = AVAudioPlayerNode()
+        let pace = AVAudioUnitTimePitch()
+        pace.rate = min(max(rate, 0.5), 2)
+        offline.attach(player)
+        offline.attach(pace)
+        offline.connect(player, to: pace, format: format)
+        // Straight to the output: a mixer in between would turn the recording down.
+        offline.connect(pace, to: offline.outputNode, format: format)
+        do {
+            try offline.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+            try offline.start()
+        } catch {
+            return nil
+        }
+        defer { offline.stop() }
+        player.scheduleBuffer(buf, at: nil, options: [], completionHandler: nil)
+        player.play()
+
+        // The unit holds the sound back a little, so render that much more and the end isn't cut off.
+        let held = AVAudioFrameCount(max(pace.latency, 0) * format.sampleRate) + 2048
+        let wanted = AVAudioFrameCount(Double(buf.frameLength) / Double(pace.rate)) + held
+        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: wanted),
+              let chunk = AVAudioPCMBuffer(pcmFormat: offline.manualRenderingFormat, frameCapacity: offline.manualRenderingMaximumFrameCount),
+              let to = out.floatChannelData
+        else { return nil }
+        while out.frameLength < wanted {
+            let count = min(chunk.frameCapacity, wanted - out.frameLength)
+            guard (try? offline.renderOffline(count, to: chunk)) == .success,
+                  chunk.frameLength > 0, let from = chunk.floatChannelData
+            else { break }
+            for c in 0..<Int(format.channelCount) {
+                (to[c] + Int(out.frameLength)).update(from: from[c], count: Int(chunk.frameLength))
+            }
+            out.frameLength += chunk.frameLength
+        }
+        return out.frameLength > 0 ? out : nil
     }
 
     private func synthesize(_ text: String, voice: AVSpeechSynthesisVoice?, lang: SpeechLang, rate: Float) async -> AVAudioPCMBuffer? {

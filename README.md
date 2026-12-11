@@ -89,6 +89,9 @@ Without recorded audio the app uses the best Japanese voice installed on the pho
 
 Recorded audio replaces the on-device voice for Japanese. For each text the app looks for an MP3 named after the text's UTF-8 bytes in hex (see `Voices.audioKey`) and plays it when it is there. English stays on the phone's voice.
 
+- A tap in a list plays the recording at the speaker's own pace.
+- Listen plays it at the chosen speed: 1× is the speaker's own pace, 0.9× is 10% slower at the same pitch (`AudioEngine.stretch`). Sleep mode never goes above 0.85×.
+
 `Tools/generate_audio.py` makes those files with ElevenLabs (voice Lily, model `eleven_v4`) into `Kotoba/Resources/Audio/`, one per word and one per example sentence:
 
 ```
@@ -98,7 +101,16 @@ python3 Tools/generate_audio.py               # everything that is missing
 python3 Tools/generate_audio.py --check       # clips with an odd length, to listen to
 ```
 
-It needs `ELEVENLABS_API_KEY` in the environment or in `.env.local` (ignored by git). `Data/audio.json` records which voice and model made each file, so a run can be resumed and a changed voice makes the files again. After changing a word's kanji or example, run it again for the new text.
+It needs `ELEVENLABS_API_KEY` in the environment, in `.env.local` or in `.env` (both ignored by git, never open or share them). The key in `.env` was made by `npx -y @elevenlabs/cli@latest onboard init`. `Data/audio.json` records which voice and model made each file, so a run can be resumed and a changed voice makes the files again. After changing a word's kanji or example, run it again for the new text.
+
+All 2,715 clips were made on 11 Dec 2026 (75 MB, about 76 minutes of audio).
+
+If a word is read wrongly (the voice picks the reading of a kanji itself):
+
+1. Add its `(kana, kanji)` pair to `SAY_KANA` at the top of `Tools/build_content.py`, so the kana is spoken instead.
+2. Run `python3 Tools/build_content.py`, then `python3 Tools/generate_audio.py`. Only the changed text is made.
+
+To make one clip again with the same text, delete its MP3 and run the script. The old clip of a changed text stays in the folder until it is deleted, it is just never played.
 
 ## Sources
 

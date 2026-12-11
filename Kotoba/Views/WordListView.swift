@@ -23,6 +23,9 @@ struct WordListView: View {
     @State private var begun = false
     @State private var rounds = 0
     @State private var focused = false
+    /// Whether the how-to line shows, decided when the list opens: it must not vanish
+    /// (and move every row up) while he is in the middle of a group.
+    @State private var hintAtOpen: Bool?
 
     var body: some View {
         if let list = content.list(listID) {
@@ -44,7 +47,7 @@ struct WordListView: View {
                 VStack(spacing: 0) {
                     header(list, words: all)
                     VStack(spacing: 0) {
-                        if progress.startedCount < 30 {
+                        if hintAtOpen ?? (progress.startedCount < 30) {
                             Text("Tap a hidden word to peek. Swipe right if you knew it, left if you missed it. Tap an open word for its example sentence.")
                                 .font(.rounded(13, .medium))
                                 .foregroundStyle(Theme.ink3)
@@ -73,6 +76,7 @@ struct WordListView: View {
                 }
             }
             .scrollEdgeEffectStyle(.hard, for: .top)
+            .onAppear { if hintAtOpen == nil { hintAtOpen = progress.startedCount < 30 } }
             .task {
                 guard let focus, !focused else { return }
                 focused = true

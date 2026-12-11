@@ -67,7 +67,8 @@ extension Font {
 
     /// Hiragino Maru Gothic, the rounded Japanese font built into iOS.
     static func kana(_ size: CGFloat) -> Font {
-        .custom("HiraMaruProN-W4", size: size)
+        // Fixed, like the SF Rounded sizes next to it: rows have a set height.
+        .custom("HiraMaruProN-W4", fixedSize: size)
     }
 }
 

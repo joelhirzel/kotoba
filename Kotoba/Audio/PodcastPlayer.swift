@@ -30,20 +30,38 @@ final class PodcastPlayer {
     private(set) var sleepEnd: Date?
 
     var mode: Mode = .chores {
-        didSet { UserDefaults.standard.set(mode.rawValue, forKey: "podcast.mode") }
+        didSet {
+            UserDefaults.standard.set(mode.rawValue, forKey: "podcast.mode")
+            settingsStamp += 1
+        }
     }
     var speed: Double = 0.9 {
-        didSet { UserDefaults.standard.set(speed, forKey: "podcast.speed") }
+        didSet {
+            UserDefaults.standard.set(speed, forKey: "podcast.speed")
+            settingsStamp += 1
+        }
     }
     var answerGap: Double = 3 {
-        didSet { UserDefaults.standard.set(answerGap, forKey: "podcast.gap") }
+        didSet {
+            UserDefaults.standard.set(answerGap, forKey: "podcast.gap")
+            settingsStamp += 1
+        }
     }
     var withExamples = false {
-        didSet { UserDefaults.standard.set(withExamples, forKey: "podcast.examples") }
+        didSet {
+            UserDefaults.standard.set(withExamples, forKey: "podcast.examples")
+            settingsStamp += 1
+        }
     }
 
     private let engine = AudioEngine()
     private var loop: Task<Void, Never>?
+    /// Changes with speed, pause, mode and examples, so a word prepared with the old settings isn't used.
+    private var settingsStamp = 0
+    /// Lets the engine go a minute after a pause.
+    private var idle: Task<Void, Never>?
+    /// Playing when a call or an alarm cut in, so it picks up again afterwards.
+    private var interrupted = false
 
     init() {
         let d = UserDefaults.standard
@@ -52,10 +70,35 @@ final class PodcastPlayer {
         if d.object(forKey: "podcast.gap") != nil { answerGap = d.double(forKey: "podcast.gap") }
         withExamples = d.bool(forKey: "podcast.examples")
         setUpRemoteCommands()
-        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            if raw == AVAudioSession.InterruptionType.began.rawValue {
-                MainActor.assumeIsolated { self?.pause() }
+        let center = NotificationCenter.default
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let mayResume = AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if type == AVAudioSession.InterruptionType.began.rawValue {
+                    let was = self.isPlaying
+                    self.pause()
+                    self.interrupted = was
+                } else if type == AVAudioSession.InterruptionType.ended.rawValue {
+                    let resume = self.interrupted && mayResume
+                    self.interrupted = false
+                    if resume { self.play() }
+                }
+            }
+        }
+        // Headphones unplugged or switched off: stop instead of carrying on through the phone's speaker.
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            guard reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+            MainActor.assumeIsolated { self?.pause() }
+        }
+        // The engine stops itself when the output changes (new headphones): say this word again there.
+        center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isPlaying, !self.engine.isRunning else { return }
+                self.jump(to: self.index)
             }
         }
     }
@@ -78,17 +121,39 @@ final class PodcastPlayer {
 
     func play() {
         guard !queue.isEmpty else { return }
+        idle?.cancel()
+        idle = nil
+        // The engine was let go while paused, or the output changed: this word starts again.
+        if !engine.isRunning { stopLoop() }
+        guard engine.start() else {
+            // Something else holds the audio (a call, Siri). Stay paused instead of pretending.
+            isPlaying = false
+            updateNowPlaying()
+            return
+        }
         isPlaying = true
         engine.setVolume(1)
-        engine.start()
-        if loop == nil { startLoop() }
+        if loop == nil {
+            step = .rest
+            startLoop()
+        }
         updateNowPlaying()
     }
 
     func pause() {
         isPlaying = false
+        interrupted = false
         engine.pause()
         updateNowPlaying()
+        // A paused engine keeps running and keeps the app awake. Let it go after a minute.
+        idle?.cancel()
+        idle = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard let self, !Task.isCancelled, !self.isPlaying else { return }
+            self.stopLoop()
+            self.step = .rest
+            self.engine.shutdown()
+        }
     }
 
     func toggle() { isPlaying ? pause() : play() }
@@ -112,8 +177,11 @@ final class PodcastPlayer {
     }
 
     func close() {
+        idle?.cancel()
+        idle = nil
         stopLoop()
         isPlaying = false
+        interrupted = false
         engine.shutdown()
         queue = []
         source = nil
@@ -131,14 +199,20 @@ final class PodcastPlayer {
 
     private func startLoop() {
         loop = Task { [weak self] in
-            var ready: (id: String, parts: [(Step, AVAudioPCMBuffer)])?
+            var ready: (id: String, stamp: Int, parts: [(Step, AVAudioPCMBuffer)])?
             while let self, !Task.isCancelled {
                 guard let word = self.current else { return }
-                let parts = ready?.id == word.id ? ready!.parts : await self.parts(for: word)
+                let parts: [(Step, AVAudioPCMBuffer)]
+                if let ready, ready.id == word.id, ready.stamp == self.settingsStamp {
+                    parts = ready.parts
+                } else {
+                    parts = await self.parts(for: word)
+                }
                 ready = nil
                 if Task.isCancelled { return }
                 // Get the next word ready while this one plays.
                 let upcoming = self.upNext
+                let stamp = self.settingsStamp
                 let prefetch = Task { upcoming == nil ? nil : await self.parts(for: upcoming!) }
                 for (step, buffer) in parts {
                     self.step = step
@@ -148,9 +222,14 @@ final class PodcastPlayer {
                         return
                     }
                 }
-                if let upcoming, let p = await prefetch.value { ready = (upcoming.id, p) }
+                let next = await prefetch.value
+                // Skipped, closed or reloaded while the next word was being prepared: this loop is over.
+                if Task.isCancelled || self.queue.isEmpty { return }
+                if let upcoming, let next { ready = (upcoming.id, stamp, next) }
                 if let end = self.sleepEnd, Date.now >= end {
-                    await self.fadeOutAndPause()
+                    self.sleepEnd = nil
+                    self.loop = nil
+                    self.pause()
                     return
                 }
                 self.index = (self.index + 1) % self.queue.count
@@ -181,17 +260,6 @@ final class PodcastPlayer {
         out.append((.rest, engine.silence(sleep ? 2.5 : 1.6)))
         debugLog("parts for \(word.kana): \(out.count)")
         return out
-    }
-
-    private func fadeOutAndPause() async {
-        for i in stride(from: 10, through: 0, by: -1) {
-            engine.setVolume(Float(i) / 10)
-            try? await Task.sleep(for: .milliseconds(300))
-        }
-        sleepEnd = nil
-        loop = nil
-        pause()
-        engine.setVolume(1)
     }
 
     // MARK: Lock screen

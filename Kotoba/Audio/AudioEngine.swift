@@ -10,6 +10,10 @@ nonisolated final class AudioEngine: @unchecked Sendable {
     private let renderSynth = AVSpeechSynthesizer()
     private let lock = NSLock()
     private var pending: CheckedContinuation<Bool, Never>?
+    /// Counts the buffers handed to `play`, so a late callback from a dropped buffer can't finish the next one.
+    private var pendingID = 0
+    /// False while paused: a buffer scheduled then must not start the sound again.
+    private var wanted = false
     private var cache: [String: AVAudioPCMBuffer] = [:]
     private var cacheOrder: [String] = []
 
@@ -20,16 +24,23 @@ nonisolated final class AudioEngine: @unchecked Sendable {
 
     // MARK: Playback
 
-    func start() {
+    /// False when the engine couldn't start, e.g. while a phone call holds the audio.
+    @discardableResult
+    func start() -> Bool {
         AudioSessionSetup.activate()
         if !engine.isRunning {
             engine.prepare()
             try? engine.start()
         }
+        // Starting the player on a stopped engine raises an exception that can't be caught.
+        guard engine.isRunning else { return false }
+        lock.withLock { wanted = true }
         node.play()
+        return true
     }
 
     func pause() {
+        lock.withLock { wanted = false }
         node.pause()
     }
 
@@ -45,7 +56,9 @@ nonisolated final class AudioEngine: @unchecked Sendable {
         resumePending(false)
     }
 
+    /// Lets the engine go. A paused engine still runs, which keeps the app awake in the background.
     func shutdown() {
+        lock.withLock { wanted = false }
         stop()
         engine.stop()
     }
@@ -56,16 +69,23 @@ nonisolated final class AudioEngine: @unchecked Sendable {
             lock.lock()
             pending?.resume(returning: false)
             pending = cont
+            pendingID += 1
+            let id = pendingID
+            let go = wanted
             lock.unlock()
             node.scheduleBuffer(buffer, at: nil, options: [], completionCallbackType: .dataPlayedBack) { [weak self] _ in
-                self?.resumePending(true)
+                self?.resumePending(true, id: id)
             }
-            if !node.isPlaying, engine.isRunning { node.play() }
+            if go, !node.isPlaying, engine.isRunning { node.play() }
         }
     }
 
-    private func resumePending(_ value: Bool) {
+    private func resumePending(_ value: Bool, id: Int? = nil) {
         lock.lock()
+        if let id, id != pendingID {
+            lock.unlock()
+            return
+        }
         let cont = pending
         pending = nil
         lock.unlock()

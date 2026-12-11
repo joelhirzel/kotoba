@@ -4,8 +4,8 @@ import SwiftUI
 struct KotobaApp: App {
     @State private var content: Content
     @State private var progress: ProgressStore
-    @State private var player = PodcastPlayer()
-    @State private var speaker = Speaker()
+    @State private var player: PodcastPlayer
+    @State private var speaker: Speaker
     @State private var router = Router()
 
     init() {
@@ -14,6 +14,14 @@ struct KotobaApp: App {
         progress.adopt(knownIDs: Set(content.wordsByID.keys), renamed: content.renamed)
         _content = State(initialValue: content)
         _progress = State(initialValue: progress)
+        let player = PodcastPlayer()
+        let speaker = Speaker()
+        // A word said from a list never talks over the podcast.
+        speaker.willSpeak = { [weak player] in
+            if player?.isPlaying == true { player?.pause() }
+        }
+        _player = State(initialValue: player)
+        _speaker = State(initialValue: speaker)
         Voices.preload()
     }
 
@@ -60,6 +68,9 @@ final class Router {
 struct RootView: View {
     @Environment(Router.self) private var router
     @Environment(PodcastPlayer.self) private var player
+    @Environment(ProgressStore.self) private var progress
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var warned = false
 
     var body: some View {
         @Bindable var router = router
@@ -82,6 +93,21 @@ struct RootView: View {
         }
         .tabViewBottomAccessory(isEnabled: player.hasQueue && router.tab != .listen) {
             MiniPlayer()
+        }
+        // Back in the app, or past midnight: "today" may be a new day, and a new voice may be installed.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            progress.wake()
+            Voices.preload()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            progress.wake()
+        }
+        .onAppear { warned = progress.loadProblem }
+        .alert("Your saved progress couldn't be read", isPresented: $warned) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The app started empty and left the old file alone. A copy is in Files › On My iPhone › Kotoba › Backups, named \u{201C}unreadable\u{201D}. Restore a daily backup from that folder in Settings.")
         }
     }
 }
@@ -107,7 +133,7 @@ struct MiniPlayer: View {
         HStack(spacing: 12) {
             Onigiri(size: 30, headphones: true, sleepy: player.mode == .sleep)
             VStack(alignment: .leading, spacing: 0) {
-                Text(player.current?.kana ?? "").font(.kana(15)).foregroundStyle(Theme.ink)
+                Text(player.current?.kana ?? "").font(.kana(15)).foregroundStyle(Theme.ink).lineLimit(1)
                 Text(player.current?.en ?? "").font(.rounded(12)).foregroundStyle(Theme.ink2).lineLimit(1)
             }
             Spacer()

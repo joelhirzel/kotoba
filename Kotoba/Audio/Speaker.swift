@@ -5,8 +5,12 @@ import Observation
 @Observable
 final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     private(set) var speakingText: String?
+    /// Called before a word is said, so the podcast can make room.
+    @ObservationIgnored var willSpeak: (() -> Void)?
     private let synth = AVSpeechSynthesizer()
     private var player: AVAudioPlayer?
+    /// The text handed to the voice, to tell this word's end from the end of the one it cut off.
+    @ObservationIgnored private var spoken: String?
 
     override init() {
         super.init()
@@ -14,11 +18,13 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func say(_ text: String, lang: SpeechLang = .ja, rate: Float = 0.9) {
+        willSpeak?()
         stop()
-        AudioSessionSetup.activate()
         speakingText = text
         let clean = lang == .ja ? text.replacingOccurrences(of: " ", with: "") : text
+        spoken = clean
         if lang == .ja, let url = Bundle.main.url(forResource: Voices.audioKey(clean), withExtension: "mp3"), let p = try? AVAudioPlayer(contentsOf: url) {
+            AudioSessionSetup.activate()
             player = p
             p.play()
             Task { [weak self] in
@@ -29,8 +35,10 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         }
         let voice = Voices.voice(lang)
         let synth = synth
-        // Built off the main thread, where looking up a voice can block.
+        // Off the main thread: looking up a voice and waking the audio system can both block,
+        // and a tap or swipe right after must not wait for them.
         Task.detached(priority: .userInitiated) {
+            AudioSessionSetup.activate()
             let u = AVSpeechUtterance(string: clean)
             u.voice = voice ?? AVSpeechSynthesisVoice(language: lang.rawValue)
             u.rate = AVSpeechUtteranceDefaultSpeechRate * rate
@@ -42,14 +50,24 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         player?.stop()
         if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
         speakingText = nil
+        spoken = nil
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.speakingText = nil }
+        let said = utterance.speechString
+        Task { @MainActor in self.ended(said) }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.speakingText = nil }
+        let said = utterance.speechString
+        Task { @MainActor in self.ended(said) }
+    }
+
+    /// The word that was cut off reports its end after the next one has started: only the current one counts.
+    private func ended(_ said: String) {
+        guard said == spoken else { return }
+        speakingText = nil
+        spoken = nil
     }
 }
 

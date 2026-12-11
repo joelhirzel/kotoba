@@ -53,7 +53,9 @@ struct ListenView: View {
     private var sourceMenu: some View {
         Menu {
             Button("Today's words", systemImage: "sun.max") { loadToday() }
+                .disabled(todayIDs.isEmpty)
             Button("Everything I'm learning", systemImage: "leaf") { loadLearning() }
+                .disabled(progress.words.isEmpty)
             Menu("N5 topics") {
                 ForEach(content.n5Lists) { list in
                     Button(list.title) { load(list) }
@@ -65,6 +67,10 @@ struct ListenView: View {
                         Button(list.title) { load(list) }
                     }
                 }
+            }
+            if player.hasQueue {
+                Divider()
+                Button("Stop and close", systemImage: "stop.fill", role: .destructive) { player.close() }
             }
         } label: {
             HStack(spacing: 6) {
@@ -116,6 +122,8 @@ struct ListenView: View {
                             .transition(.opacity)
                     }
                 }
+                // Room for two lines of English and the example, so the buttons below don't jump.
+                .frame(maxWidth: .infinity, minHeight: 164, alignment: .topLeading)
                 .id(word.id)
                 .transition(.opacity)
             }
@@ -223,7 +231,7 @@ struct ListenView: View {
 
     private var sleepLabel: String {
         guard let end = player.sleepEnd else { return "Timer" }
-        let minutes = max(Int(end.timeIntervalSinceNow / 60.0.rounded(.up)), 1)
+        let minutes = max(Int((end.timeIntervalSinceNow / 60).rounded(.up)), 1)
         return "\(minutes) min"
     }
 
@@ -264,8 +272,12 @@ struct ListenView: View {
                 .font(.rounded(16, .medium))
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
-            sourceButton("Today's words", detail: "what you reviewed or have due today", symbol: "sun.max.fill") { loadToday() }
-            sourceButton("Everything I'm learning", detail: "every word you've started", symbol: "leaf.fill") { loadLearning() }
+            sourceButton("Today's words", detail: todayIDs.isEmpty ? "nothing due or answered yet today" : "what you reviewed or have due today", symbol: "sun.max.fill") { loadToday() }
+                .disabled(todayIDs.isEmpty)
+                .opacity(todayIDs.isEmpty ? 0.5 : 1)
+            sourceButton("Everything I'm learning", detail: progress.words.isEmpty ? "no words started yet" : "every word you've started", symbol: "leaf.fill") { loadLearning() }
+                .disabled(progress.words.isEmpty)
+                .opacity(progress.words.isEmpty ? 0.5 : 1)
             if let first = content.n5Lists.first {
                 sourceButton("A whole list", detail: "e.g. \(first.title), or pick one above", symbol: "square.grid.2x2.fill") { load(first) }
             }
@@ -307,14 +319,19 @@ struct ListenView: View {
         return out
     }
 
+    private var todayIDs: Set<String> { progress.dueIDs.union(progress.todayLog.results.keys) }
+
     private func loadToday() {
-        let ids = progress.dueIDs.union(progress.todayLog.results.keys)
+        let ids = todayIDs
         let words = ordered(ids)
+        // Nothing due and nothing answered yet: keep whatever is playing.
+        guard !words.isEmpty else { return }
         player.load(.init(title: "Today's words", kana: "きょうの ことば", color: "lavender", wordIDs: words.map(\.id)), words: words)
     }
 
     private func loadLearning() {
         let words = ordered(Set(progress.words.keys))
+        guard !words.isEmpty else { return }
         player.load(.init(title: "Everything I'm learning", kana: "べんきょうちゅう", color: "matcha", wordIDs: words.map(\.id)), words: words)
     }
 

@@ -42,7 +42,7 @@ It prints the word count per list and round, and any problems (duplicates, kanji
 
 The picture and colour of each list are set at the top of `Tools/build_content.py` (`EMOJI`, `N5_ORDER`, `MORE_STYLE`).
 
-The background is plain cream everywhere. The coloured top of Today is drawn in `Kotoba/Design/Sky.swift`: a sky that follows the greeting (morning, day, evening) with the sun or moon behind the mascot, ending in a soft hill of the page's cream. Colours and shapes are at the top of that file.
+The background is plain cream everywhere. The coloured top of Today is drawn in `Kotoba/Design/Sky.swift`: a sky that follows the greeting (morning, day, evening) with the sun or moon behind the mascot, ending in a soft hill of the page's cream. Lists has the quiet version: the same sky and hill, nothing in the sky, a smaller mascot. Colours and shapes are at the top of that file.
 
 Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words and under a "More words · beyond N5" line, or in one of the extra topic lists.
 

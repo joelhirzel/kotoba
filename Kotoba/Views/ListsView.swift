@@ -7,6 +7,7 @@ struct ListsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
+                header
                 RoundsCard()
                 section("N5 topics", detail: "\(content.n5Path.filter { progress.isStarted($0) }.count) of \(content.n5Path.count) N5 words started", lists: content.n5Lists)
                 if !content.moreLists.isEmpty {
@@ -17,7 +18,37 @@ struct ListsView: View {
             .padding(.bottom, 32)
         }
         .background(Theme.cream)
+        // The title is in the header. This one names the back button of a list.
         .navigationTitle("Lists")
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    /// The title on the same sky as Today, kept quiet: no sun, a smaller mascot.
+    private var header: some View {
+        // Read again when the app comes back, so the sky follows the time of day.
+        _ = progress.clock
+        return HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Lists")
+                    .font(.rounded(30, .heavy))
+                    .foregroundStyle(Theme.ink)
+                Text("リスト")
+                    .font(.kana(15))
+                    .foregroundStyle(Theme.ink2)
+            }
+            Spacer()
+            Onigiri(size: 60)
+                .rotationEffect(.degrees(-4))
+                .padding(.bottom, 6)
+        }
+        .padding(.top, 12)
+        .padding(.bottom, Sky.ground)
+        .background {
+            Sky(part: .now, quiet: true)
+                .padding(.horizontal, -20)
+                .padding(.top, -Sky.rise)
+        }
+        .padding(.bottom, -4)
     }
 
     private func section(_ title: String, detail: String, lists: [WordList]) -> some View {

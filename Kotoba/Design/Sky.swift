@@ -22,8 +22,10 @@ enum Daypart: String {
 
 /// The coloured top of Today: a sky for the time of day with the sun or the moon behind the mascot.
 /// It ends in a soft hill of the page's own cream, so the rest of the page can stay plain.
+/// Lists has the quiet one: the same sky and hill, nothing in the sky, a smaller mascot.
 struct Sky: View {
     let part: Daypart
+    var quiet = false
 
     /// How far the sky reaches above the greeting: behind the status bar, and further when the page is pulled down.
     static let rise: CGFloat = 700
@@ -45,7 +47,7 @@ struct Sky: View {
                 )
             )
 
-            if part == .evening {
+            if part == .evening, !quiet {
                 let stars: [(CGFloat, CGFloat, CGFloat)] = [
                     (0.10, 196, 4), (0.27, 168, 2), (0.43, 204, 3), (0.56, 158, 5), (0.62, 104, 2), (0.70, 190, 2),
                 ]
@@ -57,10 +59,12 @@ struct Sky: View {
             // Sun or moon, where the mascot stands. In the morning it is only just coming up.
             let centre = CGPoint(x: w - 70, y: h - (part == .morning ? 58 : 100))
             let r: CGFloat = part == .morning ? 66 : 58
-            ctx.fill(Self.circle(centre, r + 22), with: .color(look.glow))
-            ctx.fill(Self.circle(centre, r), with: .color(look.disc))
+            if !quiet {
+                ctx.fill(Self.circle(centre, r + 22), with: .color(look.glow))
+                ctx.fill(Self.circle(centre, r), with: .color(look.disc))
+            }
 
-            if part != .evening {
+            if part != .evening, !quiet {
                 ctx.fill(Self.cloud(at: CGPoint(x: 74, y: h - 184), scale: 1), with: .color(.white.opacity(0.85)))
                 ctx.fill(Self.cloud(at: CGPoint(x: w - 152, y: h - 150), scale: 0.72), with: .color(.white.opacity(0.85)))
             }
@@ -92,10 +96,10 @@ struct Sky: View {
             ctx.fill(near, with: .color(Theme.cream))
 
             // The mascot's shadow on the hill.
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: w - 66 - 30, y: h - Self.ground - 11, width: 60, height: 9)),
-                with: .color(Theme.ink.opacity(0.08))
-            )
+            let shadow = quiet
+                ? CGRect(x: w - 50 - 20, y: h - Self.ground - 10, width: 40, height: 6)
+                : CGRect(x: w - 66 - 30, y: h - Self.ground - 11, width: 60, height: 9)
+            ctx.fill(Path(ellipseIn: shadow), with: .color(Theme.ink.opacity(0.08)))
         }
         .accessibilityHidden(true)
     }

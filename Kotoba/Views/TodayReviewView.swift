@@ -19,10 +19,6 @@ struct TodayReviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 summary
-                if !ids.isEmpty {
-                    PassControls(facing: $facing, shuffled: nil, sound: $sound, palette: .lavender)
-                        .padding(.horizontal, 6)
-                }
                 ForEach(groups, id: \.list.id) { group in
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 10) {
@@ -49,8 +45,17 @@ struct TodayReviewView: View {
             .padding(.bottom, 40)
         }
         .background(Theme.cream.ignoresSafeArea())
+        .scrollEdgeEffectStyle(.hard, for: .top)
         .navigationTitle("Today's review")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !ids.isEmpty {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    DirectionMenu(facing: $facing)
+                    Toggle("Say words aloud", systemImage: sound ? "speaker.wave.2.fill" : "speaker.slash.fill", isOn: $sound)
+                }
+            }
+        }
         .sheet(item: $detail) { word in
             WordDetail(word: word, palette: content.homeList[word.id]?.palette ?? .lavender)
         }
@@ -62,6 +67,7 @@ struct TodayReviewView: View {
     private func build() {
         guard !built else { return }
         built = true
+        if facing == .open { facing = .mixed }
         let earlier = progress.reviewedToday
         let all = progress.dueIDs.union(earlier.keys)
         pass.begin(marks: earlier)

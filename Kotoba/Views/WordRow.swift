@@ -13,6 +13,19 @@ enum Facing: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// What the direction menu offers. `open` only remains for settings saved by older versions.
+    static let choices: [Facing] = [.japanese, .english, .mixed]
+
+    /// What the menu says under the short label.
+    var explained: String {
+        switch self {
+        case .japanese: "Guess the English"
+        case .english: "Guess the Japanese"
+        case .mixed: "Both ways, word by word"
+        case .open: "Show both sides"
+        }
+    }
+
     var label: String {
         switch self {
         case .japanese: "あ → A"
@@ -62,6 +75,9 @@ final class Pass {
     }
 
     func reveal(_ id: String) { revealed.insert(id) }
+
+    /// Uncovers these words without marking them: for reading through before a round.
+    func revealAll(_ ids: [String]) { revealed.formUnion(ids) }
 
     /// Covers everything again for another pass.
     func restart() {
@@ -130,7 +146,7 @@ struct WordRow: View {
                 Text(word.en)
                     .font(.rounded(15, .medium))
                     .foregroundStyle(Theme.ink2)
-                    .lineLimit(2)
+                    .lineLimit(3)
                     .minimumScaleFactor(0.8)
             }
             LevelPlant(level: p?.level, size: 22)
@@ -295,45 +311,6 @@ struct RowSwipe: UIGestureRecognizerRepresentable {
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
             other is UIPanGestureRecognizer
         }
-    }
-}
-
-/// The direction switch and the two toggles above a list.
-struct PassControls: View {
-    @Binding var facing: Facing
-    /// Nil where the order can't be shuffled.
-    var shuffled: Binding<Bool>?
-    @Binding var sound: Bool
-    let palette: Palette
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Picker("Direction", selection: $facing) {
-                ForEach(Facing.allCases) { f in
-                    Text(f.label).accessibilityLabel(f.spoken).tag(f)
-                }
-            }
-            .pickerStyle(.segmented)
-            if let shuffled {
-                toggle("shuffle", isOn: shuffled, label: "Shuffle")
-            }
-            toggle(sound ? "speaker.wave.2.fill" : "speaker.slash.fill", isOn: $sound, label: "Say each word when it's uncovered")
-        }
-    }
-
-    private func toggle(_ symbol: String, isOn: Binding<Bool>, label: String) -> some View {
-        Button {
-            isOn.wrappedValue.toggle()
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(isOn.wrappedValue ? palette.deep : Theme.ink3)
-                .frame(width: 38, height: 34)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(isOn.wrappedValue ? palette.tint : Theme.badge))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
     }
 }
 

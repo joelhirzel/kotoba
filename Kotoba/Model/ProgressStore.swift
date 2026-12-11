@@ -1,7 +1,18 @@
 import Foundation
 import Observation
 
-/// Where one word stands. Levels: 0 seed (just started), 1 sprout, 2 young plant, 3 bud, 4 flower, 5 full bloom.
+/// Which way a word is asked. Each way has its own level and due date, and its own side of the plant.
+enum Way: String, Codable, CaseIterable, Sendable {
+    /// あ → A: the Japanese is shown and the English is guessed. The left side of the plant.
+    case understand
+    /// A → あ: the English is shown and the Japanese is guessed. The right side of the plant.
+    case say
+
+    var label: String { self == .understand ? "あ → A" : "A → あ" }
+    var spoken: String { self == .understand ? "Japanese to English" : "English to Japanese" }
+}
+
+/// Where one word stands in one way. Levels: 0 seed (just started), 1 sprout, 2 young plant, 3 bud, 4 flower, 5 full bloom.
 struct WordProgress: Codable, Hashable {
     var level: Int
     /// Start of the day the word is due again.
@@ -14,8 +25,10 @@ struct WordProgress: Codable, Hashable {
 
 /// What happened on one day.
 struct DayLog: Codable, Hashable {
-    /// Words answered that day and whether they were known: reviews that were due, first meetings and misses.
+    /// Words answered that day あ → A and whether they were known: reviews that were due, first meetings and misses.
     var results: [String: Bool] = [:]
+    /// The same for answers given A → あ.
+    var sayResults: [String: Bool] = [:]
     /// Words met for the first time that day.
     var added: Int = 0
     /// Extra passes over words that weren't due. They don't move a word in the schedule.
@@ -23,8 +36,11 @@ struct DayLog: Codable, Hashable {
 }
 
 private struct ProgressFile: Codable {
-    var version = 1
+    var version = 2
+    /// あ → A. Version 1 only had this, for both ways together.
     var words: [String: WordProgress]
+    /// A → あ, from version 2 on.
+    var say: [String: WordProgress] = [:]
     var days: [String: DayLog]
 }
 
@@ -47,6 +63,7 @@ extension DayLog {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         results = try c.decodeIfPresent([String: Bool].self, forKey: .results) ?? [:]
+        sayResults = try c.decodeIfPresent([String: Bool].self, forKey: .sayResults) ?? [:]
         added = try c.decodeIfPresent(Int.self, forKey: .added) ?? 0
         practised = try c.decodeIfPresent(Int.self, forKey: .practised) ?? 0
     }
@@ -57,13 +74,17 @@ extension ProgressFile {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
         words = try c.decodeIfPresent([String: WordProgress].self, forKey: .words) ?? [:]
+        say = try c.decodeIfPresent([String: WordProgress].self, forKey: .say) ?? [:]
         days = try c.decodeIfPresent([String: DayLog].self, forKey: .days) ?? [:]
     }
 }
 
 @Observable
 final class ProgressStore {
+    /// あ → A progress by word id. Everything saved before the two ways were told apart is in here.
     private(set) var words: [String: WordProgress] = [:]
+    /// A → あ progress by word id.
+    private(set) var say: [String: WordProgress] = [:]
     private(set) var days: [String: DayLog] = [:]
 
     /// Days until the next review after reaching each level.
@@ -102,6 +123,7 @@ final class ProgressStore {
         do {
             let file = try Self.decoder.decode(ProgressFile.self, from: Data(contentsOf: fileURL))
             words = file.words
+            say = file.say
             days = file.days
         } catch {
             // Never overwrite progress that couldn't be read: keep a copy to restore later,
@@ -122,6 +144,11 @@ final class ProgressStore {
             if let p = words[old], words[new] == nil {
                 words[new] = p
                 words[old] = nil
+                moved = true
+            }
+            if let p = say[old], say[new] == nil {
+                say[new] = p
+                say[old] = nil
                 moved = true
             }
         }
@@ -146,36 +173,102 @@ final class ProgressStore {
         calendar.startOfDay(for: p.due.addingTimeInterval(12 * 3600))
     }
 
-    func progress(_ id: String) -> WordProgress? { words[id] }
+    private func track(_ way: Way) -> [String: WordProgress] { way == .understand ? words : say }
 
-    func isStarted(_ id: String) -> Bool { words[id] != nil }
+    private func set(_ p: WordProgress?, _ id: String, _ way: Way) {
+        if way == .understand { words[id] = p } else { say[id] = p }
+    }
 
-    func isDue(_ id: String) -> Bool {
-        guard let p = words[id] else { return false }
+    private func isKnown(_ id: String) -> Bool { known?.contains(id) ?? true }
+
+    func progress(_ id: String, _ way: Way) -> WordProgress? { track(way)[id] }
+
+    func level(_ id: String, _ way: Way) -> Int? { track(way)[id]?.level }
+
+    /// The further of the two sides: kanji join in once a word is familiar either way.
+    func topLevel(_ id: String) -> Int? {
+        [words[id]?.level, say[id]?.level].compactMap { $0 }.max()
+    }
+
+    /// Started in at least one way.
+    func isStarted(_ id: String) -> Bool { words[id] != nil || say[id] != nil }
+
+    func isDue(_ id: String, _ way: Way) -> Bool {
+        guard let p = track(way)[id] else { return false }
         return dueDay(p) <= today
     }
 
-    /// Met for the first time today.
+    /// Due in at least one way.
+    func isDue(_ id: String) -> Bool { isDue(id, .understand) || isDue(id, .say) }
+
+    /// The way a due word is asked. When both sides are due it is A → あ, the harder one,
+    /// and that one answer counts for both (see `mark`).
+    func dueWay(_ id: String) -> Way? {
+        if isDue(id, .say) { return .say }
+        return isDue(id, .understand) ? .understand : nil
+    }
+
+    /// For "Mix": the way that is due, otherwise the side that has grown less. A new word starts あ → A.
+    func mixedWay(_ id: String) -> Way {
+        if let due = dueWay(id) { return due }
+        return (say[id]?.level ?? -1) < (words[id]?.level ?? -1) ? .say : .understand
+    }
+
+    /// Met for the first time today, in any way.
     func isNewToday(_ id: String) -> Bool {
-        guard let p = words[id] else { return false }
+        guard let first = [words[id]?.started, say[id]?.started].compactMap({ $0 }).min() else { return false }
+        return calendar.isDate(first, inSameDayAs: .now)
+    }
+
+    /// This way was started today.
+    private func isNewToday(_ id: String, _ way: Way) -> Bool {
+        guard let p = track(way)[id] else { return false }
         return calendar.isDate(p.started, inSameDayAs: .now)
     }
 
-    /// Today's answers for words that were already being learned: the reviews, without today's new words.
+    /// Words whose reviews are finished for today, and whether they were known: answers for sides that were
+    /// already being learned, without what was started today. A word missed in either way counts as missed.
+    /// A word answered one way that is still due the other way isn't finished, so it is left out.
     var reviewedToday: [String: Bool] {
-        todayLog.results.filter { !isNewToday($0.key) && (known?.contains($0.key) ?? true) }
+        let log = todayLog
+        var out: [String: Bool] = [:]
+        for (id, knew) in log.results where !isNewToday(id, .understand) && isKnown(id) {
+            out[id] = knew
+        }
+        for (id, knew) in log.sayResults where !isNewToday(id, .say) && isKnown(id) {
+            out[id] = (out[id] ?? true) && knew
+        }
+        return out.filter { !isDue($0.key) }
+    }
+
+    /// The way a word reviewed earlier today was asked.
+    func reviewedWayToday(_ id: String) -> Way? {
+        let log = todayLog
+        if log.sayResults[id] != nil, !isNewToday(id, .say) { return .say }
+        if log.results[id] != nil, !isNewToday(id, .understand) { return .understand }
+        return nil
+    }
+
+    /// Everything answered today in one way, new words included. `nil` takes both ways together.
+    func answersToday(_ way: Way?) -> [String: Bool] {
+        let log = todayLog
+        switch way {
+        case .understand: return log.results
+        case .say: return log.sayResults
+        case nil: return log.results.merging(log.sayResults) { $0 && $1 }
+        }
+    }
+
+    /// Words started in at least one way that are in this version of the app.
+    var startedIDs: Set<String> {
+        Set(words.keys).union(say.keys).filter(isKnown)
     }
 
     var dueIDs: Set<String> {
-        let t = today
-        return Set(words.filter { dueDay($0.value) <= t && (known?.contains($0.key) ?? true) }.map(\.key))
+        startedIDs.filter { isDue($0) }
     }
 
-    /// Words started that are in this version of the app.
-    var startedCount: Int {
-        guard let known else { return words.count }
-        return words.keys.filter(known.contains).count
-    }
+    var startedCount: Int { startedIDs.count }
 
     var todayLog: DayLog {
         _ = clock
@@ -186,7 +279,7 @@ final class ProgressStore {
     var streak: Int {
         func active(_ day: Date) -> Bool {
             guard let log = days[Self.dayKey(day)] else { return false }
-            return !log.results.isEmpty || log.practised > 0
+            return !log.results.isEmpty || !log.sayResults.isEmpty || log.practised > 0
         }
         var count = 0
         var day = today
@@ -200,8 +293,8 @@ final class ProgressStore {
         return count
     }
 
-    func nextReviewText(_ id: String) -> String? {
-        guard let p = words[id] else { return nil }
+    func nextReviewText(_ id: String, _ way: Way) -> String? {
+        guard let p = track(way)[id] else { return nil }
         let days = calendar.dateComponents([.day], from: today, to: dueDay(p)).day ?? 0
         switch days {
         case ...0: return "due today"
@@ -215,32 +308,48 @@ final class ProgressStore {
     /// What `mark` changed, so it can be taken back.
     struct Undo {
         let id: String
-        fileprivate let word: WordProgress?
+        /// The way the word was asked.
+        let way: Way
+        fileprivate let understand: WordProgress?
+        fileprivate let say: WordProgress?
         fileprivate let day: String
         fileprivate let result: Bool?
+        fileprivate let sayResult: Bool?
         fileprivate var added = 0
         fileprivate var practised = 0
     }
 
     /// One swipe on a word, from any list. There is no "add words first": the first answer starts a word.
-    /// - First meeting: the word starts as a sprout (knew) or a seed (missed) and comes back tomorrow.
-    /// - Due word: a real review. One level up and a longer wait, or back to seed and due tomorrow.
-    /// - Word that isn't due: knowing it is practice and changes nothing; missing it sends it back to seed.
+    /// Only the side that was asked moves:
+    /// - First meeting: the side starts as a sprout (knew) or a seed (missed) and comes back tomorrow.
+    /// - Due side: a real review. One level up and a longer wait, or back to seed and due tomorrow.
+    /// - Side that isn't due: knowing it is practice and changes nothing; missing it sends it back to seed.
+    ///
+    /// One exception keeps the day's reviews down: when both sides are due and the word is asked A → あ,
+    /// the harder way, that answer settles both. Known: あ → A goes up too. Missed: only A → あ goes
+    /// back to seed, and あ → A waits until tomorrow without losing its level.
     @discardableResult
-    func mark(_ id: String, knew: Bool) -> Undo {
+    func mark(_ id: String, knew: Bool, way: Way = .understand) -> Undo {
         let now = Date.now
         let day = Self.dayKey(now)
-        var undo = Undo(id: id, word: words[id], day: day, result: days[day]?.results[id])
         var log = days[day] ?? DayLog()
+        var undo = Undo(id: id, way: way, understand: words[id], say: say[id], day: day,
+                        result: log.results[id], sayResult: log.sayResults[id])
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
+        let newWord = !isStarted(id)
+        let settlesBoth = way == .say && isDue(id, .say) && isDue(id, .understand)
 
-        if var p = words[id] {
+        func note(_ knew: Bool, _ way: Way) {
+            if way == .understand { log.results[id] = knew } else { log.sayResults[id] = knew }
+        }
+
+        if var p = track(way)[id] {
             if dueDay(p) <= today {
                 p.level = knew ? min(p.level + 1, 5) : 0
                 if !knew { p.lapses += 1 }
                 p.due = knew ? calendar.date(byAdding: .day, value: Self.intervals[p.level], to: today)! : tomorrow
                 p.reviews += 1
-                log.results[id] = knew
+                note(knew, way)
             } else if !knew {
                 if p.level > 0 {
                     p.level = 0
@@ -248,54 +357,77 @@ final class ProgressStore {
                 }
                 p.due = tomorrow
                 p.reviews += 1
-                log.results[id] = false
+                note(false, way)
             } else {
                 log.practised += 1
                 undo.practised = 1
             }
             p.last = now
-            words[id] = p
+            set(p, id, way)
         } else {
-            words[id] = WordProgress(level: knew ? 1 : 0, due: tomorrow, started: now, last: now)
-            log.added += 1
-            undo.added = 1
-            log.results[id] = knew
+            set(WordProgress(level: knew ? 1 : 0, due: tomorrow, started: now, last: now), id, way)
+            if newWord {
+                log.added += 1
+                undo.added = 1
+            }
+            note(knew, way)
         }
+
+        if settlesBoth, var u = words[id] {
+            if knew {
+                u.level = min(u.level + 1, 5)
+                u.due = calendar.date(byAdding: .day, value: Self.intervals[u.level], to: today)!
+                u.reviews += 1
+                u.last = now
+                log.results[id] = true
+            } else {
+                u.due = tomorrow
+            }
+            words[id] = u
+        }
+
         days[day] = log
         save()
         return undo
     }
 
     func undo(_ u: Undo) {
-        words[u.id] = u.word
+        words[u.id] = u.understand
+        say[u.id] = u.say
         var log = days[u.day] ?? DayLog()
         log.results[u.id] = u.result
+        log.sayResults[u.id] = u.sayResult
         log.added = max(log.added - u.added, 0)
         log.practised = max(log.practised - u.practised, 0)
         days[u.day] = log
         save()
     }
 
-    /// For words already known from elsewhere: straight to bud, due in a week.
+    /// For words already known from elsewhere: both sides straight to bud, due in a week.
+    /// Both come due together, so the check is one question, asked A → あ.
     func markKnown(_ ids: [String]) {
         let now = Date.now
         for id in ids {
-            var p = words[id] ?? WordProgress(level: 0, due: today, started: now)
-            p.level = max(p.level, 3)
-            p.due = calendar.date(byAdding: .day, value: Self.intervals[p.level], to: today)!
-            words[id] = p
+            for way in Way.allCases {
+                var p = track(way)[id] ?? WordProgress(level: 0, due: today, started: now)
+                p.level = max(p.level, 3)
+                p.due = calendar.date(byAdding: .day, value: Self.intervals[p.level], to: today)!
+                set(p, id, way)
+            }
         }
         save()
     }
 
     func forget(_ id: String) {
         words[id] = nil
+        say[id] = nil
         save()
     }
 
     func resetAll() {
         safetyCopy("before reset")
         words = [:]
+        say = [:]
         days = [:]
         save()
     }
@@ -328,7 +460,7 @@ final class ProgressStore {
     }
 
     func exportData() throws -> Data {
-        try Self.encoder.encode(ProgressFile(words: words, days: days))
+        try Self.encoder.encode(ProgressFile(words: words, say: say, days: days))
     }
 
     /// Writes a dated copy for the share sheet, e.g. to save in iCloud Drive.
@@ -345,16 +477,18 @@ final class ProgressStore {
     /// every field is optional when reading, so any JSON file would otherwise count as an empty backup.
     static func wordCount(inBackup data: Data) throws -> Int {
         let file = try decoder.decode(ProgressFile.self, from: data)
-        guard !file.words.isEmpty else { throw ImportError.noProgress }
-        return file.words.count
+        let ids = Set(file.words.keys).union(file.say.keys)
+        guard !ids.isEmpty else { throw ImportError.noProgress }
+        return ids.count
     }
 
     /// Replaces all progress with a backup. What was there before goes to Backups first.
     func importData(_ data: Data) throws {
         let file = try Self.decoder.decode(ProgressFile.self, from: data)
-        guard !file.words.isEmpty else { throw ImportError.noProgress }
+        guard !file.words.isEmpty || !file.say.isEmpty else { throw ImportError.noProgress }
         safetyCopy("before restore")
         words = file.words
+        say = file.say
         days = file.days
         saveBlocked = false
         loadProblem = false
@@ -363,7 +497,7 @@ final class ProgressStore {
 
     /// A copy of the current state in Backups, before something replaces it. Never pruned.
     private func safetyCopy(_ label: String) {
-        guard !words.isEmpty, let data = try? exportData() else { return }
+        guard !words.isEmpty || !say.isEmpty, let data = try? exportData() else { return }
         try? data.write(to: backupDir.appendingPathComponent("\(label) \(Self.stamp()).json"), options: .atomic)
     }
 

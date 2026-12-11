@@ -55,7 +55,7 @@ struct ListenView: View {
             Button("Today's words", systemImage: "sun.max") { loadToday() }
                 .disabled(todayIDs.isEmpty)
             Button("Everything I'm learning", systemImage: "leaf") { loadLearning() }
-                .disabled(progress.words.isEmpty)
+                .disabled(progress.startedIDs.isEmpty)
             Menu("N5 topics") {
                 ForEach(content.n5Lists) { list in
                     Button(list.title) { load(list) }
@@ -275,9 +275,9 @@ struct ListenView: View {
             sourceButton("Today's words", detail: todayIDs.isEmpty ? "nothing due or answered yet today" : "what you reviewed or have due today", picture: "☀️", palette: .yuzu) { loadToday() }
                 .disabled(todayIDs.isEmpty)
                 .opacity(todayIDs.isEmpty ? 0.5 : 1)
-            sourceButton("Everything I'm learning", detail: progress.words.isEmpty ? "no words started yet" : "every word you've started", picture: "🌱", palette: .matcha) { loadLearning() }
-                .disabled(progress.words.isEmpty)
-                .opacity(progress.words.isEmpty ? 0.5 : 1)
+            sourceButton("Everything I'm learning", detail: progress.startedIDs.isEmpty ? "no words started yet" : "every word you've started", picture: "🌱", palette: .matcha) { loadLearning() }
+                .disabled(progress.startedIDs.isEmpty)
+                .opacity(progress.startedIDs.isEmpty ? 0.5 : 1)
             if let first = content.n5Lists.first {
                 sourceButton("A whole list", detail: "e.g. \(first.title), or pick one above", picture: first.emoji ?? "📚", palette: first.palette) { load(first) }
             }
@@ -319,7 +319,7 @@ struct ListenView: View {
         return out
     }
 
-    private var todayIDs: Set<String> { progress.dueIDs.union(progress.todayLog.results.keys) }
+    private var todayIDs: Set<String> { progress.dueIDs.union(progress.answersToday(nil).keys) }
 
     private func loadToday() {
         let ids = todayIDs
@@ -330,7 +330,7 @@ struct ListenView: View {
     }
 
     private func loadLearning() {
-        let words = ordered(Set(progress.words.keys))
+        let words = ordered(progress.startedIDs)
         guard !words.isEmpty else { return }
         player.load(.init(title: "Everything I'm learning", kana: "べんきょうちゅう", color: "matcha", wordIDs: words.map(\.id)), words: words)
     }

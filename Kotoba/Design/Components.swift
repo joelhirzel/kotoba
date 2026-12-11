@@ -93,57 +93,86 @@ struct StageBar: View {
     }
 }
 
-/// A tiny plant that grows with the word's level: seed, sprout, young plant, bud, flower, full bloom.
-struct LevelPlant: View {
-    let level: Int?
+/// A tiny plant with two sides, one for each way a word is asked.
+/// The left side grows with あ → A (the Japanese, on the left of a row, is what you start from),
+/// the right side with A → あ. Each side goes: small leaf, full leaf, second leaf and half a bud,
+/// half a flower, half a full bloom. The flower is only whole once both sides are there.
+struct WordPlant: View {
+    /// Level あ → A, nil while that way hasn't started.
+    let understand: Int?
+    /// Level A → あ, nil while that way hasn't started.
+    let say: Int?
     var size: CGFloat = 24
 
     var body: some View {
         Canvas { ctx, sz in
             let s = sz.width / 24
             ctx.scaleBy(x: s, y: s)
-            guard let level else { return }
+            guard understand != nil || say != nil else { return }
             let stem = Color(hex: 0x5E9E6E)
             let leaf = Color(hex: 0x48B26B)
             let soil = Color(hex: 0xB98A5E)
-            if level == 0 {
+            let top = max(understand ?? 0, say ?? 0)
+            if top == 0 {
                 ctx.fill(Path(ellipseIn: CGRect(x: 8.5, y: 14, width: 7, height: 5.5)), with: .color(soil))
                 return
             }
-            let top: CGFloat = level >= 3 ? 8 : (level == 2 ? 11 : 13)
+            let stemTop: CGFloat = top >= 3 ? 8 : (top == 2 ? 11 : 13)
             var line = Path()
             line.move(to: CGPoint(x: 12, y: 21))
-            line.addLine(to: CGPoint(x: 12, y: top))
+            line.addLine(to: CGPoint(x: 12, y: stemTop))
             ctx.stroke(line, with: .color(stem), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
-            // Leaves
-            var right = Path()
-            right.move(to: CGPoint(x: 12, y: 17))
-            right.addQuadCurve(to: CGPoint(x: 19, y: 12), control: CGPoint(x: 18, y: 17.5))
-            right.addQuadCurve(to: CGPoint(x: 12, y: 17), control: CGPoint(x: 13, y: 12))
-            ctx.fill(right, with: .color(leaf))
-            if level >= 2 {
-                var left = Path()
-                left.move(to: CGPoint(x: 12, y: 18.5))
-                left.addQuadCurve(to: CGPoint(x: 5, y: 14), control: CGPoint(x: 6, y: 19))
-                left.addQuadCurve(to: CGPoint(x: 12, y: 18.5), control: CGPoint(x: 11, y: 14))
-                ctx.fill(left, with: .color(leaf))
-            }
-            if level == 3 {
-                ctx.fill(Path(ellipseIn: CGRect(x: 9.5, y: 3, width: 5, height: 7)), with: .color(Color(hex: 0xFF8FAB)))
-            }
-            if level >= 4 {
-                let petal = Color(hex: level == 5 ? 0xFF6F96 : 0xFF8FAB)
-                let r: CGFloat = level == 5 ? 3.3 : 2.8
-                for k in 0..<5 {
-                    let a = Double(k) / 5 * 2 * .pi - .pi / 2
-                    let c = CGPoint(x: 12 + cos(a) * 3.6, y: 6.5 + sin(a) * 3.6)
-                    ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(petal))
+
+            let centre = CGPoint(x: 12, y: 6.5)
+            for (level, dir) in [(understand, CGFloat(-1)), (say, CGFloat(1))] {
+                guard let level, level >= 1 else { continue }
+                ctx.fill(Self.leaf(baseY: 18.5, length: level == 1 ? 4.2 : 7, dir: dir), with: .color(leaf))
+                if level >= 3 {
+                    ctx.fill(Self.leaf(baseY: 14, length: 4.6, dir: dir), with: .color(leaf))
                 }
+                if level == 3 {
+                    var bud = Path()
+                    bud.addArc(center: centre, radius: 2.6, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: dir < 0)
+                    bud.closeSubpath()
+                    ctx.fill(bud, with: .color(Color(hex: 0xFF8FAB)))
+                }
+                if level >= 4 {
+                    let petal = Color(hex: level == 5 ? 0xFF6F96 : 0xFFA9BF)
+                    let r: CGFloat = level == 5 ? 3.0 : 2.4
+                    let reach: CGFloat = level == 5 ? 3.5 : 3.0
+                    for degrees in [-60.0, 0, 60] {
+                        let a = (dir > 0 ? degrees : 180 - degrees) * .pi / 180
+                        let c = CGPoint(x: centre.x + cos(a) * reach, y: centre.y + sin(a) * reach)
+                        ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(petal))
+                    }
+                }
+            }
+            if top >= 4 {
                 ctx.fill(Path(ellipseIn: CGRect(x: 10, y: 4.5, width: 4, height: 4)), with: .color(Theme.sun))
             }
         }
         .frame(width: size, height: size)
-        .accessibilityLabel(level.map { "Level \($0) of 5, \(ProgressStore.levelNames[$0])" } ?? "Not started")
+        .accessibilityLabel(spoken)
+    }
+
+    /// A leaf from the stem out to one side.
+    private static func leaf(baseY: CGFloat, length: CGFloat, dir: CGFloat) -> Path {
+        var p = Path()
+        let base = CGPoint(x: 12, y: baseY)
+        let tip = CGPoint(x: 12 + dir * length, y: baseY - length * 0.72)
+        p.move(to: base)
+        p.addQuadCurve(to: tip, control: CGPoint(x: 12 + dir * length * 0.86, y: baseY + 0.5))
+        p.addQuadCurve(to: base, control: CGPoint(x: 12 + dir * length * 0.14, y: baseY - length * 0.72))
+        return p
+    }
+
+    private var spoken: String {
+        guard understand != nil || say != nil else { return "Not started" }
+        func side(_ way: Way, _ level: Int?) -> String {
+            guard let level else { return "\(way.spoken): not started" }
+            return "\(way.spoken): \(ProgressStore.levelNames[level]), level \(level) of 5"
+        }
+        return side(.understand, understand) + ". " + side(.say, say)
     }
 }
 

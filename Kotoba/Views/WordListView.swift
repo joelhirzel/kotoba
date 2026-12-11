@@ -137,9 +137,9 @@ struct WordListView: View {
             guard !begun else { return }
             begun = true
             if facing == .open { facing = .japanese }
-            // Answers from earlier today stay visible, so it's clear where you stopped.
+            // Answers given this way earlier today stay visible, so it's clear where you stopped.
             let ids = Set(list.words)
-            pass.begin(marks: progress.todayLog.results.filter { ids.contains($0.key) })
+            pass.begin(marks: progress.answersToday(facing.fixedWay).filter { ids.contains($0.key) })
         }
         .onChange(of: facing) { pass.restart() }
         .onChange(of: shuffled) { _, on in
@@ -156,7 +156,7 @@ struct WordListView: View {
         let words = content.words(ids)
         return VStack(spacing: 0) {
             ForEach(Array(words.enumerated()), id: \.element.id) { i, word in
-                WordRow(word: word, palette: palette, facing: facing, pass: pass, onReveal: revealed) { detail = $0 }
+                WordRow(word: word, palette: palette, way: facing.way(word.id, in: progress), pass: pass, onReveal: revealed) { detail = $0 }
                 if i < words.count - 1 { DashedDivider() }
             }
             GroupFooter(ids: ids, pass: pass, palette: palette) {

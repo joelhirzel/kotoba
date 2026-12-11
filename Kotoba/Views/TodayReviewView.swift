@@ -1,17 +1,19 @@
 import SwiftUI
 
 /// Every word due today, grouped by list and kept in list order, so each word keeps its place.
+/// Each word is asked the way that is due; when both ways are due it is A → あ, and that answer counts for both.
 struct TodayReviewView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
     @Environment(PodcastPlayer.self) private var player
     @Environment(Speaker.self) private var speaker
 
-    @AppStorage("today.facing") private var facing: Facing = .mixed
     @AppStorage("list.sound") private var sound = true
     @State private var pass = Pass()
     @State private var detail: Word?
     @State private var ids: [String] = []
+    /// The way each word is asked, fixed when the page opens.
+    @State private var ways: [String: Way] = [:]
     @State private var groups: [(list: WordList, words: [Word])] = []
     @State private var built = false
 
@@ -31,7 +33,7 @@ struct TodayReviewView: View {
                         .padding(.top, 14)
                         .padding(.bottom, 4)
                         ForEach(Array(group.words.enumerated()), id: \.element.id) { i, word in
-                            WordRow(word: word, palette: group.list.palette, facing: facing, pass: pass, onReveal: revealed) { detail = $0 }
+                            WordRow(word: word, palette: group.list.palette, way: ways[word.id] ?? .understand, pass: pass, onReveal: revealed) { detail = $0 }
                             if i < group.words.count - 1 { DashedDivider() }
                         }
                     }
@@ -50,8 +52,7 @@ struct TodayReviewView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !ids.isEmpty {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    DirectionMenu(facing: $facing)
+                ToolbarItem(placement: .topBarTrailing) {
                     Toggle("Say words aloud", systemImage: sound ? "speaker.wave.2.fill" : "speaker.slash.fill", isOn: $sound)
                 }
             }
@@ -60,14 +61,12 @@ struct TodayReviewView: View {
             WordDetail(word: word, palette: content.homeList[word.id]?.palette ?? .lavender)
         }
         .onAppear(perform: build)
-        .onChange(of: facing) { pass.cover(ids.filter { progress.isDue($0) }) }
     }
 
     /// The words are fixed when the page opens, so rows stay put while they are answered.
     private func build() {
         guard !built else { return }
         built = true
-        if facing == .open { facing = .mixed }
         let earlier = progress.reviewedToday
         let all = progress.dueIDs.union(earlier.keys)
         pass.begin(marks: earlier)
@@ -82,6 +81,9 @@ struct TodayReviewView: View {
             return (list, items.sorted { $0.0 < $1.0 }.map(\.1))
         }
         ids = groups.flatMap { $0.words.map(\.id) }
+        ways = Dictionary(uniqueKeysWithValues: ids.map {
+            ($0, progress.dueWay($0) ?? progress.reviewedWayToday($0) ?? .understand)
+        })
     }
 
     private func revealed(_ word: Word) {
@@ -104,6 +106,11 @@ struct TodayReviewView: View {
                 Spacer()
             }
             ProgressPills(done: done, total: total, on: Theme.ube, off: Theme.line)
+            if total > 0 {
+                Text("Each word is asked the way that is due.")
+                    .font(.rounded(13, .medium))
+                    .foregroundStyle(Theme.ink3)
+            }
         }
         .padding(.top, 8)
         .padding(.horizontal, 10)

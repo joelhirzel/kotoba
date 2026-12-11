@@ -92,7 +92,7 @@ struct SettingsView: View {
                 }
             }
         } message: {
-            Text("The backup has \(picked?.words ?? 0) words started. You have \(progress.words.count) now. What you have now is first saved to Backups as \u{201C}before restore\u{201D}.")
+            Text("The backup has \(picked?.words ?? 0) words started. You have \(progress.startedCount) now. What you have now is first saved to Backups as \u{201C}before restore\u{201D}.")
         }
         .confirmationDialog("Reset all progress?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset everything", role: .destructive) { progress.resetAll() }

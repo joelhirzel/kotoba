@@ -6,7 +6,7 @@ enum Facing: String, CaseIterable, Identifiable {
     case japanese
     /// English shown, Japanese hidden.
     case english
-    /// Each word switches side every time it is reviewed.
+    /// Each word is asked the way that needs it: the side that is due, otherwise the side that has grown less.
     case mixed
     /// Nothing hidden: for reading a list.
     case open
@@ -19,9 +19,9 @@ enum Facing: String, CaseIterable, Identifiable {
     /// What the menu says under the short label.
     var explained: String {
         switch self {
-        case .japanese: "Guess the English"
-        case .english: "Guess the Japanese"
-        case .mixed: "Both ways, word by word"
+        case .japanese: "Guess the English. Grows the left side of the plant."
+        case .english: "Guess the Japanese. Grows the right side."
+        case .mixed: "Each word the way that needs it."
         case .open: "Show both sides"
         }
     }
@@ -44,18 +44,33 @@ enum Facing: String, CaseIterable, Identifiable {
         }
     }
 
-    func hidden(reviews: Int) -> Side? {
+    /// The way a word is asked, nil when nothing is hidden.
+    func way(_ id: String, in progress: ProgressStore) -> Way? {
         switch self {
-        case .japanese: .english
-        case .english: .japanese
-        case .mixed: reviews.isMultiple(of: 2) ? .english : .japanese
+        case .japanese: .understand
+        case .english: .say
+        case .mixed: progress.mixedWay(id)
         case .open: nil
+        }
+    }
+
+    /// The one way this setting asks every word, nil when it differs from word to word.
+    var fixedWay: Way? {
+        switch self {
+        case .japanese: .understand
+        case .english: .say
+        case .mixed, .open: nil
         }
     }
 }
 
 enum Side {
     case japanese, english
+}
+
+extension Way {
+    /// The side that is covered while a word is asked this way.
+    var hides: Side { self == .understand ? .english : .japanese }
 }
 
 /// One pass through a list: what has been peeked at and marked. Nothing in here is saved.
@@ -96,15 +111,18 @@ final class Pass {
     }
 
     /// Knew it or missed it. The other answer changes it, the same answer again takes it back.
-    func toggle(_ id: String, knew: Bool, progress: ProgressStore) {
+    /// A changed answer stays with the way the word was first asked.
+    func toggle(_ id: String, knew: Bool, way: Way, progress: ProgressStore) {
         let before = marks[id]
+        var way = way
         if let undo = undos[id] {
+            way = undo.way
             progress.undo(undo)
             undos[id] = nil
             marks[id] = nil
             if before == knew { return }
         }
-        undos[id] = progress.mark(id, knew: knew)
+        undos[id] = progress.mark(id, knew: knew, way: way)
         marks[id] = knew
         revealed.insert(id)
     }
@@ -121,7 +139,9 @@ struct WordRow: View {
 
     let word: Word
     let palette: Palette
-    let facing: Facing
+    /// The way this word is asked: it decides which side is covered and which side of the plant a swipe grows.
+    /// Nil shows both sides.
+    let way: Way?
     let pass: Pass
     /// Called when the hidden side is uncovered, by a tap or by marking.
     var onReveal: (Word) -> Void = { _ in }
@@ -135,12 +155,11 @@ struct WordRow: View {
     @State private var drag: CGFloat = 0
 
     var body: some View {
-        let p = progress.progress(word.id)
-        let hidden: Side? = pass.isOpen(word.id) ? nil : facing.hidden(reviews: p?.reviews ?? 0)
+        let hidden: Side? = pass.isOpen(word.id) ? nil : way?.hides
         HStack(spacing: 10) {
             indicator
             cell(covered: hidden == .japanese, length: word.kana.count * 17) {
-                japanese(level: p?.level)
+                japanese(level: progress.topLevel(word.id))
             }
             cell(covered: hidden == .english, length: word.en.count * 7) {
                 Text(word.en)
@@ -149,7 +168,7 @@ struct WordRow: View {
                     .lineLimit(3)
                     .minimumScaleFactor(0.8)
             }
-            LevelPlant(level: p?.level, size: 22)
+            WordPlant(understand: progress.level(word.id, .understand), say: progress.level(word.id, .say), size: 24)
         }
         .padding(.leading, 10)
         .padding(.trailing, 14)
@@ -189,7 +208,7 @@ struct WordRow: View {
     /// Swiping right says "knew it", left "missed it". The other way changes the answer, the same way again takes it back.
     private func mark(_ knew: Bool) {
         let wasHidden = !pass.isOpen(word.id)
-        pass.toggle(word.id, knew: knew, progress: progress)
+        pass.toggle(word.id, knew: knew, way: way ?? .understand, progress: progress)
         if wasHidden { onReveal(word) }
     }
 
@@ -388,27 +407,45 @@ struct WordDetail: View {
         .padding(.horizontal, 22)
         .padding(.top, 28)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .presentationDetents([.height(word.ex == nil ? 250 : 370), .large])
+        .presentationDetents([.height(word.ex == nil ? 282 : 402), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.tint)
     }
 
     @ViewBuilder private var status: some View {
-        if let p = progress.progress(word.id) {
-            HStack(spacing: 8) {
-                LevelPlant(level: p.level, size: 24)
-                Text(ProgressStore.levelNames[p.level].capitalized)
-                    .font(.rounded(15, .bold))
-                    .foregroundStyle(Theme.ink)
-                if let next = progress.nextReviewText(word.id) {
-                    Text("· " + next).font(.rounded(15, .medium)).foregroundStyle(Theme.ink2)
-                }
+        if progress.isStarted(word.id) {
+            VStack(alignment: .leading, spacing: 6) {
+                side(.understand)
+                side(.say)
             }
         } else {
             Text("Not started yet. It starts with your first swipe.")
                 .font(.rounded(14, .medium))
                 .foregroundStyle(Theme.ink2)
         }
+    }
+
+    /// One way: its half of the plant, its level and when it comes back.
+    private func side(_ way: Way) -> some View {
+        let p = progress.progress(word.id, way)
+        return HStack(spacing: 8) {
+            WordPlant(understand: way == .understand ? p?.level : nil, say: way == .say ? p?.level : nil, size: 24)
+            Text(way.label)
+                .font(.rounded(13, .heavy))
+                .foregroundStyle(palette.deep)
+                .frame(width: 50, alignment: .leading)
+            if let p {
+                Text(ProgressStore.levelNames[p.level].prefix(1).uppercased() + ProgressStore.levelNames[p.level].dropFirst())
+                    .font(.rounded(15, .bold))
+                    .foregroundStyle(Theme.ink)
+                if let next = progress.nextReviewText(word.id, way) {
+                    Text("· " + next).font(.rounded(15, .medium)).foregroundStyle(Theme.ink2)
+                }
+            } else {
+                Text("Not started").font(.rounded(15, .medium)).foregroundStyle(Theme.ink3)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// The podcast pauses so the two voices don't talk over each other.

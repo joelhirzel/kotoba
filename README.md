@@ -51,6 +51,7 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - Progress lives on the iPhone in `progress.json`. Installing a new build from Xcode keeps it. Deleting the app deletes it.
 - Progress is saved per word id (`kana|kanji`). Fixing an English meaning or an example sentence, adding lists or changing the design keeps it.
 - When a word's kana or kanji changes, its id changes. The build script then warns that the id disappeared: add `old_id<TAB>new_id` to `Data/renamed.tsv` and the app moves the progress over at launch. Keep those lines for good.
+- `progress.json` holds two maps of word id → level and due date: `words` for あ → A and `say` for A → あ. Files from before the two ways were told apart (version 1) only have `words`. They load as they are, with A → あ not started.
 - Every field is optional when the app reads `progress.json`, so new fields can be added without breaking old files. If a file still can't be read, the app says so at launch, copies it to Backups as "unreadable" and moves it out of the way instead of overwriting it.
 - Before the first change of each day the app copies `progress.json` to Backups (On My iPhone › Kotoba › Backups in the Files app, last 30 days). Settings › Restore from a backup… reads these files as well as backups saved to iCloud Drive.
 - Restore shows how many words the backup holds and asks first. Restore and Reset both save what was there to Backups ("before restore", "before reset"). A file without words is refused.
@@ -62,19 +63,25 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - Lists are learned side by side, in three rounds. Each N5 list starts with its essentials (round 1), then its everyday words (round 2), then the rest of N5 (round 3), then the words beyond N5. Today's "Next" card and the Lists tab follow round 1 through every list before round 2 starts.
 - A list is cut into groups of about ten. "Again" under a group hides its words for another go and brings the group back to the top of the screen. The dots next to it show how that go went.
 - The top bar stays in place while scrolling:
-  - Direction: hide the English (あ → A), hide the Japanese (A → あ) or Mix (each word switches side at every review).
+  - Direction: hide the English (あ → A), hide the Japanese (A → あ) or Mix (each word the way that needs it: the side that is due, otherwise the side that has grown less).
   - Shuffle: mixes the words inside each group. Words never leave their group.
   - Eye: hide everything again, or show everything when all is hidden.
   - More (…): say words aloud, listen to the list, mark the rest as already known.
 - Tap a hidden word to peek. Swipe the row right if you knew it, left if you missed it, also without peeking. A swipe the other way changes the answer, the same way again takes it back.
-- Tap an open word for its example sentence, its kanji and its level.
-- Levels: seed, sprout, young plant, bud, flower, full bloom.
-  - The first swipe on a word starts it: sprout (knew it) or seed (missed it), back tomorrow.
-  - Due word: knew it is one level up and waits 1, 3, 7, 14, then 30 days. Missed it is back to seed, due tomorrow.
-  - Word that isn't due: knew it is practice and changes nothing. Missed it sends it back to seed.
-- A word has one schedule, not one per direction. Mix covers both directions over time.
-- Today collects every due word from all lists, grouped by list and in list order.
-- From flower on, kanji appear next to the kana.
+- Tap an open word for its example sentence, its kanji and its level in each direction.
+- Each word is learned in two ways, and each way has its own level and due date:
+  - あ → A (see the Japanese, guess the English) grows the left side of the word's plant.
+  - A → あ (see the English, guess the Japanese) grows the right side.
+  - A swipe only moves the side that was asked. The flower is whole once both sides have one.
+- Levels per side: seed, sprout, young plant, bud, flower, full bloom.
+  - The first swipe in a direction starts that side: sprout (knew it) or seed (missed it), back tomorrow.
+  - Due side: knew it is one level up and waits 1, 3, 7, 14, then 30 days. Missed it is back to seed, due tomorrow.
+  - Side that isn't due: knew it is practice and changes nothing. Missed it sends it back to seed.
+- Today collects every due word from all lists, grouped by list and in list order, and asks each one the way that is due.
+  - When both sides are due on the same day the word is asked once, A → あ. Knew it raises both sides. Missed it sends A → あ back to seed and moves あ → A to tomorrow at its level.
+- "I already know these" starts both sides as buds.
+- Kanji appear next to the kana once either side is a flower.
+- The plant is drawn in `WordPlant` (`Kotoba/Design/Components.swift`). The rules are in `ProgressStore.mark`.
 
 ## Voices
 

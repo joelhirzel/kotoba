@@ -6,15 +6,13 @@ struct DirectionMenu: View {
 
     var body: some View {
         Menu {
-            Picker("Direction", selection: $facing) {
-                ForEach(Facing.choices) { f in
-                    Group {
-                        Text(f.label)
-                        Text(f.explained)
-                    }
-                    .accessibilityLabel(f.spoken)
-                    .tag(f)
+            // A toggle per choice: its second line shows as the small print under the first.
+            ForEach(Facing.choices) { f in
+                Toggle(isOn: Binding(get: { facing == f }, set: { if $0 { facing = f } })) {
+                    Text(f.label)
+                    Text(f.explained)
                 }
+                .accessibilityLabel(f.spoken)
             }
         } label: {
             Text(facing.label)

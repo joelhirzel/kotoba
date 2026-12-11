@@ -261,7 +261,7 @@ struct WordListView: View {
 
     @ViewBuilder private var footer: some View {
         if !pass.marks.isEmpty {
-            Text("This round: \(pass.knewCount) known, \(pass.missed.count) missed")
+            Text("Today in this list: \(pass.knewCount) known, \(pass.missed.count) missed")
                 .font(.rounded(15, .semibold))
                 .foregroundStyle(Theme.ink2)
                 .padding(.top, 22)

@@ -123,7 +123,7 @@ struct ListenView: View {
                     }
                 }
                 // Room for two lines of English and the example, so the buttons below don't jump.
-                .frame(maxWidth: .infinity, minHeight: 164, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: 136, alignment: .topLeading)
                 .id(word.id)
                 .transition(.opacity)
             }
@@ -142,8 +142,8 @@ struct ListenView: View {
         HStack(spacing: 6) {
             stepPill("English", active: player.step == .english)
             stepPill("pause", active: player.step == .answerGap)
-            stepPill("日本語", active: player.step == .japanese(1))
-            stepPill("日本語", active: player.step == .japanese(2))
+            stepPill("にほんご", active: player.step == .japanese(1))
+            stepPill("にほんご", active: player.step == .japanese(2))
         }
         .accessibilityHidden(true)
     }
@@ -272,27 +272,27 @@ struct ListenView: View {
                 .font(.rounded(16, .medium))
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
-            sourceButton("Today's words", detail: todayIDs.isEmpty ? "nothing due or answered yet today" : "what you reviewed or have due today", symbol: "sun.max.fill") { loadToday() }
+            sourceButton("Today's words", detail: todayIDs.isEmpty ? "nothing due or answered yet today" : "what you reviewed or have due today", picture: "☀️", palette: .yuzu) { loadToday() }
                 .disabled(todayIDs.isEmpty)
                 .opacity(todayIDs.isEmpty ? 0.5 : 1)
-            sourceButton("Everything I'm learning", detail: progress.words.isEmpty ? "no words started yet" : "every word you've started", symbol: "leaf.fill") { loadLearning() }
+            sourceButton("Everything I'm learning", detail: progress.words.isEmpty ? "no words started yet" : "every word you've started", picture: "🌱", palette: .matcha) { loadLearning() }
                 .disabled(progress.words.isEmpty)
                 .opacity(progress.words.isEmpty ? 0.5 : 1)
             if let first = content.n5Lists.first {
-                sourceButton("A whole list", detail: "e.g. \(first.title), or pick one above", symbol: "square.grid.2x2.fill") { load(first) }
+                sourceButton("A whole list", detail: "e.g. \(first.title), or pick one above", picture: first.emoji ?? "📚", palette: first.palette) { load(first) }
             }
         }
         .padding(.top, 6)
     }
 
-    private func sourceButton(_ title: String, detail: String, symbol: String, action: @escaping () -> Void) -> some View {
+    private func sourceButton(_ title: String, detail: String, picture: String, palette: Palette, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: symbol)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.ube)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Theme.ubeTint))
+                Text(picture)
+                    .font(.system(size: 26))
+                    .frame(width: 48, height: 48)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(palette.tint))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.rounded(17, .bold)).foregroundStyle(Theme.ink)
                     Text(detail).font(.rounded(14, .medium)).foregroundStyle(Theme.ink2)

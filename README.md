@@ -20,6 +20,7 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | `Kotoba/Resources/content.json` | Generated word data. Don't edit by hand |
 | `Data/lists.tsv` | The 28 N5 lists |
 | `Data/n5/*.tsv` | N5 words with example sentences |
+| `Data/stages.tsv` | The round of each N5 word: 1 essentials, 2 everyday, 3 the rest. Change the number to move a word |
 | `Data/extra/` | Extra word lists |
 | `Data/extra_readings.tsv` | Readings for extra words exported without one |
 | `Data/extra_examples_*.tsv` | Example sentences for extra words that aren't N5 |
@@ -37,7 +38,9 @@ Edit the TSV files in `Data/`, then run:
 python3 Tools/build_content.py
 ```
 
-It prints the word count per list and any problems (duplicates, kanji in kana fields, extra words without a reading or without a topic).
+It prints the word count per list and round, and any problems (duplicates, kanji in kana fields, N5 words without a round, extra words without a reading or without a topic).
+
+The picture and colour of each list are set at the top of `Tools/build_content.py` (`EMOJI`, `N5_ORDER`, `MORE_STYLE`).
 
 Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words and under a "More words · beyond N5" line, or in one of the extra topic lists.
 
@@ -46,13 +49,21 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - Progress lives on the iPhone in `progress.json`. Installing a new build from Xcode keeps it. Deleting the app deletes it.
 - Progress is saved per word id (`kana|kanji`). Fixing an English meaning or an example sentence, adding lists or changing the design keeps it.
 - When a word's kana or kanji changes, its id changes. The build script then warns that the id disappeared: add `old_id<TAB>new_id` to `Data/renamed.tsv` and the app moves the progress over at launch. Keep those lines for good.
-- Every field is optional when the app reads `progress.json`, so new fields can be added without breaking old files. If a file still can't be read, the app copies it to Backups instead of overwriting it.
+- Every field is optional when the app reads `progress.json`, so new fields can be added without breaking old files. If a file still can't be read, the app says so at launch, copies it to Backups as "unreadable" and moves it out of the way instead of overwriting it.
 - Before the first change of each day the app copies `progress.json` to Backups (On My iPhone › Kotoba › Backups in the Files app, last 30 days). Settings › Restore from a backup… reads these files as well as backups saved to iCloud Drive.
+- Restore shows how many words the backup holds and asks first. Restore and Reset both save what was there to Backups ("before restore", "before reset"). A file without words is refused.
+- Due dates are days, not moments: after a move to another time zone a word is still due on the same calendar day.
 
 ## How learning works
 
 - A list is just there: nothing has to be added first. Japanese is on the left, English on the right, and every row keeps its height and place.
-- Above the list: hide the English (あ → A), hide the Japanese (A → あ), Mix (each word switches side at every review) or Both (nothing hidden). Shuffle breaks the order once the position has done its job.
+- Lists are learned side by side, in three rounds. Each N5 list starts with its essentials (round 1), then its everyday words (round 2), then the rest of N5 (round 3), then the words beyond N5. Today's "Next" card and the Lists tab follow round 1 through every list before round 2 starts.
+- A list is cut into groups of about ten. "Again" under a group hides its words for another go and brings the group back to the top of the screen. The dots next to it show how that go went.
+- The top bar stays in place while scrolling:
+  - Direction: hide the English (あ → A), hide the Japanese (A → あ) or Mix (each word switches side at every review).
+  - Shuffle: mixes the words inside each group. Words never leave their group.
+  - Eye: hide everything again, or show everything when all is hidden.
+  - More (…): say words aloud, listen to the list, mark the rest as already known.
 - Tap a hidden word to peek. Swipe the row right if you knew it, left if you missed it, also without peeking. A swipe the other way changes the answer, the same way again takes it back.
 - Tap an open word for its example sentence, its kanji and its level.
 - Levels: seed, sprout, young plant, bud, flower, full bloom.

@@ -78,9 +78,20 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 
 ## Voices
 
-The app uses the best Japanese voice installed on the phone. Download Kyoko or O-ren (Enhanced or Premium) in iOS Settings › Accessibility › Read & Speak › Voices › Japanese.
+Without recorded audio the app uses the best Japanese voice installed on the phone. Download Kyoko or O-ren (Enhanced or Premium) in iOS Settings › Accessibility › Read & Speak › Voices › Japanese.
 
-Recorded audio (for example from ElevenLabs) can replace the on-device voice: put an MP3 named after the text's UTF-8 bytes in hex (see `Voices.audioKey`) into `Kotoba/Resources/`. The app plays it instead of the synthetic voice.
+Recorded audio replaces the on-device voice for Japanese. For each text the app looks for an MP3 named after the text's UTF-8 bytes in hex (see `Voices.audioKey`) and plays it when it is there. English stays on the phone's voice.
+
+`Tools/generate_audio.py` makes those files with ElevenLabs (voice Lily, model `eleven_v4`) into `Kotoba/Resources/Audio/`, one per word and one per example sentence:
+
+```
+python3 Tools/generate_audio.py --dry-run     # what is missing and roughly what it costs
+python3 Tools/generate_audio.py --limit 5     # a few files first
+python3 Tools/generate_audio.py               # everything that is missing
+python3 Tools/generate_audio.py --check       # clips with an odd length, to listen to
+```
+
+It needs `ELEVENLABS_API_KEY` in the environment or in `.env.local` (ignored by git). `Data/audio.json` records which voice and model made each file, so a run can be resumed and a changed voice makes the files again. After changing a word's kanji or example, run it again for the new text.
 
 ## Sources
 

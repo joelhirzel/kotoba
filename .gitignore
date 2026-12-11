@@ -3,3 +3,7 @@ xcuserdata/
 DerivedData/
 build/
 .DS_Store
+
+# API keys
+.env
+.env.*

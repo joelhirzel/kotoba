@@ -59,6 +59,58 @@ struct ThinBar: View {
     }
 }
 
+/// Cream paper with a quiet dot grid, behind Today and Lists.
+struct Paper: View {
+    var body: some View {
+        Canvas { ctx, size in
+            var dots = Path()
+            for y in stride(from: 10.0, to: size.height, by: 20) {
+                for x in stride(from: 10.0, to: size.width, by: 20) {
+                    dots.addEllipse(in: CGRect(x: x - 1.3, y: y - 1.3, width: 2.6, height: 2.6))
+                }
+            }
+            ctx.fill(dots, with: .color(Color(hex: 0xF1E4D0)))
+        }
+        .background(Theme.cream)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+/// One bar cut into the rounds of a list, each piece as wide as its share of the words.
+struct StageBar: View {
+    struct Part: Hashable {
+        let done: Int
+        let total: Int
+    }
+
+    let parts: [Part]
+    let color: Color
+    var track: Color = Theme.line
+    var height: CGFloat = 7
+
+    var body: some View {
+        let shown = parts.filter { $0.total > 0 }
+        let total = max(shown.reduce(0) { $0 + $1.total }, 1)
+        GeometryReader { geo in
+            let gap: CGFloat = 3
+            let room = max(geo.size.width - gap * CGFloat(max(shown.count - 1, 0)), 0)
+            HStack(spacing: gap) {
+                ForEach(Array(shown.enumerated()), id: \.offset) { _, part in
+                    let width = room * CGFloat(part.total) / CGFloat(total)
+                    let filled = width * CGFloat(part.done) / CGFloat(part.total)
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(track)
+                        Capsule().fill(color).frame(width: part.done > 0 ? max(filled, min(height, width)) : 0)
+                    }
+                    .frame(width: width)
+                }
+            }
+        }
+        .frame(height: height)
+    }
+}
+
 /// A tiny plant that grows with the word's level: seed, sprout, young plant, bud, flower, full bloom.
 struct LevelPlant: View {
     let level: Int?

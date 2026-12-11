@@ -44,7 +44,8 @@ enum AppTab: Hashable {
 }
 
 enum Route: Hashable {
-    case list(String)
+    /// A list, optionally scrolled to one of its groups.
+    case list(String, focus: String? = nil)
     case todayReview
     case settings
 }
@@ -116,7 +117,7 @@ extension View {
     func withRoutes() -> some View {
         navigationDestination(for: Route.self) { route in
             switch route {
-            case .list(let id): WordListView(listID: id)
+            case .list(let id, let focus): WordListView(listID: id, focus: focus)
             case .todayReview: TodayReviewView()
             case .settings: SettingsView()
             }

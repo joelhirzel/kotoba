@@ -7,6 +7,7 @@ struct ListsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
+                RoundsCard()
                 section("N5 topics", detail: "\(content.n5Path.filter { progress.isStarted($0) }.count) of \(content.n5Path.count) N5 words started", lists: content.n5Lists)
                 if !content.moreLists.isEmpty {
                     section("More topics", detail: "words of your own", lists: content.moreLists)
@@ -15,7 +16,7 @@ struct ListsView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
-        .background(Theme.cream.ignoresSafeArea())
+        .background(Paper())
         .navigationTitle("Lists")
     }
 
@@ -54,69 +55,153 @@ struct ListGrid: View {
     }
 }
 
+/// The list's picture on a soft tile.
 struct ListIcon: View {
     let list: WordList
     var size: CGFloat = 44
 
     var body: some View {
-        Image(systemName: list.symbol)
-            .font(.system(size: size * 0.44, weight: .semibold))
-            .foregroundStyle(list.palette.deep)
+        ListPicture(list: list, size: size * 0.58)
             .frame(width: size, height: size)
-            .background(Circle().fill(list.palette.tint))
+            .background(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous).fill(list.palette.tint))
             .accessibilityHidden(true)
     }
 }
 
+/// The colourful picture of a list. Falls back to its symbol.
+struct ListPicture: View {
+    let list: WordList
+    var size: CGFloat = 40
+
+    var body: some View {
+        if let emoji = list.emoji {
+            Text(emoji).font(.system(size: size))
+        } else {
+            Image(systemName: list.symbol)
+                .font(.system(size: size * 0.8, weight: .semibold))
+                .foregroundStyle(list.palette.deep)
+        }
+    }
+}
+
+extension Content {
+    /// How far a list is, round by round, and then the words beyond N5.
+    func stageParts(_ list: WordList, progress: ProgressStore) -> [StageBar.Part] {
+        var order: [Int?] = []
+        var ids: [Int?: [String]] = [:]
+        for group in groups[list.id] ?? [] {
+            if ids[group.stage] == nil { order.append(group.stage) }
+            ids[group.stage, default: []] += group.ids
+        }
+        return order.map { stage in
+            let all = ids[stage] ?? []
+            return StageBar.Part(done: all.filter { progress.isStarted($0) }.count, total: all.count)
+        }
+    }
+}
+
 struct ListCard: View {
+    @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
     let list: WordList
 
     var body: some View {
+        let pal = list.palette
         let started = list.words.filter { progress.isStarted($0) }.count
         let due = list.words.filter { progress.isDue($0) }.count
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
-                ListIcon(list: list, size: 40)
-                Spacer()
                 if due > 0 {
-                    Text("\(due) due")
-                        .font(.rounded(12, .bold))
-                        .foregroundStyle(list.palette.deep)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(list.palette.tint))
+                    HStack(spacing: 5) {
+                        Circle().fill(pal.fill).frame(width: 7, height: 7)
+                        Text("\(due) due")
+                    }
+                    .font(.rounded(12, .heavy))
+                    .foregroundStyle(pal.deep)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(Capsule().fill(.white))
                 } else if started == list.words.count, started > 0 {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(Theme.knew.opacity(0.8))
-                        .accessibilityLabel("All started")
+                    Label("All started", systemImage: "checkmark")
+                        .font(.rounded(12, .heavy))
+                        .foregroundStyle(pal.deep)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(Capsule().fill(.white))
                 }
+                Spacer(minLength: 0)
+                ListPicture(list: list, size: 40)
+                    .rotationEffect(.degrees(6))
+                    .shadow(color: pal.deep.opacity(0.18), radius: 5, y: 3)
+                    .accessibilityHidden(true)
             }
+            .frame(height: 48, alignment: .top)
+            Spacer(minLength: 6)
             Text(list.title)
-                .padding(.top, 4)
-                .font(.rounded(16, .bold))
+                .font(.rounded(16, .heavy))
                 .foregroundStyle(Theme.ink)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             Text(list.kana)
                 .font(.kana(13))
-                .foregroundStyle(list.palette.deep)
+                .foregroundStyle(pal.deep)
                 .lineLimit(1)
-            Spacer(minLength: 0)
+                .padding(.top, 2)
             HStack(spacing: 8) {
-                ThinBar(value: Double(started) / Double(max(list.words.count, 1)), color: list.palette.fill)
+                StageBar(parts: content.stageParts(list, progress: progress), color: pal.fill, track: .white.opacity(0.9))
                 Text("\(started)/\(list.words.count)")
-                    .font(.rounded(12, .semibold))
+                    .font(.rounded(12, .bold))
                     .monospacedDigit()
-                    .foregroundStyle(Theme.ink3)
+                    .foregroundStyle(pal.deep.opacity(0.75))
             }
+            .padding(.top, 9)
         }
         .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 136, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(pal.tint))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The three rounds through N5 and how far each one is.
+struct RoundsCard: View {
+    @Environment(Content.self) private var content
+    @Environment(ProgressStore.self) private var progress
+
+    static let pictures = [1: "🌱", 2: "🌿", 3: "🌸"]
+
+    var body: some View {
+        let current = content.path.first { $0.ids.contains { !progress.isStarted($0) } }?.stage
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Stage.all, id: \.self) { stage in
+                let ids = content.path.filter { $0.stage == stage }.flatMap(\.ids)
+                let started = ids.filter { progress.isStarted($0) }.count
+                HStack(spacing: 10) {
+                    Text(Self.pictures[stage] ?? "").font(.system(size: 20))
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(Stage.title(stage))
+                                .font(.rounded(15, stage == current ? .heavy : .semibold))
+                                .foregroundStyle(stage == current ? Theme.ink : Theme.ink2)
+                            Spacer()
+                            Text("\(started)/\(ids.count)")
+                                .font(.rounded(13, .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.ink2)
+                        }
+                        ThinBar(value: Double(started) / Double(max(ids.count, 1)), color: stage == current ? Theme.ube : Theme.ube.opacity(0.45))
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Text("Every list starts with its most useful words. Round 1 goes through all lists once, then round 2 starts again at the top.")
+                .font(.rounded(13, .medium))
+                .foregroundStyle(Theme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.line, lineWidth: 1))
-        .accessibilityElement(children: .combine)
     }
 }

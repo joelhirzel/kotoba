@@ -10,6 +10,8 @@ struct WordListView: View {
     @Environment(Router.self) private var router
 
     let listID: String
+    /// A group to open at, when coming from "Next" on Today.
+    var focus: String?
     @AppStorage("list.facing") private var facing: Facing = .japanese
     @AppStorage("list.sound") private var sound = true
     @State private var pass = Pass()
@@ -20,6 +22,7 @@ struct WordListView: View {
     @State private var confirmKnown = false
     @State private var begun = false
     @State private var rounds = 0
+    @State private var focused = false
 
     var body: some View {
         if let list = content.list(listID) {
@@ -32,8 +35,7 @@ struct WordListView: View {
     private func page(_ list: WordList) -> some View {
         let pal = list.palette
         let all = content.words(in: list)
-        let core = WordGroup.split(Array(list.coreWords))
-        let extras = WordGroup.split(Array(list.words.dropFirst(list.coreWords.count)))
+        let groups = content.groups[list.id] ?? []
         let fresh = all.filter { !progress.isStarted($0.id) }
         let anyOpen = list.words.contains { pass.isOpen($0) }
 
@@ -51,14 +53,12 @@ struct WordListView: View {
                                 .padding(.bottom, 8)
                         }
                         LazyVStack(spacing: 0) {
-                            ForEach(core) { group in
-                                groupView(group, palette: pal, proxy: proxy)
-                            }
-                            if !extras.isEmpty {
-                                if !core.isEmpty { extrasDivider }
-                                ForEach(extras) { group in
-                                    groupView(group, palette: pal, proxy: proxy)
+                            ForEach(Array(groups.enumerated()), id: \.element.id) { i, group in
+                                // N5 lists run in rounds: a title where each round begins.
+                                if list.section == "n5", i == 0 || groups[i - 1].stage != group.stage {
+                                    roundTitle(group.stage, groups: groups, palette: pal)
                                 }
+                                groupView(group, palette: pal, proxy: proxy)
                             }
                         }
                         footer
@@ -73,6 +73,13 @@ struct WordListView: View {
                 }
             }
             .scrollEdgeEffectStyle(.hard, for: .top)
+            .task {
+                guard let focus, !focused else { return }
+                focused = true
+                // Once the rows are laid out.
+                try? await Task.sleep(for: .milliseconds(60))
+                proxy.scrollTo(focus, anchor: .top)
+            }
         }
         .background {
             VStack(spacing: 0) {
@@ -133,7 +140,7 @@ struct WordListView: View {
         .onChange(of: facing) { pass.restart() }
         .onChange(of: shuffled) { _, on in
             withAnimation(.snappy(duration: 0.3)) {
-                mixed = on ? Dictionary(uniqueKeysWithValues: (core + extras).map { ($0.id, $0.mixed(after: nil)) }) : [:]
+                mixed = on ? Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0.mixed(after: nil)) }) : [:]
             }
             pass.restart()
         }
@@ -173,19 +180,31 @@ struct WordListView: View {
         router.tab = .listen
     }
 
-    /// Between the N5 words and the extra words.
-    private var extrasDivider: some View {
-        HStack(spacing: 10) {
-            Rectangle().fill(Theme.line).frame(height: 1)
-            Text("MORE WORDS · BEYOND N5")
-                .font(.rounded(11, .heavy))
+    /// Where a round begins: its name and how many of its words are started.
+    /// The last one marks the extra words, beyond N5.
+    private func roundTitle(_ stage: Int?, groups: [WordGroup], palette: Palette) -> some View {
+        let ids = groups.filter { $0.stage == stage }.flatMap(\.ids)
+        let started = ids.filter { progress.isStarted($0) }.count
+        return HStack(spacing: 8) {
+            if let stage {
+                Text(RoundsCard.pictures[stage] ?? "").font(.system(size: 13))
+            }
+            Text(Stage.title(stage).uppercased())
+                .font(.rounded(12, .heavy))
                 .tracking(1)
-                .foregroundStyle(Theme.ink3)
+                .foregroundStyle(stage == nil ? Theme.ink3 : palette.deep)
                 .fixedSize()
             Rectangle().fill(Theme.line).frame(height: 1)
+            Text("\(started)/\(ids.count)")
+                .font(.rounded(12, .bold))
+                .monospacedDigit()
+                .foregroundStyle(Theme.ink3)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 44)
+        .padding(.leading, 34)
+        .padding(.trailing, 16)
+        .frame(height: 40)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: Header
@@ -216,11 +235,10 @@ struct WordListView: View {
                 .padding(.top, 8)
             }
             Spacer(minLength: 12)
-            Image(systemName: list.symbol)
-                .font(.system(size: 46, weight: .medium))
-                .foregroundStyle(pal.fill)
+            ListPicture(list: list, size: 54)
+                .rotationEffect(.degrees(6))
                 .frame(width: 96, height: 96)
-                .background(Circle().fill(.white.opacity(0.55)))
+                .background(Circle().fill(.white.opacity(0.6)))
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 20)

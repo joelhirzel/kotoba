@@ -17,7 +17,7 @@ struct TodayView: View {
             .padding(.top, 4)
             .padding(.bottom, 32)
         }
-        .background(Theme.cream.ignoresSafeArea())
+        .background(Paper())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: Route.settings) {
@@ -53,7 +53,8 @@ struct TodayView: View {
                 }
             }
             Spacer()
-            Onigiri(size: 76)
+            Onigiri(size: 92)
+                .rotationEffect(.degrees(5))
         }
         .padding(.top, 8)
     }
@@ -95,6 +96,12 @@ struct TodayView: View {
                     }
                 }
                 .foregroundStyle(.white)
+                if dueNow > 0 {
+                    Text("\(dueNow) to go")
+                        .font(.rounded(14, .semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .padding(.top, -8)
+                }
                 ProgressPills(done: doneToday, total: totalToday)
                 NavigationLink(value: Route.todayReview) {
                     Text(dueNow == 0 ? "Look back at today" : (doneToday == 0 ? "Start review" : "Continue"))
@@ -105,33 +112,64 @@ struct TodayView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(LinearGradient(colors: [Theme.ube, Color(hex: 0x5B3BD6)], startPoint: .topLeading, endPoint: .bottomTrailing))
-        )
+        .background {
+            ZStack {
+                LinearGradient(colors: [Theme.ube, Color(hex: 0x5B3BD6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                // Two soft bubbles, so the card isn't a flat block.
+                GeometryReader { geo in
+                    Circle().fill(.white.opacity(0.09))
+                        .frame(width: 190, height: 190)
+                        .position(x: geo.size.width - 40, y: 10)
+                    // A little sun coming up in the corner.
+                    Circle().fill(Theme.sun)
+                        .frame(width: 92, height: 92)
+                        .position(x: geo.size.width - 34, y: geo.size.height + 12)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .shadow(color: Theme.ube.opacity(0.28), radius: 14, y: 8)
+        }
     }
 
-    // MARK: New words
+    // MARK: Next words
 
-    /// The first N5 list that still has words you haven't met.
-    private var nextList: WordList? {
-        content.n5Lists.first { list in list.coreWords.contains { !progress.isStarted($0) } }
+    /// The next group on the way through N5: round 1 of every list first, then round 2, then round 3.
+    private var nextGroup: WordGroup? {
+        content.path.first { $0.ids.contains { !progress.isStarted($0) } }
     }
+
+    private var nextList: WordList? { nextGroup.flatMap { content.list($0.listID) } }
 
     private var newWordsCard: some View {
         let addedToday = progress.todayLog.added
         return VStack(alignment: .leading, spacing: 12) {
-            if let list = nextList {
-                let fresh = list.coreWords.filter { !progress.isStarted($0) }.count
-                NavigationLink(value: Route.list(list.id)) {
+            if let group = nextGroup, let list = nextList {
+                let round = content.path.filter { $0.stage == group.stage }.flatMap(\.ids)
+                let started = round.filter { progress.isStarted($0) }.count
+                let fresh = group.ids.filter { !progress.isStarted($0) }.count
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(RoundsCard.pictures[group.stage ?? 0] ?? "").font(.system(size: 14))
+                    Text(Stage.title(group.stage).uppercased())
+                        .font(.rounded(12, .heavy))
+                        .tracking(1)
+                        .foregroundStyle(Theme.ubeDeep)
+                    Spacer()
+                    Text("\(started) / \(round.count)")
+                        .font(.rounded(13, .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.ink2)
+                }
+                .accessibilityElement(children: .combine)
+                ThinBar(value: Double(started) / Double(max(round.count, 1)), color: Theme.ube)
+                NavigationLink(value: Route.list(list.id, focus: group.id)) {
                     HStack(alignment: .center, spacing: 14) {
-                        ListIcon(list: list, size: 46)
+                        ListIcon(list: list, size: 50)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Next up: \(list.title)")
+                            Text("Next: \(list.title)")
                                 .font(.rounded(17, .bold))
                                 .foregroundStyle(Theme.ink)
                                 .multilineTextAlignment(.leading)
-                            Text("\(fresh) new \(fresh == 1 ? "word" : "words") waiting")
+                            Text(fresh == group.ids.count ? "\(fresh) new words" : "\(group.ids.count) words, \(fresh) new")
                                 .font(.rounded(14, .medium))
                                 .foregroundStyle(Theme.ink2)
                         }
@@ -140,6 +178,7 @@ struct TodayView: View {
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(Theme.ink3)
                     }
+                    .padding(.top, 2)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -148,11 +187,15 @@ struct TodayView: View {
                     .font(.rounded(17, .bold))
                     .foregroundStyle(Theme.ink)
             }
-            Text(addedToday > 0
-                 ? "\(addedToday) new \(addedToday == 1 ? "word" : "words") today. They come back for review tomorrow."
-                 : "Go through any list at your own pace. A word you mark comes back for review tomorrow.")
-                .font(.rounded(13, .medium))
-                .foregroundStyle(Theme.ink3)
+            if addedToday > 0 {
+                Text("\(addedToday) new \(addedToday == 1 ? "word" : "words") today. They come back for review tomorrow.")
+                    .font(.rounded(13, .medium))
+                    .foregroundStyle(Theme.ink3)
+            } else if progress.startedCount < 60 {
+                Text("Each round takes the next most useful words of every list, so all topics grow side by side.")
+                    .font(.rounded(13, .medium))
+                    .foregroundStyle(Theme.ink3)
+            }
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white))

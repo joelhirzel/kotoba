@@ -25,33 +25,6 @@ struct DirectionMenu: View {
     }
 }
 
-/// About ten words that are practised as one round, top to bottom, until they sit.
-struct WordGroup: Identifiable {
-    let id: String
-    /// In list order.
-    let ids: [String]
-
-    static let size = 10
-
-    /// Tens, with a short tail joining the group before it.
-    static func split(_ ids: [String]) -> [WordGroup] {
-        var parts = stride(from: 0, to: ids.count, by: size).map { Array(ids[$0..<min($0 + size, ids.count)]) }
-        if parts.count > 1, let last = parts.last, last.count <= 3 {
-            parts.removeLast()
-            parts[parts.count - 1] += last
-        }
-        return parts.map { WordGroup(id: "group:" + $0[0], ids: $0) }
-    }
-
-    /// A new order that differs from the one on screen.
-    func mixed(after current: [String]?) -> [String] {
-        guard ids.count > 1 else { return ids }
-        var next = ids.shuffled()
-        while next == (current ?? ids) { next = ids.shuffled() }
-        return next
-    }
-}
-
 /// Under each group: how this round went, dot by dot, and one tap to hide the group for another round.
 struct GroupFooter: View {
     /// In the order shown.
@@ -76,10 +49,9 @@ struct GroupFooter: View {
             .accessibilityElement()
             .accessibilityLabel(summary)
             if allKnown {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Theme.knew)
-                    .transition(.scale.combined(with: .opacity))
+                Text("🎉")
+                    .font(.system(size: 17))
+                    .transition(.scale(scale: 0.2).combined(with: .opacity))
                     .accessibilityHidden(true)
             }
             Spacer(minLength: 8)
@@ -101,7 +73,7 @@ struct GroupFooter: View {
         .padding(.leading, 34)
         .padding(.trailing, 14)
         .frame(height: Self.height)
-        .animation(.snappy(duration: 0.25), value: allKnown)
+        .animation(.bouncy(duration: 0.4), value: allKnown)
         .sensoryFeedback(.success, trigger: allKnown) { _, now in now }
     }
 

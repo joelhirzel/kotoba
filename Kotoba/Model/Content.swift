@@ -20,6 +20,8 @@ struct Word: Codable, Identifiable, Hashable {
     let tags: [String]?
     /// Set when the kanji alone could be read several ways (方: ほう or かた), so the voice reads the kana.
     let say: String?
+    /// The round an N5 word belongs to (Data/stages.tsv): 1 essentials, 2 everyday, 3 the rest. Nil beyond N5.
+    var stage: Int?
 
     /// What the voice reads: kanji when there is one, so it picks the right pitch accent (箸 vs 橋).
     var speechText: String { say ?? kanji ?? kana }
@@ -40,12 +42,63 @@ struct WordList: Codable, Identifiable, Hashable {
     let section: String
     let symbol: String
     let color: String
+    /// The picture on the list's card.
+    var emoji: String?
+    /// N5 words in round order (essentials first), then the extra words.
     let words: [String]
     /// Where the extra words that aren't N5 start in `words`. Nil when there are none.
     var extrasFrom: Int?
 
     /// The N5 words of this list, without the extra words.
     var coreWords: ArraySlice<String> { words.prefix(extrasFrom ?? words.count) }
+}
+
+/// The rounds through N5. Every list is learned in parallel: round 1 of each list, then round 2, then round 3.
+enum Stage {
+    static let all = [1, 2, 3]
+
+    static func name(_ stage: Int?) -> String {
+        switch stage {
+        case 1: "Essentials"
+        case 2: "Everyday"
+        case 3: "Rest of N5"
+        default: "Beyond N5"
+        }
+    }
+
+    static func title(_ stage: Int?) -> String {
+        stage.map { "Round \($0) · \(name($0))" } ?? "More words · Beyond N5"
+    }
+}
+
+/// About ten words that are practised as one round, top to bottom, until they sit.
+struct WordGroup: Identifiable, Hashable {
+    let id: String
+    let listID: String
+    /// 1, 2 or 3 for N5 words, nil for the words beyond N5.
+    let stage: Int?
+    /// In list order.
+    let ids: [String]
+
+    static let size = 10
+
+    /// Tens, with a short tail joining the group before it.
+    static func split(_ ids: [String], listID: String, stage: Int?) -> [WordGroup] {
+        var parts = stride(from: 0, to: ids.count, by: size).map { Array(ids[$0..<min($0 + size, ids.count)]) }
+        if parts.count > 1, let last = parts.last, last.count <= 3 {
+            parts.removeLast()
+            parts[parts.count - 1] += last
+        }
+        return parts.map { WordGroup(id: "group:" + $0[0], listID: listID, stage: stage, ids: $0) }
+    }
+
+    /// A new order that differs from the one on screen.
+    func mixed(after current: [String]?) -> [String] {
+        guard ids.count > 1 else { return ids }
+        var next = ids.shuffled()
+        while next == (current ?? ids) { next = ids.shuffled() }
+        return next
+    }
 }
 
 private struct ContentFile: Codable {
@@ -66,6 +119,10 @@ final class Content {
     let homeList: [String: WordList]
     /// Old word id → new id, so progress follows a corrected word.
     let renamed: [String: String]
+    /// Each list cut into groups of about ten, round by round, by list id.
+    let groups: [String: [WordGroup]]
+    /// The way through N5: round 1 of every list in list order, then round 2, then round 3.
+    let path: [WordGroup]
 
     init() {
         let url = Bundle.main.url(forResource: "content", withExtension: "json")
@@ -90,6 +147,27 @@ final class Content {
         }
         n5Path = path
         homeList = home
+
+        var groups: [String: [WordGroup]] = [:]
+        let stageOf = Dictionary(file.words.map { ($0.id, $0.stage ?? 3) }, uniquingKeysWith: { a, _ in a })
+        for list in file.lists {
+            var out: [WordGroup] = []
+            if list.section == "n5" {
+                for stage in Stage.all {
+                    let ids = list.coreWords.filter { stageOf[$0] == stage }
+                    out += WordGroup.split(Array(ids), listID: list.id, stage: stage)
+                }
+                out += WordGroup.split(Array(list.words.dropFirst(list.coreWords.count)), listID: list.id, stage: nil)
+            } else {
+                out = WordGroup.split(list.words, listID: list.id, stage: nil)
+            }
+            groups[list.id] = out
+        }
+        self.groups = groups
+        let n5 = file.lists.filter { $0.section == "n5" }
+        self.path = Stage.all.flatMap { stage in
+            n5.flatMap { list in (groups[list.id] ?? []).filter { $0.stage == stage } }
+        }
     }
 
     var n5Lists: [WordList] { lists.filter { $0.section == "n5" } }

@@ -7,6 +7,8 @@ Data/extra/*.tsv   extra word lists (Japanese, English with the reading in brack
 Data/extra_readings.tsv  readings for extra kanji words exported without one
 Data/extra_topics.tsv    topic list for each extra word that isn't N5 (id, topic)
 Data/more_topics.tsv        extra topic lists for those words (id, title, kana)
+Data/stages.tsv       round for each N5 word (id, stage): 1 essentials, 2 everyday, 3 the rest of N5.
+                      Each list is shown in that order, so every topic starts with its most useful words
 
 Run from the project folder:  python3 Tools/build_content.py
 """
@@ -52,6 +54,18 @@ N5_ORDER = [
     ("linking", "link", "teal"),
 ]
 MM_COLORS = ["lavender", "matcha", "sky", "persimmon", "yuzu", "sakura", "teal"]
+
+# The picture on each list's card.
+EMOJI = {
+    "greetings": "👋", "people": "🙋", "family": "👶", "numbers": "💯", "time": "⏰", "food": "🍙",
+    "verbs_daily": "🌅", "adj_things": "🎨", "home": "🏠", "things": "🎒", "questions": "❓",
+    "verbs_move": "🏃", "town": "🏪", "travel": "🚄", "position": "🧭", "calendar": "📅",
+    "counting": "🧮", "adj_feel": "😊", "adj_na": "✨", "body": "💪", "clothes": "👕", "nature": "🌸",
+    "school": "📚", "work": "💼", "verbs_do": "🛠️", "verbs_more": "🎁", "adverbs": "⏳", "linking": "🔗",
+    "dishes": "🍜", "shopping": "🛍️", "sports": "⚽", "fun": "🎮", "events": "🎉", "jobs": "🧑‍🍳",
+    "world": "🌏", "tech": "💻", "relations": "🤝", "feelings": "🎭", "language": "💬",
+    "verb_pairs": "🔄", "society": "🏛️", "ideas": "💡", "unsorted": "📦",
+}
 
 # SF Symbol and colour for the extra topic lists in Data/more_topics.tsv.
 MORE_STYLE = {
@@ -140,6 +154,27 @@ def build():
         owner[wid] = lid
         list_words[lid].append(wid)
 
+    # Rounds: the most useful words of every list first. Words keep their order inside a round.
+    stages_path = DATA / "stages.tsv"
+    if stages_path.exists():
+        stage_of = {}
+        for r in read_tsv(stages_path)[1:]:
+            if len(r) >= 2 and r[0].strip():
+                if r[1].strip() not in ("1", "2", "3"):
+                    problems.append(f"stages.tsv: {r[0]} has stage {r[1]!r}, expected 1, 2 or 3")
+                    continue
+                stage_of[r[0].strip()] = int(r[1])
+        for wid in stage_of:
+            if wid not in words:
+                problems.append(f"stages.tsv: {wid} is not an N5 word")
+        unstaged = [wid for wid in words if wid not in stage_of]
+        if unstaged:
+            problems.append(f"{len(unstaged)} N5 words have no stage in stages.tsv, they go last: " + ", ".join(unstaged[:8]))
+        for wid, w in words.items():
+            w["stage"] = stage_of.get(wid, 3)
+        for lid in list_words:
+            list_words[lid].sort(key=lambda wid: words[wid]["stage"])  # stable
+
     lists = []
     for lid, symbol, color in N5_ORDER:
         meta = lists_meta.get(lid)
@@ -151,7 +186,7 @@ def build():
             continue
         lists.append({
             "id": lid, "title": meta[1], "kana": meta[2], "section": "n5",
-            "symbol": symbol, "color": color, "words": list_words[lid],
+            "symbol": symbol, "color": color, "emoji": EMOJI.get(lid), "words": list_words[lid],
         })
 
     # Extra words
@@ -255,7 +290,7 @@ def build():
             lid = r[0].strip()
             symbol, color = MORE_STYLE.get(lid, ("square.stack.fill", MM_COLORS[j % len(MM_COLORS)]))
             by_id[lid] = {"id": lid, "title": r[1].strip(), "kana": r[2].strip(), "section": "more",
-                          "symbol": symbol, "color": color, "words": [], "extrasFrom": 0}
+                          "symbol": symbol, "color": color, "emoji": EMOJI.get(lid), "words": [], "extrasFrom": 0}
             lists.append(by_id[lid])
         unsorted = []
         for wid in extras:
@@ -267,7 +302,7 @@ def build():
         if unsorted:
             problems.append(f"{len(unsorted)} extra words have no topic in extra_topics.tsv; they're in 'Other words'")
             lists.append({"id": "unsorted", "title": "Other words", "kana": "そのほか", "section": "more",
-                          "symbol": "tray.fill", "color": "lavender", "words": unsorted, "extrasFrom": 0})
+                          "symbol": "tray.fill", "color": "lavender", "emoji": EMOJI["unsorted"], "words": unsorted, "extrasFrom": 0})
         lists = [l for l in lists if l["words"]]
     else:
         lists.extend(mm_lists)
@@ -322,10 +357,17 @@ def build():
 
     n5 = sum(l.get("extrasFrom", len(l["words"])) for l in lists if l["section"] == "n5")
     print(f"N5: {n5} words in {sum(1 for l in lists if l['section'] == 'n5')} lists")
+    rounds = [0, 0, 0]
     for l in lists:
         core = l.get("extrasFrom", len(l["words"]))
         extra = len(l["words"]) - core
-        print(f"  {l['section']:<8} {l['id']:<14} {core:>3}" + (f" + {extra} extra" if extra else ""))
+        per = [sum(1 for wid in l["words"][:core] if words[wid].get("stage") == n) for n in (1, 2, 3)]
+        for n in range(3):
+            rounds[n] += per[n]
+        split = f"  rounds {per[0]:>2}/{per[1]:>2}/{per[2]:>2}" if l["section"] == "n5" and stages_path.exists() else ""
+        print(f"  {l['section']:<8} {l['id']:<14} {core:>3}" + split + (f" + {extra} extra" if extra else ""))
+    if stages_path.exists():
+        print(f"Rounds: {rounds[0]} essentials, {rounds[1]} everyday, {rounds[2]} rest of N5")
     no_ex = sum(1 for w in words.values() if w["id"] in used and not w.get("ex"))
     print(f"Words without an example sentence: {no_ex}")
     print(f"Extra words: {len(files)} exports, "

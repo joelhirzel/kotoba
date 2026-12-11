@@ -7,7 +7,6 @@ struct SettingsView: View {
     @Environment(Speaker.self) private var speaker
     @AppStorage(Voices.jaKey) private var jaVoice = ""
     @AppStorage(Voices.enKey) private var enVoice = ""
-    @AppStorage(PaperStyle.key) private var paper = PaperStyle.standard.rawValue
     @State private var backupURL: URL?
     @State private var importing = false
     @State private var confirmReset = false
@@ -24,18 +23,6 @@ struct SettingsView: View {
                 Text("Voices")
             } footer: {
                 Text("Nicer voices are free: Settings › Accessibility › Read & Speak › Voices › Japanese, then download Kyoko or O-ren (Enhanced or Premium). They show up here afterwards.")
-            }
-
-            Section {
-                Picker("Background", selection: $paper) {
-                    ForEach(PaperStyle.allCases) { style in
-                        Text(style.label).tag(style.rawValue)
-                    }
-                }
-            } header: {
-                Text("Look")
-            } footer: {
-                Text("The paper behind Today and Lists.")
             }
 
             Section {

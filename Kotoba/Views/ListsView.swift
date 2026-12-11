@@ -16,7 +16,7 @@ struct ListsView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
-        .background(Paper())
+        .background(Theme.cream)
         .navigationTitle("Lists")
     }
 

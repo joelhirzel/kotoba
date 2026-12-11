@@ -44,7 +44,7 @@ struct TodayReviewView: View {
             .padding(.horizontal, 10)
             .padding(.bottom, 40)
         }
-        .background(Paper())
+        .background(Theme.cream)
         .scrollEdgeEffectStyle(.hard, for: .top)
         .navigationTitle("Today's review")
         .navigationBarTitleDisplayMode(.inline)

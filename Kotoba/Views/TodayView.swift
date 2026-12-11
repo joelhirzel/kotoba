@@ -17,7 +17,7 @@ struct TodayView: View {
             .padding(.top, 4)
             .padding(.bottom, 32)
         }
-        .background(Paper())
+        .background(Theme.cream)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: Route.settings) {
@@ -30,16 +30,18 @@ struct TodayView: View {
 
     // MARK: Greeting
 
-    private var greeting: (kana: String, en: String) {
-        switch Calendar.current.component(.hour, from: .now) {
-        case 4..<11: ("おはよう", "Good morning, Joel")
-        case 11..<18: ("こんにちは", "Hello, Joel")
-        default: ("こんばんは", "Good evening, Joel")
+    private func greeting(_ part: Daypart) -> (kana: String, en: String) {
+        switch part {
+        case .morning: ("おはよう", "Good morning, Joel")
+        case .day: ("こんにちは", "Hello, Joel")
+        case .evening: ("こんばんは", "Good evening, Joel")
         }
     }
 
     private var header: some View {
-        HStack(alignment: .center) {
+        let part = Daypart.now
+        let greeting = greeting(part)
+        return HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(greeting.kana)
                     .font(.kana(32))
@@ -57,6 +59,13 @@ struct TodayView: View {
                 .rotationEffect(.degrees(5))
         }
         .padding(.top, 8)
+        .padding(.bottom, Sky.ground)
+        .background {
+            // Edge to edge, and up behind the status bar.
+            Sky(part: part)
+                .padding(.horizontal, -20)
+                .padding(.top, -Sky.rise)
+        }
     }
 
     // MARK: Review

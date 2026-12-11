@@ -59,24 +59,6 @@ struct ThinBar: View {
     }
 }
 
-/// Cream paper with a quiet dot grid, behind Today and Lists.
-struct Paper: View {
-    var body: some View {
-        Canvas { ctx, size in
-            var dots = Path()
-            for y in stride(from: 10.0, to: size.height, by: 20) {
-                for x in stride(from: 10.0, to: size.width, by: 20) {
-                    dots.addEllipse(in: CGRect(x: x - 1.3, y: y - 1.3, width: 2.6, height: 2.6))
-                }
-            }
-            ctx.fill(dots, with: .color(Color(hex: 0xF1E4D0)))
-        }
-        .background(Theme.cream)
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-}
-
 /// One bar cut into the rounds of a list, each piece as wide as its share of the words.
 struct StageBar: View {
     struct Part: Hashable {

@@ -42,6 +42,8 @@ It prints the word count per list and round, and any problems (duplicates, kanji
 
 The picture and colour of each list are set at the top of `Tools/build_content.py` (`EMOJI`, `N5_ORDER`, `MORE_STYLE`).
 
+The paper behind Today and Lists is drawn in `Kotoba/Design/Paper.swift`. Settings › Look › Background switches between Waves (a Japanese wave pattern), Onigiri (rows of small rice balls) and Plain.
+
 Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words and under a "More words · beyond N5" line, or in one of the extra topic lists.
 
 ## Keeping progress safe

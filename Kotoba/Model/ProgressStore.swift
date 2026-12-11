@@ -74,6 +74,11 @@ final class ProgressStore {
 
     /// Set when a saved file existed but couldn't be read. The file was copied to Backups first.
     private(set) var loadProblem = false
+    /// Set when that copy failed too: nothing is written until a backup is restored, so the file stays as it is.
+    private var saveBlocked = false
+    /// Bumped when the app comes back to the front or the date changes, so every screen that shows
+    /// "today" (due words, the streak, today's answers) redraws after midnight.
+    private(set) var clock = 0
     /// Ids of the words in the app. Progress for other ids is kept, but not counted as due.
     private var known: Set<String>?
 
@@ -81,7 +86,8 @@ final class ProgressStore {
     /// Daily copies, visible in the Files app under On My iPhone › Kotoba › Backups.
     let backupDir: URL
     private var lastSnapshotDay: String?
-    private let calendar = Calendar.current
+    /// Read fresh each time: a calendar kept from launch would stay in the old time zone after a flight.
+    private var calendar: Calendar { .current }
     private static let keptSnapshots = 30
 
     init() {
@@ -98,10 +104,13 @@ final class ProgressStore {
             words = file.words
             days = file.days
         } catch {
-            // Never overwrite progress that couldn't be read: keep a copy to restore later.
-            let stamp = Self.dayKey(.now) + " " + String(Int(Date.now.timeIntervalSince1970))
-            try? fm.copyItem(at: fileURL, to: backupDir.appendingPathComponent("unreadable \(stamp).json"))
+            // Never overwrite progress that couldn't be read: keep a copy to restore later,
+            // and move the file itself out of the way of the next save.
+            let stamp = Self.stamp()
+            let copied = (try? fm.copyItem(at: fileURL, to: backupDir.appendingPathComponent("unreadable \(stamp).json"))) != nil
+            let moved = (try? fm.moveItem(at: fileURL, to: dir.appendingPathComponent("progress unreadable \(stamp).json"))) != nil
             loadProblem = true
+            saveBlocked = !copied && !moved
         }
     }
 
@@ -122,7 +131,20 @@ final class ProgressStore {
 
     // MARK: Reading
 
-    var today: Date { calendar.startOfDay(for: .now) }
+    var today: Date {
+        _ = clock
+        return calendar.startOfDay(for: .now)
+    }
+
+    /// Call when the app comes to the front and when the date changes.
+    func wake() { clock += 1 }
+
+    /// The calendar day a word is due. Due dates are saved as the start of a day in the time zone of that
+    /// moment, so after a move (Zurich to Tokyo) the same instant falls in the morning. Reading it at noon
+    /// gives the same day in both places.
+    private func dueDay(_ p: WordProgress) -> Date {
+        calendar.startOfDay(for: p.due.addingTimeInterval(12 * 3600))
+    }
 
     func progress(_ id: String) -> WordProgress? { words[id] }
 
@@ -130,7 +152,7 @@ final class ProgressStore {
 
     func isDue(_ id: String) -> Bool {
         guard let p = words[id] else { return false }
-        return p.due <= today
+        return dueDay(p) <= today
     }
 
     /// Met for the first time today.
@@ -146,7 +168,7 @@ final class ProgressStore {
 
     var dueIDs: Set<String> {
         let t = today
-        return Set(words.filter { $0.value.due <= t && (known?.contains($0.key) ?? true) }.map(\.key))
+        return Set(words.filter { dueDay($0.value) <= t && (known?.contains($0.key) ?? true) }.map(\.key))
     }
 
     /// Words started that are in this version of the app.
@@ -155,7 +177,10 @@ final class ProgressStore {
         return words.keys.filter(known.contains).count
     }
 
-    var todayLog: DayLog { days[Self.dayKey(.now)] ?? DayLog() }
+    var todayLog: DayLog {
+        _ = clock
+        return days[Self.dayKey(.now)] ?? DayLog()
+    }
 
     /// Days in a row with at least one word answered, counting today only once something was answered.
     var streak: Int {
@@ -177,7 +202,7 @@ final class ProgressStore {
 
     func nextReviewText(_ id: String) -> String? {
         guard let p = words[id] else { return nil }
-        let days = calendar.dateComponents([.day], from: today, to: p.due).day ?? 0
+        let days = calendar.dateComponents([.day], from: today, to: dueDay(p)).day ?? 0
         switch days {
         case ...0: return "due today"
         case 1: return "next review tomorrow"
@@ -210,7 +235,7 @@ final class ProgressStore {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
 
         if var p = words[id] {
-            if p.due <= today {
+            if dueDay(p) <= today {
                 p.level = knew ? min(p.level + 1, 5) : 0
                 if !knew { p.lapses += 1 }
                 p.due = knew ? calendar.date(byAdding: .day, value: Self.intervals[p.level], to: today)! : tomorrow
@@ -269,6 +294,7 @@ final class ProgressStore {
     }
 
     func resetAll() {
+        safetyCopy("before reset")
         words = [:]
         days = [:]
         save()
@@ -277,6 +303,7 @@ final class ProgressStore {
     // MARK: Saving and backup
 
     private func save() {
+        guard !saveBlocked else { return }
         snapshotOncePerDay()
         guard let data = try? exportData() else { return }
         try? data.write(to: fileURL, options: .atomic)
@@ -312,14 +339,40 @@ final class ProgressStore {
         return url
     }
 
+    enum ImportError: Error { case noProgress }
+
+    /// How many words a backup file holds. Throws when the file isn't a Kotoba backup or holds no words:
+    /// every field is optional when reading, so any JSON file would otherwise count as an empty backup.
+    static func wordCount(inBackup data: Data) throws -> Int {
+        let file = try decoder.decode(ProgressFile.self, from: data)
+        guard !file.words.isEmpty else { throw ImportError.noProgress }
+        return file.words.count
+    }
+
+    /// Replaces all progress with a backup. What was there before goes to Backups first.
     func importData(_ data: Data) throws {
         let file = try Self.decoder.decode(ProgressFile.self, from: data)
+        guard !file.words.isEmpty else { throw ImportError.noProgress }
+        safetyCopy("before restore")
         words = file.words
         days = file.days
+        saveBlocked = false
+        loadProblem = false
         save()
     }
 
+    /// A copy of the current state in Backups, before something replaces it. Never pruned.
+    private func safetyCopy(_ label: String) {
+        guard !words.isEmpty, let data = try? exportData() else { return }
+        try? data.write(to: backupDir.appendingPathComponent("\(label) \(Self.stamp()).json"), options: .atomic)
+    }
+
     // MARK: Helpers
+
+    /// Today's date and the second, for file names that must not collide.
+    private static func stamp() -> String {
+        dayKey(.now) + " " + String(Int(Date.now.timeIntervalSince1970))
+    }
 
     static func dayKey(_ date: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: date)

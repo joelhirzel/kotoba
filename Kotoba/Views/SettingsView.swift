@@ -11,6 +11,8 @@ struct SettingsView: View {
     @State private var importing = false
     @State private var confirmReset = false
     @State private var message: String?
+    /// A backup that was picked and read, waiting for the go-ahead.
+    @State private var picked: (data: Data, words: Int)?
 
     var body: some View {
         Form {
@@ -69,16 +71,33 @@ struct SettingsView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
-                try progress.importData(Data(contentsOf: url))
-                message = "Backup restored."
+                let data = try Data(contentsOf: url)
+                picked = (data, try ProgressStore.wordCount(inBackup: data))
             } catch {
-                message = "That file isn't a Kotoba backup."
+                message = "That file isn't a Kotoba backup, or it has no words in it. Nothing was changed."
             }
+        }
+        .confirmationDialog(
+            "Replace your progress with this backup?",
+            isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Restore \(picked?.words ?? 0) words") {
+                guard let data = picked?.data else { return }
+                do {
+                    try progress.importData(data)
+                    message = "Backup restored."
+                } catch {
+                    message = "That backup couldn't be restored. Nothing was changed."
+                }
+            }
+        } message: {
+            Text("The backup has \(picked?.words ?? 0) words started. You have \(progress.words.count) now. What you have now is first saved to Backups as \u{201C}before restore\u{201D}.")
         }
         .confirmationDialog("Reset all progress?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset everything", role: .destructive) { progress.resetAll() }
         } message: {
-            Text("Every word goes back to not started, and the streak starts over. This can't be undone unless you saved a backup.")
+            Text("Every word goes back to not started, and the streak starts over. A copy of what you have now is first saved to Backups as \u{201C}before reset\u{201D}.")
         }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}

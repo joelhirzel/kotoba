@@ -84,8 +84,14 @@ extension Way {
 final class Pass {
     /// True in Today's review, where an answer for a due word moves its plant. Everywhere else swipes are practice.
     let review: Bool
+    /// True on the Review ahead page: an answer also moves a word that isn't due yet but is at least
+    /// halfway to its date.
+    let early: Bool
 
-    init(review: Bool = false) { self.review = review }
+    init(review: Bool = false, early: Bool = false) {
+        self.review = review
+        self.early = early
+    }
 
     private(set) var revealed: Set<String> = []
     private(set) var marks: [String: Bool] = [:]
@@ -133,7 +139,7 @@ final class Pass {
             marks[id] = nil
             if before == knew { return }
         }
-        undos[id] = progress.mark(id, knew: knew, way: way, review: review)
+        undos[id] = progress.mark(id, knew: knew, way: way, review: review, early: early)
         marks[id] = knew
         revealed.insert(id)
     }

@@ -21,6 +21,7 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | `Data/lists.tsv` | The 28 N5 lists |
 | `Data/n5/*.tsv` | N5 words with example sentences |
 | `Data/stages.tsv` | The round of each N5 word: 1 essentials, 2 everyday, 3 the rest. Change the number to move a word |
+| `Data/kanji_n5.tsv` | The N5 kanji list: kanji, readings, meaning, example words. Its order is the order in the app |
 | `Data/extra/` | Extra word lists |
 | `Data/extra_readings.tsv` | Readings for extra words exported without one |
 | `Data/extra_examples_*.tsv` | Example sentences for extra words that aren't N5 |
@@ -51,6 +52,7 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - Progress lives on the iPhone in `progress.json`. Installing a new build from Xcode keeps it. Deleting the app deletes it.
 - Progress is saved per word id (`kana|kanji`). Fixing an English meaning or an example sentence, adding lists or changing the design keeps it.
 - When a word's kana or kanji changes, its id changes. The build script then warns that the id disappeared: add `old_id<TAB>new_id` to `Data/renamed.tsv` and the app moves the progress over at launch. Keep those lines for good.
+- A kanji of the kanji list has the id `kanji:` plus the character, so its readings, meaning and example words can be changed freely. Removing a kanji from `Data/kanji_n5.tsv` drops its progress.
 - `progress.json` holds two maps of word id → level and due date: `words` for あ → A and `say` for A → あ. Files from before the two ways were told apart (version 1) only have `words`. They load as they are, with A → あ not started.
 - Every field is optional when the app reads `progress.json`, so new fields can be added without breaking old files. If a file still can't be read, the app says so at launch, copies it to Backups as "unreadable" and moves it out of the way instead of overwriting it.
 - Before the first change of each day the app copies `progress.json` to Backups (On My iPhone › Kotoba › Backups in the Files app, last 30 days). Settings › Restore from a backup… reads these files as well as backups saved to iCloud Drive.
@@ -83,6 +85,16 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - Kanji appear next to the kana once either side is a flower.
 - The plant is drawn in `WordPlant` (`Kotoba/Design/Components.swift`). The rules are in `ProgressStore.mark`.
 
+## Kanji
+
+- Lists › Kanji › N5 kanji holds the 103 kanji usually given for N5, in fixed groups of ten: numbers, money and weekdays, time, position, directions and people, body and nature, describing words, study, verbs, town.
+- A row shows the character on the left, its readings and meaning on the right. Readings are in hiragana, with the ending that follows the kanji in brackets: た(べる).
+- Directions: 字 → A (see the kanji, guess reading and meaning) grows the left side of the plant, A → 字 (see reading and meaning, recall the kanji) the right side. Levels, due dates and Today work as for words.
+- Tap an open kanji for up to three words that use it. They are words from the word lists, so a tap plays their recording.
+- Kanji are not part of the three rounds and never play in Listen.
+- To change one: edit `Data/kanji_n5.tsv` and run `python3 Tools/build_content.py`. Example words are named by their written form and must be words of the app. The script says so when one isn't.
+- The rows are drawn in `WordRow` and `WordDetail` (`word.isKanji`).
+
 ## Voices
 
 Without recorded audio the app uses the best Japanese voice installed on the phone. Download Kyoko or O-ren (Enhanced or Premium) in iOS Settings › Accessibility › Read & Speak › Voices › Japanese.
@@ -105,6 +117,8 @@ It needs `ELEVENLABS_API_KEY` in the environment, in `.env.local` or in `.env` (
 
 All 2,715 clips were made on 11 Dec 2026 (75 MB, about 76 minutes of audio).
 
+The readings of the kanji list were added on 12 Dec 2026 and have no clips yet: the on-device voice reads them. The dry run shows what making them would cost (94 files, about 206 credits).
+
 If a word is read wrongly (the voice picks the reading of a kanji itself):
 
 1. Add its `(kana, kanji)` pair to `SAY_KANA` at the top of `Tools/build_content.py`, so the kana is spoken instead.
@@ -114,4 +128,4 @@ To make one clip again with the same text, delete its MP3 and run the script. Th
 
 ## Sources
 
-N5 lists follow the JLPT N5 vocabulary as collected by Jonathan Waller (tanos.co.uk, CC BY). Example sentences were written for this app. Extra word data is from personal exports and for personal use only.
+N5 lists follow the JLPT N5 vocabulary as collected by Jonathan Waller (tanos.co.uk, CC BY). Example sentences were written for this app. Extra word data is from personal exports and for personal use only. The JLPT has published no kanji list since 2010. The 103 kanji are the set most unofficial N5 lists share (checked against nihongomaster.com, 12 Dec 2026). Readings are limited to the ones N5 words use.

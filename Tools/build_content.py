@@ -9,6 +9,8 @@ Data/extra_topics.tsv    topic list for each extra word that isn't N5 (id, topic
 Data/more_topics.tsv        extra topic lists for those words (id, title, kana)
 Data/stages.tsv       round for each N5 word (id, stage): 1 essentials, 2 everyday, 3 the rest of N5.
                       Each list is shown in that order, so every topic starts with its most useful words
+Data/kanji_n5.tsv     the N5 kanji list: kanji, readings in kana, english, example words.
+                      The example words are words of the app, named by their written form
 
 Run from the project folder:  python3 Tools/build_content.py
 """
@@ -93,6 +95,7 @@ SAY_KANA = {("あく", "開く"), ("からい", "辛い"), ("じょうず", "上
 
 KANJI = re.compile(r"[一-鿿㐀-䶿々]")
 KANA_ONLY = re.compile(r"^[぀-ヿ・ー\s、,]+$")
+READINGS = re.compile(r"^[ぁ-ゖー・()]+$")
 
 problems = []
 
@@ -325,6 +328,54 @@ def build():
                     problems.append(f"{path.name}: kanji in example for {r[0]}")
                 words[r[0]]["ex"] = {"kana": r[1].strip(), "kanji": r[2].strip() or r[1].replace(" ", ""), "en": r[3].strip()}
 
+    # N5 kanji: one entry per character, in the order of Data/kanji_n5.tsv. They are not words: the app
+    # shows the character, asks for its readings and meaning, and keeps them out of Listen.
+    # An entry's id is "kanji:" plus the character, so readings and meanings can be corrected freely.
+    kanji_ids = []
+    kanji_path = DATA / "kanji_n5.tsv"
+    if kanji_path.exists():
+        listed = {wid for l in lists for wid in l["words"]}
+        by_form = {}
+        for w in words.values():
+            if w["id"] in listed:
+                by_form.setdefault(w["kanji"] or w["kana"], []).append(w)
+        for n, r in enumerate(read_tsv(kanji_path)[1:], start=2):
+            if not r or not "".join(r).strip():
+                continue
+            if len(r) != 4:
+                problems.append(f"kanji_n5.tsv:{n} has {len(r)} fields")
+                continue
+            char, readings, en, forms = (c.strip() for c in r)
+            wid = f"kanji:{char}"
+            if len(char) != 1 or not KANJI.match(char):
+                problems.append(f"kanji_n5.tsv:{n} {char!r} is not one kanji")
+                continue
+            if wid in words:
+                problems.append(f"kanji_n5.tsv:{n} {char} is listed twice")
+                continue
+            if not READINGS.match(readings):
+                problems.append(f"kanji_n5.tsv:{n} readings of {char} must be hiragana, ・ between them: {readings}")
+                continue
+            uses = []
+            for form in forms.split():
+                found = by_form.get(form)
+                if not found or char not in form:
+                    problems.append(f"kanji_n5.tsv:{n} example {form} for {char} is not a word in the app")
+                    continue
+                w = found[0]
+                uses.append({"kanji": form, "kana": w["kana"], "en": w["en"], "say": w.get("say") or w["kanji"] or w["kana"]})
+            words[wid] = {
+                "id": wid, "kana": readings, "kanji": char, "en": en, "pos": None, "ex": None, "tags": [],
+                "kind": "kanji",
+                # The voice reads the readings one after the other, okurigana included: たべる、しょく.
+                "say": "、".join(re.sub(r"[()]", "", x) for x in readings.split("・")),
+                "uses": uses,
+            }
+            kanji_ids.append(wid)
+        if kanji_ids:
+            lists.append({"id": "kanji_n5", "title": "N5 kanji", "kana": "かんじ", "section": "kanji",
+                          "symbol": "book.closed.fill", "color": "teal", "emoji": "🖌️", "words": kanji_ids})
+
     used = {wid for l in lists for wid in l["words"]}
     out_words = []
     for w in words.values():
@@ -368,7 +419,10 @@ def build():
         print(f"  {l['section']:<8} {l['id']:<14} {core:>3}" + split + (f" + {extra} extra" if extra else ""))
     if stages_path.exists():
         print(f"Rounds: {rounds[0]} essentials, {rounds[1]} everyday, {rounds[2]} rest of N5")
-    no_ex = sum(1 for w in words.values() if w["id"] in used and not w.get("ex"))
+    if kanji_ids:
+        print(f"Kanji: {len(kanji_ids)} in the N5 kanji list, "
+              f"{sum(1 for wid in kanji_ids if not words[wid]['uses'])} without an example word")
+    no_ex = sum(1 for w in words.values() if w["id"] in used and not w.get("ex") and w.get("kind") != "kanji")
     print(f"Words without an example sentence: {no_ex}")
     print(f"Extra words: {len(files)} exports, "
           f"{stats['matched']} rows matched to N5 words, {stats['new']} extra words, {stats['kanji_cards']} single-kanji cards skipped")

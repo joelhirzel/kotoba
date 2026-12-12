@@ -37,6 +37,8 @@ struct WordListView: View {
 
     private func page(_ list: WordList) -> some View {
         let pal = list.palette
+        // A kanji list: characters instead of words, and nothing to listen to.
+        let kanji = list.section == "kanji"
         let all = content.words(in: list)
         let groups = content.groups[list.id] ?? []
         let fresh = all.filter { !progress.isStarted($0.id) }
@@ -48,7 +50,9 @@ struct WordListView: View {
                     header(list, words: all)
                     VStack(spacing: 0) {
                         if hintAtOpen ?? (progress.startedCount < 30) {
-                            Text("Tap a hidden word to peek. Swipe right if you knew it, left if you missed it. Tap an open word for its example sentence.")
+                            Text(kanji
+                                 ? "Tap a hidden side to peek. Swipe right if you knew it, left if you missed it. Tap an open kanji for words that use it."
+                                 : "Tap a hidden word to peek. Swipe right if you knew it, left if you missed it. Tap an open word for its example sentence.")
                                 .font(.rounded(13, .medium))
                                 .foregroundStyle(Theme.ink3)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -98,7 +102,7 @@ struct WordListView: View {
             // The big title in the header is enough.
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                DirectionMenu(facing: $facing)
+                DirectionMenu(facing: $facing, kanji: kanji)
                 Toggle("Shuffle inside each group", systemImage: "shuffle", isOn: $shuffled)
                 Button {
                     if anyOpen { pass.restart() } else { pass.revealAll(list.words) }
@@ -111,8 +115,10 @@ struct WordListView: View {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Toggle("Say words aloud", systemImage: "speaker.wave.2", isOn: $sound)
-                    Button("Listen to this list", systemImage: "headphones") { listen(list, words: all) }
+                    Toggle(kanji ? "Say readings aloud" : "Say words aloud", systemImage: "speaker.wave.2", isOn: $sound)
+                    if !kanji {
+                        Button("Listen to this list", systemImage: "headphones") { listen(list, words: all) }
+                    }
                     if !fresh.isEmpty {
                         Button("I already know these…", systemImage: "checkmark.seal") {
                             confirmKnown = true
@@ -124,7 +130,7 @@ struct WordListView: View {
                 .accessibilityLabel("More")
             }
         }
-        .confirmationDialog("Mark the \(fresh.count) words you haven't started as known?", isPresented: $confirmKnown, titleVisibility: .visible) {
+        .confirmationDialog("Mark the \(fresh.count) \(kanji ? "kanji" : "words") you haven't started as known?", isPresented: $confirmKnown, titleVisibility: .visible) {
             Button("Mark as known") { progress.markKnown(fresh.map(\.id)) }
         } message: {
             Text("They start as buds and come back for a check in a week.")
@@ -226,17 +232,19 @@ struct WordListView: View {
                 Text(list.kana)
                     .font(.kana(18))
                     .foregroundStyle(pal.deep)
-                Text(statLine(total: words.count, due: due, started: started))
+                Text(statLine(total: words.count, due: due, started: started, noun: list.section == "kanji" ? "kanji" : "words"))
                     .font(.rounded(14, .semibold))
                     .foregroundStyle(Theme.ink2)
                     .padding(.top, 2)
-                Button {
-                    listen(list, words: words)
-                } label: {
-                    Label("Listen", systemImage: "headphones")
+                if list.section != "kanji" {
+                    Button {
+                        listen(list, words: words)
+                    } label: {
+                        Label("Listen", systemImage: "headphones")
+                    }
+                    .buttonStyle(PillButtonStyle(fill: .white, text: pal.deep))
+                    .padding(.top, 8)
                 }
-                .buttonStyle(PillButtonStyle(fill: .white, text: pal.deep))
-                .padding(.top, 8)
             }
             Spacer(minLength: 12)
             ListPicture(list: list, size: 54)
@@ -250,8 +258,8 @@ struct WordListView: View {
         .padding(.bottom, 48)
     }
 
-    private func statLine(total: Int, due: Int, started: Int) -> String {
-        var parts = ["\(total) words"]
+    private func statLine(total: Int, due: Int, started: Int, noun: String) -> String {
+        var parts = ["\(total) \(noun)"]
         if started == total && total > 0 {
             parts.append("all started")
         } else if started > 0 {

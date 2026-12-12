@@ -3,23 +3,25 @@ import SwiftUI
 /// The direction switch in the top bar: which side is hidden.
 struct DirectionMenu: View {
     @Binding var facing: Facing
+    /// In a kanji list the left side is the character, and the menu says so.
+    var kanji = false
 
     var body: some View {
         Menu {
             // A toggle per choice: its second line shows as the small print under the first.
             ForEach(Facing.choices) { f in
                 Toggle(isOn: Binding(get: { facing == f }, set: { if $0 { facing = f } })) {
-                    Text(f.label)
-                    Text(f.explained)
+                    Text(f.label(kanji: kanji))
+                    Text(f.explained(kanji: kanji))
                 }
-                .accessibilityLabel(f.spoken)
+                .accessibilityLabel(f.spoken(kanji: kanji))
             }
         } label: {
-            Text(facing.label)
+            Text(facing.label(kanji: kanji))
                 .font(.rounded(15, .bold))
                 .fixedSize()
         }
-        .accessibilityLabel("Direction: \(facing.spoken)")
+        .accessibilityLabel("Direction: \(facing.spoken(kanji: kanji))")
     }
 }
 

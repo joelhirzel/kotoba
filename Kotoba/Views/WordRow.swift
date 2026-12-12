@@ -16,29 +16,29 @@ enum Facing: String, CaseIterable, Identifiable {
     /// What the direction menu offers. `open` only remains for settings saved by older versions.
     static let choices: [Facing] = [.japanese, .english, .mixed]
 
-    /// What the menu says under the short label.
-    var explained: String {
+    /// What the menu says under the short label. In a kanji list the left side is the character.
+    func explained(kanji: Bool = false) -> String {
         switch self {
-        case .japanese: "Guess the English. Grows the left side of the plant."
-        case .english: "Guess the Japanese. Grows the right side."
-        case .mixed: "Each word the way that needs it."
+        case .japanese: kanji ? "Guess the reading and meaning. Grows the left side of the plant." : "Guess the English. Grows the left side of the plant."
+        case .english: kanji ? "Guess the kanji. Grows the right side." : "Guess the Japanese. Grows the right side."
+        case .mixed: kanji ? "Each kanji the way that needs it." : "Each word the way that needs it."
         case .open: "Show both sides"
         }
     }
 
-    var label: String {
+    func label(kanji: Bool = false) -> String {
         switch self {
-        case .japanese: "あ → A"
-        case .english: "A → あ"
+        case .japanese: Way.understand.label(kanji: kanji)
+        case .english: Way.say.label(kanji: kanji)
         case .mixed: "Mix"
         case .open: "Both"
         }
     }
 
-    var spoken: String {
+    func spoken(kanji: Bool = false) -> String {
         switch self {
-        case .japanese: "Japanese to English"
-        case .english: "English to Japanese"
+        case .japanese: kanji ? "Kanji to reading and meaning" : "Japanese to English"
+        case .english: kanji ? "Reading and meaning to kanji" : "English to Japanese"
         case .mixed: "Mixed directions"
         case .open: "Show both sides"
         }
@@ -71,6 +71,12 @@ enum Side {
 extension Way {
     /// The side that is covered while a word is asked this way.
     var hides: Side { self == .understand ? .english : .japanese }
+
+    /// The short name of a direction. For a kanji the left side is the character (字), not kana.
+    func label(kanji: Bool) -> String {
+        guard kanji else { return label }
+        return self == .understand ? "字 → A" : "A → 字"
+    }
 }
 
 /// One pass through a list: what has been peeked at and marked. Nothing in here is saved.
@@ -132,6 +138,7 @@ final class Pass {
 }
 
 /// One word: Japanese on the left, English on the right.
+/// A kanji: the character on the left, its readings and meaning on the right.
 /// Tap to peek, swipe right for "knew it", swipe left for "missed it".
 /// Every row has the same height, whatever is hidden or shown, so words keep their place.
 struct WordRow: View {
@@ -149,6 +156,8 @@ struct WordRow: View {
     var onDetail: (Word) -> Void = { _ in }
 
     static let height: CGFloat = 58
+    /// The narrow left cell of a kanji row, so readings and meaning get the room.
+    private static let kanjiWidth: CGFloat = 50
     /// How far a swipe has to travel to count.
     private static let trigger: CGFloat = 56
 
@@ -158,15 +167,35 @@ struct WordRow: View {
         let hidden: Side? = pass.isOpen(word.id) ? nil : way?.hides
         HStack(spacing: 10) {
             indicator
-            cell(covered: hidden == .japanese, length: word.kana.count * 17) {
-                japanese(level: progress.topLevel(word.id))
-            }
-            cell(covered: hidden == .english, length: word.en.count * 7) {
-                Text(word.en)
-                    .font(.rounded(15, .medium))
-                    .foregroundStyle(Theme.ink2)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.8)
+            if word.isKanji {
+                cell(covered: hidden == .japanese, length: 44, width: Self.kanjiWidth) {
+                    Text(word.kanji ?? "")
+                        .font(.kana(30))
+                        .foregroundStyle(Theme.ink)
+                }
+                cell(covered: hidden == .english, length: max(word.kana.count * 13, word.en.count * 7)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(word.kana)
+                            .font(.kana(15))
+                            .foregroundStyle(Theme.ink)
+                        Text(word.en)
+                            .font(.rounded(13, .medium))
+                            .foregroundStyle(Theme.ink2)
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                }
+            } else {
+                cell(covered: hidden == .japanese, length: word.kana.count * 17) {
+                    japanese(level: progress.topLevel(word.id))
+                }
+                cell(covered: hidden == .english, length: word.en.count * 7) {
+                    Text(word.en)
+                        .font(.rounded(15, .medium))
+                        .foregroundStyle(Theme.ink2)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.8)
+                }
             }
             WordPlant(understand: progress.level(word.id, .understand), say: progress.level(word.id, .say), size: 24)
         }
@@ -249,7 +278,8 @@ struct WordRow: View {
 
     // MARK: Cells
 
-    private func cell(covered: Bool, length: Int, @ViewBuilder content: () -> some View) -> some View {
+    /// One side of the row. Both sides share the width, unless one is given a fixed width.
+    private func cell(covered: Bool, length: Int, width: CGFloat? = nil, @ViewBuilder content: () -> some View) -> some View {
         ZStack(alignment: .leading) {
             if covered {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -260,7 +290,7 @@ struct WordRow: View {
                 content()
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: width, maxWidth: width ?? .infinity, alignment: .leading)
     }
 
     /// Kana first; kanji join in once the word has grown far enough.
@@ -345,18 +375,39 @@ struct WordDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(word.kana)
-                        .font(.kana(30))
-                        .foregroundStyle(Theme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if word.hasKanji, let kanji = word.kanji {
-                        Text(kanji).font(.kana(18)).foregroundStyle(Theme.ink2)
+                if word.isKanji {
+                    HStack(alignment: .center, spacing: 16) {
+                        Text(word.kanji ?? "")
+                            .font(.kana(60))
+                            .foregroundStyle(Theme.ink)
+                        VStack(alignment: .leading, spacing: 5) {
+                            // All readings on one line, a little smaller when there are many.
+                            Text(word.kana)
+                                .font(.kana(20))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                            Text(word.en)
+                                .font(.rounded(17, .semibold))
+                                .foregroundStyle(Theme.ink2)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.8)
+                        }
                     }
-                    Text(word.en)
-                        .font(.rounded(18, .semibold))
-                        .foregroundStyle(Theme.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(word.kana)
+                            .font(.kana(30))
+                            .foregroundStyle(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if word.hasKanji, let kanji = word.kanji {
+                            Text(kanji).font(.kana(18)).foregroundStyle(Theme.ink2)
+                        }
+                        Text(word.en)
+                            .font(.rounded(18, .semibold))
+                            .foregroundStyle(Theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
                 Button {
@@ -401,15 +452,70 @@ struct WordDetail: View {
                 .accessibilityLabel("Example: \(ex.en). Plays the sentence.")
             }
 
+            if let uses = word.uses, !uses.isEmpty {
+                usesCard(uses)
+            }
+
             status
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 22)
         .padding(.top, 28)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .presentationDetents([.height(word.ex == nil ? 282 : 402), .large])
+        .presentationDetents([.height(height), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.tint)
+    }
+
+    /// Tall enough for everything on the sheet, so nothing needs a pull.
+    private var height: CGFloat {
+        if let uses = word.uses, !uses.isEmpty { return 204 + CGFloat(uses.count) * Self.useHeight }
+        return word.ex == nil ? 282 : 402
+    }
+
+    private static let useHeight: CGFloat = 52
+
+    /// Words that use the kanji: written form, reading, meaning. A tap says the word.
+    private func usesCard(_ uses: [Use]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(uses.enumerated()), id: \.offset) { i, use in
+                Button {
+                    say(use.say)
+                } label: {
+                    HStack(spacing: 12) {
+                        Text(use.kanji)
+                            .font(.kana(20))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .frame(width: 84, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(use.kana)
+                                .font(.kana(14))
+                                .foregroundStyle(Theme.ink)
+                            Text(use.en)
+                                .font(.rounded(13, .medium))
+                                .foregroundStyle(Theme.ink2)
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                        Image(systemName: speaker.speakingText == use.say ? "speaker.wave.2.fill" : "speaker.wave.1")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(palette.deep)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: Self.useHeight)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(use.kana), \(use.en). Plays the word.")
+                if i < uses.count - 1 {
+                    Rectangle().fill(Theme.line).frame(height: 1).padding(.horizontal, 14)
+                }
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white))
     }
 
     @ViewBuilder private var status: some View {
@@ -430,7 +536,7 @@ struct WordDetail: View {
         let p = progress.progress(word.id, way)
         return HStack(spacing: 8) {
             WordPlant(understand: way == .understand ? p?.level : nil, say: way == .say ? p?.level : nil, size: 24)
-            Text(way.label)
+            Text(way.label(kanji: word.isKanji))
                 .font(.rounded(13, .heavy))
                 .foregroundStyle(palette.deep)
                 .frame(width: 50, alignment: .leading)

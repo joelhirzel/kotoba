@@ -9,6 +9,16 @@ struct Example: Codable, Hashable {
     let en: String
 }
 
+/// A word that shows a kanji in use, on the kanji's sheet.
+struct Use: Codable, Hashable {
+    /// How the word is written.
+    let kanji: String
+    let kana: String
+    let en: String
+    /// What the voice reads: the same text as for the word itself, so its recording is found.
+    let say: String
+}
+
 struct Word: Codable, Identifiable, Hashable {
     let id: String
     let kana: String
@@ -22,6 +32,14 @@ struct Word: Codable, Identifiable, Hashable {
     let say: String?
     /// The round an N5 word belongs to (Data/stages.tsv): 1 essentials, 2 everyday, 3 the rest. Nil beyond N5.
     var stage: Int?
+    /// "kanji" for an entry of the kanji list (Data/kanji_n5.tsv): `kanji` is the character,
+    /// `kana` its readings, `en` its meaning. Nil for words.
+    var kind: String?
+    /// Words that use the kanji, for a kanji entry.
+    var uses: [Use]?
+
+    /// One character to read, not a word: shown kanji first, and left out of Listen.
+    var isKanji: Bool { kind == "kanji" }
 
     /// What the voice reads: kanji when there is one, so it picks the right pitch accent (箸 vs 橋).
     var speechText: String { say ?? kanji ?? kana }
@@ -38,7 +56,7 @@ struct WordList: Codable, Identifiable, Hashable {
     let id: String
     let title: String
     let kana: String
-    /// "n5" for the N5 topics, "more" for extra topics made from extra words.
+    /// "n5" for the N5 topics, "more" for extra topics made from extra words, "kanji" for kanji lists.
     let section: String
     let symbol: String
     let color: String
@@ -171,7 +189,8 @@ final class Content {
     }
 
     var n5Lists: [WordList] { lists.filter { $0.section == "n5" } }
-    var moreLists: [WordList] { lists.filter { $0.section != "n5" } }
+    var kanjiLists: [WordList] { lists.filter { $0.section == "kanji" } }
+    var moreLists: [WordList] { lists.filter { $0.section != "n5" && $0.section != "kanji" } }
 
     func list(_ id: String) -> WordList? { lists.first { $0.id == id } }
 

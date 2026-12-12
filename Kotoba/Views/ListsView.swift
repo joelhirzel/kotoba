@@ -8,6 +8,11 @@ struct ListsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 header
+                // Kanji are their own way through N5, next to the rounds: first, so they are easy to reach.
+                if !content.kanjiLists.isEmpty {
+                    let ids = content.kanjiLists.flatMap(\.words)
+                    section("Kanji", detail: "\(ids.filter { progress.isStarted($0) }.count) of \(ids.count) started", lists: content.kanjiLists)
+                }
                 RoundsCard()
                 section("N5 topics", detail: "\(content.n5Path.filter { progress.isStarted($0) }.count) of \(content.n5Path.count) N5 words started", lists: content.n5Lists)
                 if !content.moreLists.isEmpty {
@@ -59,11 +64,19 @@ struct ListsView: View {
     }
 }
 
-/// Two cards per row, each row as tall as its tallest card.
+/// Two cards per row, each row as tall as its tallest card. A single list gets the whole width.
 struct ListGrid: View {
     let lists: [WordList]
 
     var body: some View {
+        if lists.count == 1 {
+            cell(lists[0])
+        } else {
+            grid
+        }
+    }
+
+    private var grid: some View {
         Grid(horizontalSpacing: 12, verticalSpacing: 12) {
             ForEach(Array(stride(from: 0, to: lists.count, by: 2)), id: \.self) { i in
                 GridRow {

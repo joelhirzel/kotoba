@@ -40,7 +40,7 @@ struct KotobaApp: App {
 }
 
 enum AppTab: Hashable {
-    case today, lists, listen
+    case today, lists, garden, listen
 }
 
 enum Route: Hashable {
@@ -55,10 +55,12 @@ final class Router {
     var tab: AppTab = .today
     var todayPath: [Route] = []
     var listsPath: [Route] = []
+    var gardenPath: [Route] = []
 
     func open(_ route: Route) {
         switch tab {
         case .lists: listsPath.append(route)
+        case .garden: gardenPath.append(route)
         default:
             tab = .today
             todayPath.append(route)
@@ -84,6 +86,11 @@ struct RootView: View {
             Tab("Lists", systemImage: "square.grid.2x2.fill", value: AppTab.lists) {
                 NavigationStack(path: $router.listsPath) {
                     ListsView().withRoutes()
+                }
+            }
+            Tab("Garden", systemImage: "leaf.fill", value: AppTab.garden) {
+                NavigationStack(path: $router.gardenPath) {
+                    GardenView().withRoutes()
                 }
             }
             Tab("Listen", systemImage: "headphones", value: AppTab.listen) {

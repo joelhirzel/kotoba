@@ -19,8 +19,8 @@ enum Facing: String, CaseIterable, Identifiable {
     /// What the menu says under the short label. In a kanji list the left side is the character.
     func explained(kanji: Bool = false) -> String {
         switch self {
-        case .japanese: kanji ? "Guess the reading and meaning. Grows the left side of the plant." : "Guess the English. Grows the left side of the plant."
-        case .english: kanji ? "Guess the kanji. Grows the right side." : "Guess the Japanese. Grows the right side."
+        case .japanese: kanji ? "Guess the reading and meaning. The left side of the plant." : "Guess the English. The left side of the plant."
+        case .english: kanji ? "Guess the kanji. The right side of the plant." : "Guess the Japanese. The right side of the plant."
         case .mixed: kanji ? "Each kanji the way that needs it." : "Each word the way that needs it."
         case .open: "Show both sides"
         }
@@ -82,6 +82,11 @@ extension Way {
 /// One pass through a list: what has been peeked at and marked. Nothing in here is saved.
 @Observable
 final class Pass {
+    /// True in Today's review, where an answer for a due word moves its plant. Everywhere else swipes are practice.
+    let review: Bool
+
+    init(review: Bool = false) { self.review = review }
+
     private(set) var revealed: Set<String> = []
     private(set) var marks: [String: Bool] = [:]
     private var undos: [String: ProgressStore.Undo] = [:]
@@ -128,7 +133,7 @@ final class Pass {
             marks[id] = nil
             if before == knew { return }
         }
-        undos[id] = progress.mark(id, knew: knew, way: way)
+        undos[id] = progress.mark(id, knew: knew, way: way, review: review)
         marks[id] = knew
         revealed.insert(id)
     }
@@ -146,7 +151,7 @@ struct WordRow: View {
 
     let word: Word
     let palette: Palette
-    /// The way this word is asked: it decides which side is covered and which side of the plant a swipe grows.
+    /// The way this word is asked: it decides which side is covered and which side of the plant the answer belongs to.
     /// Nil shows both sides.
     let way: Way?
     let pass: Pass
@@ -525,7 +530,7 @@ struct WordDetail: View {
                 side(.say)
             }
         } else {
-            Text("Not started yet. It starts with your first swipe.")
+            Text("Not started yet. Your first swipe plants it.")
                 .font(.rounded(14, .medium))
                 .foregroundStyle(Theme.ink2)
         }

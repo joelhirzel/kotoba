@@ -272,7 +272,7 @@ struct ListenView: View {
                 .font(.rounded(16, .medium))
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
-            sourceButton("Today's words", detail: todayIDs.isEmpty ? "nothing due or answered yet today" : "what you reviewed or have due today", picture: "☀️", palette: .yuzu) { loadToday() }
+            sourceButton("Today's words", detail: todayIDs.isEmpty ? "nothing due or answered yet today" : "what you answered or have due today", picture: "☀️", palette: .yuzu) { loadToday() }
                 .disabled(todayIDs.isEmpty)
                 .opacity(todayIDs.isEmpty ? 0.5 : 1)
             sourceButton("Everything I'm learning", detail: learningIDs.isEmpty ? "no words started yet" : "every word you've started", picture: "🌱", palette: .matcha) { loadLearning() }
@@ -324,7 +324,7 @@ struct ListenView: View {
         ids.filter { content.wordsByID[$0]?.isKanji != true }
     }
 
-    private var todayIDs: Set<String> { spoken(progress.dueIDs.union(progress.answersToday(nil).keys)) }
+    private var todayIDs: Set<String> { spoken(progress.dueIDs.union(progress.answeredTodayIDs)) }
     private var learningIDs: Set<String> { spoken(progress.startedIDs) }
 
     private func loadToday() {

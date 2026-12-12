@@ -25,12 +25,14 @@ struct DirectionMenu: View {
     }
 }
 
-/// Under each group: how this round went, dot by dot, and one tap to hide the group for another round.
+/// Under each group: how this go went, dot by dot, and one tap to hide words for another go:
+/// "Missed" only the ones just missed, "All" the whole group.
 struct GroupFooter: View {
     /// In the order shown.
     let ids: [String]
     let pass: Pass
     let palette: Palette
+    let retryMissed: () -> Void
     let again: () -> Void
 
     static let height: CGFloat = 46
@@ -38,6 +40,7 @@ struct GroupFooter: View {
     var body: some View {
         let allKnown = !ids.isEmpty && ids.allSatisfy { pass.marks[$0] == true }
         let anyOpen = ids.contains { pass.isOpen($0) }
+        let missed = ids.filter { pass.marks[$0] == false }.count
         HStack(spacing: 8) {
             HStack(spacing: 4) {
                 ForEach(ids, id: \.self) { id in
@@ -55,26 +58,33 @@ struct GroupFooter: View {
                     .accessibilityHidden(true)
             }
             Spacer(minLength: 8)
-            Button(action: again) {
-                Label("Again", systemImage: "arrow.counterclockwise")
-                    .font(.rounded(13, .bold))
-                    .foregroundStyle(palette.deep)
-                    .padding(.horizontal, 13)
-                    .frame(height: 30)
-                    .background(Capsule().fill(palette.tint))
-                    .frame(height: Self.height)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .opacity(anyOpen ? 1 : 0.35)
-            .disabled(!anyOpen)
-            .accessibilityLabel("Hide these \(ids.count) words again")
+            pill("Missed", text: Theme.missed, fill: Theme.missed.opacity(0.12), enabled: missed > 0, action: retryMissed)
+                .accessibilityLabel(missed == 1 ? "Hide the missed word again" : "Hide the \(missed) missed words again")
+            pill("All", text: palette.deep, fill: palette.tint, enabled: anyOpen, action: again)
+                .accessibilityLabel("Hide these \(ids.count) words again")
         }
         .padding(.leading, 34)
         .padding(.trailing, 14)
         .frame(height: Self.height)
         .animation(.bouncy(duration: 0.4), value: allKnown)
         .sensoryFeedback(.success, trigger: allKnown) { _, now in now }
+    }
+
+    /// A small "again" button. It keeps its place and fades when there is nothing to hide.
+    private func pill(_ title: String, text: Color, fill: Color, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: "arrow.counterclockwise")
+                .font(.rounded(13, .bold))
+                .foregroundStyle(text)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Capsule().fill(fill))
+                .frame(height: Self.height)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.35)
+        .disabled(!enabled)
     }
 
     private func color(_ mark: Bool?) -> Color {

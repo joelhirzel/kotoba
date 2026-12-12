@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// One list, top to bottom, in groups of about ten. Hide a side, peek, swipe right or left.
-/// "Again" under a group hides it for another round. Nothing has to be added first.
+/// This is practice: a swipe plants a new word and never moves a plant (that happens in Today's review).
+/// Under a group, "Missed" hides the words just missed and "All" hides the whole group for another go.
 struct WordListView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
@@ -143,9 +144,9 @@ struct WordListView: View {
             guard !begun else { return }
             begun = true
             if facing == .open { facing = .japanese }
-            // Answers given this way earlier today stay visible, so it's clear where you stopped.
+            // Practice answers given this way earlier today stay visible, so it's clear where you stopped.
             let ids = Set(list.words)
-            pass.begin(marks: progress.answersToday(facing.fixedWay).filter { ids.contains($0.key) })
+            pass.begin(marks: progress.practiceToday(facing.fixedWay).filter { ids.contains($0.key) })
         }
         .onChange(of: facing) { pass.restart() }
         .onChange(of: shuffled) { _, on in
@@ -165,7 +166,12 @@ struct WordListView: View {
                 WordRow(word: word, palette: palette, way: facing.way(word.id, in: progress), pass: pass, onReveal: revealed) { detail = $0 }
                 if i < words.count - 1 { DashedDivider() }
             }
-            GroupFooter(ids: ids, pass: pass, palette: palette) {
+            GroupFooter(ids: ids, pass: pass, palette: palette, retryMissed: {
+                // Only the missed ones go under cover again, in the same places.
+                pass.cover(ids.filter { pass.marks[$0] == false })
+                rounds += 1
+                withAnimation(.snappy(duration: 0.3)) { proxy.scrollTo(group.id, anchor: .top) }
+            }) {
                 if shuffled {
                     withAnimation(.snappy(duration: 0.3)) { mixed[group.id] = group.mixed(after: mixed[group.id]) }
                 }
@@ -273,10 +279,17 @@ struct WordListView: View {
 
     @ViewBuilder private var footer: some View {
         if !pass.marks.isEmpty {
-            Text("Today in this list: \(pass.knewCount) known, \(pass.missed.count) missed")
-                .font(.rounded(15, .semibold))
-                .foregroundStyle(Theme.ink2)
-                .padding(.top, 22)
+            VStack(spacing: 4) {
+                Text("Practice in this list: \(pass.knewCount) known, \(pass.missed.count) missed")
+                    .font(.rounded(15, .semibold))
+                    .foregroundStyle(Theme.ink2)
+                Text("Practice plants new words. Plants grow in Today's review.")
+                    .font(.rounded(13, .medium))
+                    .foregroundStyle(Theme.ink3)
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 20)
+            .padding(.top, 22)
         }
     }
 }

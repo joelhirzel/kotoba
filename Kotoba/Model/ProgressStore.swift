@@ -25,13 +25,18 @@ struct WordProgress: Codable, Hashable {
 
 /// What happened on one day.
 struct DayLog: Codable, Hashable {
-    /// Words answered that day あ → A and whether they were known: reviews that were due, first meetings and misses.
+    /// Reviews answered that day あ → A and whether the word was known.
+    /// Days from before practice and review were told apart also hold first meetings and practice misses here.
     var results: [String: Bool] = [:]
-    /// The same for answers given A → あ.
+    /// The same for reviews answered A → あ.
     var sayResults: [String: Bool] = [:]
+    /// The latest practice answer of the day for each word, あ → A: swipes in a list. They never move a plant.
+    var practice: [String: Bool] = [:]
+    /// The same for practice A → あ.
+    var sayPractice: [String: Bool] = [:]
     /// Words met for the first time that day.
     var added: Int = 0
-    /// Extra passes over words that weren't due. They don't move a word in the schedule.
+    /// Practice swipes that day.
     var practised: Int = 0
 }
 
@@ -64,6 +69,8 @@ extension DayLog {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         results = try c.decodeIfPresent([String: Bool].self, forKey: .results) ?? [:]
         sayResults = try c.decodeIfPresent([String: Bool].self, forKey: .sayResults) ?? [:]
+        practice = try c.decodeIfPresent([String: Bool].self, forKey: .practice) ?? [:]
+        sayPractice = try c.decodeIfPresent([String: Bool].self, forKey: .sayPractice) ?? [:]
         added = try c.decodeIfPresent(Int.self, forKey: .added) ?? 0
         practised = try c.decodeIfPresent(Int.self, forKey: .practised) ?? 0
     }
@@ -249,14 +256,20 @@ final class ProgressStore {
         return nil
     }
 
-    /// Everything answered today in one way, new words included. `nil` takes both ways together.
-    func answersToday(_ way: Way?) -> [String: Bool] {
+    /// Today's latest practice answers in one way, for the marks in a list. `nil` takes both ways together.
+    func practiceToday(_ way: Way?) -> [String: Bool] {
         let log = todayLog
         switch way {
-        case .understand: return log.results
-        case .say: return log.sayResults
-        case nil: return log.results.merging(log.sayResults) { $0 && $1 }
+        case .understand: return log.practice
+        case .say: return log.sayPractice
+        case nil: return log.practice.merging(log.sayPractice) { $0 && $1 }
         }
+    }
+
+    /// Every word answered today, in review or in practice, in either way.
+    var answeredTodayIDs: Set<String> {
+        let log = todayLog
+        return Set(log.results.keys).union(log.sayResults.keys).union(log.practice.keys).union(log.sayPractice.keys)
     }
 
     /// Words started in at least one way that are in this version of the app.
@@ -315,75 +328,76 @@ final class ProgressStore {
         fileprivate let day: String
         fileprivate let result: Bool?
         fileprivate let sayResult: Bool?
+        fileprivate let practice: Bool?
+        fileprivate let sayPractice: Bool?
         fileprivate var added = 0
         fileprivate var practised = 0
     }
 
-    /// One swipe on a word, from any list. There is no "add words first": the first answer starts a word.
-    /// Only the side that was asked moves:
-    /// - First meeting: the side starts as a sprout (knew) or a seed (missed) and comes back tomorrow.
-    /// - Due side: a real review. One level up and a longer wait, or back to seed and due tomorrow.
-    /// - Side that isn't due: knowing it is practice and changes nothing; missing it sends it back to seed.
+    /// One swipe on a word. Practice and review are told apart, and a plant only grows in review.
+    ///
+    /// Practice is every swipe in a list (`review` false). It can be repeated as often as he likes:
+    /// - First meeting: the side is planted as a seed and comes back for its first review tomorrow,
+    ///   whether he knew the word or not. There is no "add words first".
+    /// - Knew it: nothing changes.
+    /// - Missed it: the plant stays as it is. A side that would only come back later is due tomorrow instead.
+    ///
+    /// Review is Today's review (`review` true), and only for a side that is due:
+    /// one level up and a longer wait, or back to seed and due tomorrow.
+    /// A swipe there on a side that isn't due (going over the missed words again) is practice.
     ///
     /// One exception keeps the day's reviews down: when both sides are due and the word is asked A → あ,
     /// the harder way, that answer settles both. Known: あ → A goes up too. Missed: only A → あ goes
     /// back to seed, and あ → A waits until tomorrow without losing its level.
     @discardableResult
-    func mark(_ id: String, knew: Bool, way: Way = .understand) -> Undo {
+    func mark(_ id: String, knew: Bool, way: Way = .understand, review: Bool = false) -> Undo {
         let now = Date.now
         let day = Self.dayKey(now)
         var log = days[day] ?? DayLog()
         var undo = Undo(id: id, way: way, understand: words[id], say: say[id], day: day,
-                        result: log.results[id], sayResult: log.sayResults[id])
+                        result: log.results[id], sayResult: log.sayResults[id],
+                        practice: log.practice[id], sayPractice: log.sayPractice[id])
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
         let newWord = !isStarted(id)
-        let settlesBoth = way == .say && isDue(id, .say) && isDue(id, .understand)
 
-        func note(_ knew: Bool, _ way: Way) {
-            if way == .understand { log.results[id] = knew } else { log.sayResults[id] = knew }
-        }
-
-        if var p = track(way)[id] {
-            if dueDay(p) <= today {
-                p.level = knew ? min(p.level + 1, 5) : 0
-                if !knew { p.lapses += 1 }
-                p.due = knew ? calendar.date(byAdding: .day, value: Self.intervals[p.level], to: today)! : tomorrow
-                p.reviews += 1
-                note(knew, way)
-            } else if !knew {
-                if p.level > 0 {
-                    p.level = 0
-                    p.lapses += 1
-                }
-                p.due = tomorrow
-                p.reviews += 1
-                note(false, way)
-            } else {
-                log.practised += 1
-                undo.practised = 1
-            }
+        if review, var p = track(way)[id], dueDay(p) <= today {
+            let settlesBoth = way == .say && isDue(id, .understand)
+            p.level = knew ? min(p.level + 1, 5) : 0
+            if !knew { p.lapses += 1 }
+            p.due = knew ? calendar.date(byAdding: .day, value: Self.intervals[p.level], to: today)! : tomorrow
+            p.reviews += 1
             p.last = now
             set(p, id, way)
-        } else {
-            set(WordProgress(level: knew ? 1 : 0, due: tomorrow, started: now, last: now), id, way)
-            if newWord {
-                log.added += 1
-                undo.added = 1
-            }
-            note(knew, way)
-        }
+            if way == .understand { log.results[id] = knew } else { log.sayResults[id] = knew }
 
-        if settlesBoth, var u = words[id] {
-            if knew {
-                u.level = min(u.level + 1, 5)
-                u.due = calendar.date(byAdding: .day, value: Self.intervals[u.level], to: today)!
-                u.reviews += 1
-                u.last = now
-                log.results[id] = true
-            } else {
-                u.due = tomorrow
+            if settlesBoth, var u = words[id] {
+                if knew {
+                    u.level = min(u.level + 1, 5)
+                    u.due = calendar.date(byAdding: .day, value: Self.intervals[u.level], to: today)!
+                    u.reviews += 1
+                    u.last = now
+                    log.results[id] = true
+                } else {
+                    u.due = tomorrow
+                }
+                words[id] = u
             }
-            words[id] = u
+        } else {
+            if var p = track(way)[id] {
+                // A miss asks for an earlier check, never for a smaller plant.
+                if !knew, dueDay(p) > tomorrow { p.due = tomorrow }
+                p.last = now
+                set(p, id, way)
+            } else {
+                set(WordProgress(level: 0, due: tomorrow, started: now, last: now), id, way)
+                if newWord {
+                    log.added += 1
+                    undo.added = 1
+                }
+            }
+            if way == .understand { log.practice[id] = knew } else { log.sayPractice[id] = knew }
+            log.practised += 1
+            undo.practised = 1
         }
 
         days[day] = log
@@ -397,6 +411,8 @@ final class ProgressStore {
         var log = days[u.day] ?? DayLog()
         log.results[u.id] = u.result
         log.sayResults[u.id] = u.sayResult
+        log.practice[u.id] = u.practice
+        log.sayPractice[u.id] = u.sayPractice
         log.added = max(log.added - u.added, 0)
         log.practised = max(log.practised - u.practised, 0)
         days[u.day] = log

@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Every word due today, grouped by list and kept in list order, so each word keeps its place.
+/// This is the review: the only place where an answer moves a plant.
 /// Each word is asked the way that is due; when both ways are due it is A → あ, and that answer counts for both.
 struct TodayReviewView: View {
     @Environment(Content.self) private var content
@@ -9,7 +10,7 @@ struct TodayReviewView: View {
     @Environment(Speaker.self) private var speaker
 
     @AppStorage("list.sound") private var sound = true
-    @State private var pass = Pass()
+    @State private var pass = Pass(review: true)
     @State private var detail: Word?
     @State private var ids: [String] = []
     /// The way each word is asked, fixed when the page opens.
@@ -107,7 +108,7 @@ struct TodayReviewView: View {
             }
             ProgressPills(done: done, total: total, on: Theme.ube, off: Theme.line)
             if total > 0 {
-                Text("Each word is asked the way that is due.")
+                Text("Each word is asked the way that is due. This is where plants grow.")
                     .font(.rounded(13, .medium))
                     .foregroundStyle(Theme.ink3)
             }

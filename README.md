@@ -63,7 +63,13 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 
 - A list is just there: nothing has to be added first. Japanese is on the left, English on the right, and every row keeps its height and place.
 - Lists are learned side by side, in three rounds. Each N5 list starts with its essentials (round 1), then its everyday words (round 2), then the rest of N5 (round 3), then the words beyond N5. Today's "Next" card and the Lists tab follow round 1 through every list before round 2 starts.
-- A list is cut into groups of about ten. "Again" under a group hides its words for another go and brings the group back to the top of the screen. The dots next to it show how that go went.
+- Practice and review are two things:
+  - A list is practice. Swipe as often as you like: it plants new words and never grows or shrinks a plant.
+  - Today is the review. Only there does a plant grow (knew it) or fall back to seed (missed it).
+  - Review first, then practise: a word practised in a list a few minutes before its review is easy to know.
+- A list is cut into groups of about ten. Under each group the dots show how this go went, and two buttons hide words for another go:
+  - "Missed" hides only the words just missed. Repeat until every dot is green.
+  - "All" hides the whole group and brings it back to the top of the screen.
 - The top bar stays in place while scrolling:
   - Direction: hide the English (あ → A), hide the Japanese (A → あ) or Mix (each word the way that needs it: the side that is due, otherwise the side that has grown less).
   - Shuffle: mixes the words inside each group. Words never leave their group.
@@ -72,15 +78,20 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - Tap a hidden word to peek. Swipe the row right if you knew it, left if you missed it, also without peeking. A swipe the other way changes the answer, the same way again takes it back.
 - Tap an open word for its example sentence, its kanji and its level in each direction.
 - Each word is learned in two ways, and each way has its own level and due date:
-  - あ → A (see the Japanese, guess the English) grows the left side of the word's plant.
-  - A → あ (see the English, guess the Japanese) grows the right side.
-  - A swipe only moves the side that was asked. The flower is whole once both sides have one.
+  - あ → A (see the Japanese, guess the English) is the left side of the word's plant.
+  - A → あ (see the English, guess the Japanese) is the right side.
+  - An answer only counts for the side that was asked. The flower is whole once both sides have one.
 - Levels per side: seed, sprout, young plant, bud, flower, full bloom.
-  - The first swipe in a direction starts that side: sprout (knew it) or seed (missed it), back tomorrow.
-  - Due side: knew it is one level up and waits 1, 3, 7, 14, then 30 days. Missed it is back to seed, due tomorrow.
-  - Side that isn't due: knew it is practice and changes nothing. Missed it sends it back to seed.
-- Today collects every due word from all lists, grouped by list and in list order, and asks each one the way that is due.
+- Practice (a swipe in a list):
+  - First swipe in a direction: that side is planted as a seed and has its first review tomorrow, known or missed.
+  - Knew it: nothing changes.
+  - Missed it: the plant keeps its level. A side that would only come back later is in tomorrow's review instead.
+  - A word that is due stays due until it is answered in Today.
+- Review (Today): every due word from all lists, grouped by list and in list order, each asked the way that is due.
+  - Knew it: one level up, then a wait of 1, 3, 7, 14, then 30 days. Missed it: back to seed, due tomorrow.
   - When both sides are due on the same day the word is asked once, A → あ. Knew it raises both sides. Missed it sends A → あ back to seed and moves あ → A to tomorrow at its level.
+  - "Go over the missed again" at the end is practice: it doesn't grow them back.
+- The day's practice answers are saved (`practice` and `sayPractice` in the day's log), so a list shows where you stopped. Reviews are in `results` and `sayResults`. Files from before this split open as they are and keep every level.
 - "I already know these" starts both sides as buds.
 - Kanji appear next to the kana once either side is a flower.
 - The plant is drawn in `WordPlant` (`Kotoba/Design/Components.swift`). The rules are in `ProgressStore.mark`.
@@ -89,7 +100,7 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 
 - Lists › Kanji › N5 kanji holds the 103 kanji usually given for N5, in fixed groups of ten: numbers, money and weekdays, time, position, directions and people, body and nature, describing words, study, verbs, town.
 - A row shows the character on the left, its readings and meaning on the right. Readings are in hiragana, with the ending that follows the kanji in brackets: た(べる).
-- Directions: 字 → A (see the kanji, guess reading and meaning) grows the left side of the plant, A → 字 (see reading and meaning, recall the kanji) the right side. Levels, due dates and Today work as for words.
+- Directions: 字 → A (see the kanji, guess reading and meaning) is the left side of the plant, A → 字 (see reading and meaning, recall the kanji) the right side. Practice, levels, due dates and Today work as for words.
 - Tap an open kanji for up to three words that use it. They are words from the word lists, so a tap plays their recording.
 - Kanji are not part of the three rounds and never play in Listen.
 - To change one: edit `Data/kanji_n5.tsv` and run `python3 Tools/build_content.py`. Example words are named by their written form and must be words of the app. The script says so when one isn't.

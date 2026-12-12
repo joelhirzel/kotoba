@@ -98,14 +98,13 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 
 ## Garden
 
-- The Garden tab is one picture of everything learned: a hillside with a bed for each of the 28 N5 lists and a cherry tree for the kanji list. It only shows progress. Nothing is marked there.
-- Every started word is one plant in its list's bed, drawn at the level of its further side: seed, sprout, young plant, bud, flower, full bloom. Flowers have the list's colour (white for the green lists). The first lists are at the front, and a bed fills from its front row in list order.
+- The Garden tab is one picture of everything learned: a hillside with a bed for each list and a cherry tree for the kanji list. The 28 N5 lists have the large beds, first lists at the front. The 14 extra topic lists ("More topics") have two rows of small beds behind them, at the top of the hill. It only shows progress. Nothing is marked there.
+- Every started word is one plant in its list's bed, drawn at the level of its further side: seed, sprout, young plant, bud, flower, full bloom. Flowers have the list's colour (white for the green lists). A bed fills from its front row in list order.
 - A plot nobody has touched is meadow. Soil shows only for the rows that have been started, and the ground turns green under each plant as it grows, so the garden gets greener, not browner.
 - Each kanji that has been started is one blossom on the tree. Butterflies come once more than 60 words flower.
 - Tap a bed or the tree for the list's name and its numbers, then tap that card to open the list. Tap anywhere else to put it away.
 - Plants sway and clouds drift. Nothing moves while another tab is open or when the phone is set to Reduce Motion.
-- The extra topic lists ("More topics") have no bed.
-- `Hillside` (in `Kotoba/Design/GardenScene.swift`) places 28 beds: `bedCounts` per band of hill, back to front. A 29th N5 list would get no bed until that changes. `Garden` turns lists and progress into plants, and the picture is drawn in layers so that only plants and clouds are redrawn for each frame. The screen is `Kotoba/Views/GardenView.swift`.
+- `Hillside` (in `Kotoba/Design/GardenScene.swift`) places the beds: `bedCounts` per band of hill, back to front, with the first `extraBands` bands (14 beds) for the extra lists and the rest (28 beds) for the N5 lists. A 29th N5 list or a 15th extra list would get no bed until that changes. `Garden` turns lists and progress into plants, and the picture is drawn in layers so that only plants and clouds are redrawn for each frame. The screen is `Kotoba/Views/GardenView.swift`.
 
 ## Kanji
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The garden is one picture: a hillside with a bed for every N5 list and a cherry tree for the kanji.
+// The garden is one picture: a hillside with a bed for every list and a cherry tree for the kanji.
 // `Hillside` is where things stand, `Garden` is what grows there today, and the views at the end draw it
 // in layers, so that only the plants and the clouds are drawn again for every frame.
 
@@ -19,7 +19,9 @@ private func blend(_ a: UInt32, _ b: UInt32, _ t: Double) -> Color {
         (Double((hex >> 16) & 0xFF) / 255, Double((hex >> 8) & 0xFF) / 255, Double(hex & 0xFF) / 255)
     }
     let x = parts(a), y = parts(b)
-    return Color(.sRGB, red: x.0 + (y.0 - x.0) * t, green: x.1 + (y.1 - x.1) * t, blue: x.2 + (y.2 - x.2) * t, opacity: 1)
+    // `t` may lie a little outside 0…1, for the bands further back than the first N5 band.
+    func part(_ from: Double, _ to: Double) -> Double { min(max(from + (to - from) * t, 0), 1) }
+    return Color(.sRGB, red: part(x.0, y.0), green: part(x.1, y.1), blue: part(x.2, y.2), opacity: 1)
 }
 
 /// The colour a list's flowers have. Matcha lists flower white, so they stand out from the leaves.
@@ -37,32 +39,47 @@ private func flowerHex(_ palette: String) -> UInt32 {
 
 // MARK: Where things stand
 
-/// The hillside in its own 402 × 874 space: seven bands of hill, back to front, a path winding down the
+/// The hillside in its own 402 × 874 space: nine bands of hill, back to front, a path winding down the
 /// middle and beds left and right of it. `GardenFit` brings it onto the screen.
 enum Hillside {
     static let width: CGFloat = 402
     static let height: CGFloat = 874
-    /// Where each band starts, back to front.
-    static let tops: [CGFloat] = [250, 294, 344, 402, 468, 544, 632]
-    /// Beds in each band, back to front. 28 in all, one for each N5 list. A list beyond that gets no bed.
-    static let bedCounts = [5, 5, 4, 4, 4, 3, 3]
+    /// Where each band starts, back to front. The two thin bands at the back hold the extra topic lists.
+    static let tops: [CGFloat] = [250, 274, 302, 341.6, 386.6, 438.8, 498.2, 566.6, 645.8]
+    /// Beds in each band, back to front: 14 for the extra topic lists, then 28 for the N5 lists.
+    /// A list beyond that gets no bed.
+    static let bedCounts = [7, 7, 5, 5, 4, 4, 4, 3, 3]
+    /// The bands at the back that belong to the extra topic lists.
+    static let extraBands = 2
     /// Where the mascot stands: on the path, in front of the first beds.
     static var mascot: CGPoint { CGPoint(x: pathX(tops.count) + 2, y: 772) }
 
-    /// 0 at the back of the hill, 1 at the front.
-    static func depth(_ band: Int) -> Double { Double(band) / Double(tops.count - 1) }
+    /// How near a band is: 0 for the furthest N5 band, 1 at the front. The bands of the extra lists lie
+    /// further back still, so theirs is below 0 and everything on them is drawn a little smaller and paler.
+    static func depth(_ band: Int) -> Double {
+        let k = Double(band - extraBands)
+        return k < 0 ? k * 0.12 : k / Double(tops.count - extraBands - 1)
+    }
 
     /// The upper edge of a band at `x`. One past the last band is the grass at the very front.
     static func edge(_ band: Int, _ x: CGFloat) -> CGFloat {
         if band >= tops.count { return 772 + 7 * sin(x / width * .pi * 1.3 + 1) }
-        let amp = 6 + CGFloat(band) * 1.6
-        return tops[band] + amp * sin(x / width * .pi * (1.05 + CGFloat(band % 3) * 0.3) + CGFloat(band) * 1.7 + 0.4)
+        let k = band - extraBands
+        let amp = 6 + CGFloat(k) * 1.6
+        return tops[band] + amp * sin(x / width * .pi * (1.05 + CGFloat(k % 3) * 0.3) + CGFloat(k) * 1.7 + 0.4)
     }
 
     /// The middle of the path where a band starts.
-    static func pathX(_ band: Int) -> CGFloat { width * 0.5 + 54 * sin(CGFloat(band) * 1.1 + 0.3) }
+    static func pathX(_ band: Int) -> CGFloat {
+        let k = CGFloat(band - extraBands)
+        // Behind the N5 beds the bands are thin, so the path runs on gently to the top of the hill.
+        if k < 0 { return width * 0.5 + 54 * sin(0.3) + k * 12 }
+        return width * 0.5 + 54 * sin(k * 1.1 + 0.3)
+    }
 
-    static func pathWidth(_ band: Int) -> CGFloat { lerp(6, 30, CGFloat(band) / CGFloat(tops.count)) }
+    static func pathWidth(_ band: Int) -> CGFloat {
+        max(2.5, lerp(6, 30, CGFloat(band - extraBands) / CGFloat(tops.count - extraBands)))
+    }
 
     /// The beds of every band, those left of the path first.
     static let plots: [[Plot]] = (0..<tops.count).map { band in
@@ -173,7 +190,7 @@ struct Garden {
         var flowering = 0
         /// How far up the plot the soil reaches: only the rows that have been started. 0 is untouched meadow.
         var soil: CGFloat = 0
-        /// The height `v` of each row of ten in the plot.
+        /// The height `v` of each row in the plot.
         var rows: [CGFloat] = []
         /// The ground that has turned green under grown plants.
         var cover: [CGRect] = []
@@ -194,7 +211,7 @@ struct Garden {
     private(set) var kanji: WordList?
     private(set) var blossoms: [Blossom] = []
     private(set) var kanjiFlowering = 0
-    /// Words of the N5 lists that have been started, and those of them at flower or full bloom.
+    /// Words in the beds that have been started, and those of them at flower or full bloom.
     private(set) var planted = 0
     private(set) var flowering = 0
 
@@ -202,18 +219,23 @@ struct Garden {
 
     var beds: [Bed] { bands.flatMap { $0 } }
 
-    init(n5: [WordList], kanji: WordList?, level: (String) -> Int?) {
-        // The first lists get the beds at the front.
-        var next = 0
-        for band in stride(from: Hillside.tops.count - 1, through: 0, by: -1) {
-            for (j, plot) in Hillside.plots[band].enumerated() where next < n5.count {
-                bands[band].append(Self.bed(n5[next], plot, j, level))
-                next += 1
-            }
-        }
+    init(n5: [WordList], more: [WordList], kanji: WordList?, level: (String) -> Int?) {
+        // The first lists get the beds at the front. The extra topic lists follow behind the N5 lists.
+        let back = Hillside.extraBands
+        let parts = [
+            (n5, stride(from: Hillside.tops.count - 1, through: back, by: -1)),
+            (more, stride(from: back - 1, through: 0, by: -1)),
+        ]
         var seen = Set<String>()
-        for list in n5.prefix(next) {
-            for id in list.words where seen.insert(id).inserted {
+        for (lists, bandsOfPart) in parts {
+            var next = 0
+            for band in bandsOfPart {
+                for (j, plot) in Hillside.plots[band].enumerated() where next < lists.count {
+                    bands[band].append(Self.bed(lists[next], plot, j, level))
+                    next += 1
+                }
+            }
+            for id in lists.prefix(next).flatMap(\.words) where seen.insert(id).inserted {
                 guard let lv = level(id) else { continue }
                 planted += 1
                 if lv >= Self.flowerLevel { flowering += 1 }
@@ -238,7 +260,9 @@ struct Garden {
     private static func bed(_ list: WordList, _ plot: Plot, _ j: Int, _ level: (String) -> Int?) -> Bed {
         var bed = Bed(list: list, plot: plot)
         let n = list.words.count, d = CGFloat(plot.depth)
-        let rowCount = max(1, (n + 9) / 10)
+        // Rows of about ten. A short list still gets three rows, so its plants fill the bed instead of
+        // standing in two thin lines.
+        let rowCount = n <= 6 ? 1 : max(3, (n + 9) / 10)
         func rowV(_ r: Int) -> CGFloat { rowCount == 1 ? 0.4 : lerp(0.07, 0.86, CGFloat(r) / CGFloat(rowCount - 1)) }
         bed.rows = (0..<rowCount).map(rowV)
 

@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The garden: every started word as a plant on one hillside, a bed for each N5 list and a cherry tree
-/// for the kanji. A picture to look at, not a list. Tapping a bed says which list it is.
+/// The garden: every started word as a plant on one hillside, a bed for each list (N5 lists in front,
+/// the extra topic lists behind them) and a cherry tree for the kanji. A picture to look at, not a list.
+/// Tapping a bed says which list it is.
 struct GardenView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
@@ -18,7 +19,7 @@ struct GardenView: View {
     }
 
     var body: some View {
-        let garden = Garden(n5: content.n5Lists, kanji: content.kanjiLists.first) { progress.topLevel($0) }
+        let garden = Garden(n5: content.n5Lists, more: content.moreLists, kanji: content.kanjiLists.first) { progress.topLevel($0) }
         ZStack(alignment: .topLeading) {
             GeometryReader { geo in
                 let fit = GardenFit(geo.size)

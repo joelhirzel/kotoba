@@ -23,24 +23,7 @@ struct TodayReviewView: View {
             VStack(alignment: .leading, spacing: 16) {
                 summary
                 ForEach(groups, id: \.list.id) { group in
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 10) {
-                            ListIcon(list: group.list, size: 30)
-                            Text(group.list.title).font(.rounded(16, .bold)).foregroundStyle(Theme.ink)
-                            Text(group.list.kana).font(.kana(13)).foregroundStyle(group.list.palette.deep)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.top, 14)
-                        .padding(.bottom, 4)
-                        ForEach(Array(group.words.enumerated()), id: \.element.id) { i, word in
-                            WordRow(word: word, palette: group.list.palette, way: ways[word.id] ?? .understand, pass: pass, onReveal: revealed) { detail = $0 }
-                            if i < group.words.count - 1 { DashedDivider() }
-                        }
-                    }
-                    .padding(.bottom, 6)
-                    .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
-                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.line, lineWidth: 1))
+                    ReviewCard(list: group.list, words: group.words, ways: ways, pass: pass, onReveal: revealed) { detail = $0 }
                 }
                 footer
             }
@@ -117,26 +100,77 @@ struct TodayReviewView: View {
         .padding(.horizontal, 10)
     }
 
+    /// Once today's words are done: on to the words of the coming days, if any are far enough along.
+    @ViewBuilder private var aheadLink: some View {
+        let early = progress.early.count
+        if early > 0 {
+            NavigationLink(value: Route.reviewAhead) {
+                Text("Review ahead")
+            }
+            .buttonStyle(PillButtonStyle(fill: Theme.ube, text: .white))
+            Text("\(early) \(early == 1 ? "word" : "words") of the coming days can be reviewed now.")
+                .font(.rounded(13, .medium))
+                .foregroundStyle(Theme.ink3)
+                .multilineTextAlignment(.center)
+        }
+    }
+
     @ViewBuilder private var footer: some View {
         if ids.isEmpty {
-            ContentUnavailableView("Nothing due today", systemImage: "leaf", description: Text("Open a list and mark a few words. They come back here tomorrow."))
+            VStack(spacing: 12) {
+                ContentUnavailableView("Nothing due today", systemImage: "leaf", description: Text("Open a list and mark a few words. They come back here tomorrow."))
+                aheadLink
+            }
         } else if left == 0 {
             let missed = ids.filter { pass.marks[$0] == false }
             VStack(spacing: 12) {
                 Onigiri(size: 70)
-                Text(missed.isEmpty ? "All done. よくできました!" : "Done for today. \(missed.count) missed come back tomorrow.")
+                Text(missed.isEmpty ? "All done. よくできました!"
+                         : "Done for today. \(missed.count == 1 ? "The missed one comes" : "The \(missed.count) missed come") back tomorrow.")
                     .font(.rounded(17, .bold))
                     .foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.center)
                 if !missed.isEmpty {
-                    Button("Go over the \(missed.count) missed again") {
+                    Button(missed.count == 1 ? "Go over the missed one again" : "Go over the \(missed.count) missed again") {
                         pass.cover(missed)
                     }
                     .buttonStyle(PillButtonStyle(fill: Theme.ubeTint, text: Theme.ubeDeep))
                 }
+                aheadLink
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 10)
         }
+    }
+}
+
+/// The words of one list on a review page, in list order.
+struct ReviewCard: View {
+    let list: WordList
+    let words: [Word]
+    let ways: [String: Way]
+    let pass: Pass
+    var onReveal: (Word) -> Void = { _ in }
+    var onDetail: (Word) -> Void = { _ in }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                ListIcon(list: list, size: 30)
+                Text(list.title).font(.rounded(16, .bold)).foregroundStyle(Theme.ink)
+                Text(list.kana).font(.kana(13)).foregroundStyle(list.palette.deep)
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+            ForEach(Array(words.enumerated()), id: \.element.id) { i, word in
+                WordRow(word: word, palette: list.palette, way: ways[word.id] ?? .understand, pass: pass, onReveal: onReveal, onDetail: onDetail)
+                if i < words.count - 1 { DashedDivider() }
+            }
+        }
+        .padding(.bottom, 6)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.line, lineWidth: 1))
     }
 }

@@ -47,6 +47,8 @@ enum Route: Hashable {
     /// A list, optionally scrolled to one of its groups.
     case list(String, focus: String? = nil)
     case todayReview
+    /// Words that aren't due yet, reviewed early.
+    case reviewAhead
     case settings
 }
 
@@ -126,6 +128,7 @@ extension View {
             switch route {
             case .list(let id, let focus): WordListView(listID: id, focus: focus)
             case .todayReview: TodayReviewView()
+            case .reviewAhead: ReviewAheadView()
             case .settings: SettingsView()
             }
         }

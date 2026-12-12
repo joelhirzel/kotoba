@@ -141,6 +141,10 @@ final class Content {
     let groups: [String: [WordGroup]]
     /// The way through N5: round 1 of every list in list order, then round 2, then round 3.
     let path: [WordGroup]
+    /// What comes after N5: the extra words of each N5 list, then the extra topic lists.
+    let beyondPath: [WordGroup]
+    /// Every word of the word lists once, N5 and beyond. Kanji aren't in here.
+    let wordIDs: [String]
 
     init() {
         let url = Bundle.main.url(forResource: "content", withExtension: "json")
@@ -186,6 +190,10 @@ final class Content {
         self.path = Stage.all.flatMap { stage in
             n5.flatMap { list in (groups[list.id] ?? []).filter { $0.stage == stage } }
         }
+        let more = file.lists.filter { $0.section != "n5" && $0.section != "kanji" }
+        beyondPath = (n5 + more).flatMap { list in (groups[list.id] ?? []).filter { $0.stage == nil } }
+        var all = Set<String>()
+        wordIDs = (n5 + more).flatMap(\.words).filter { all.insert($0).inserted }
     }
 
     var n5Lists: [WordList] { lists.filter { $0.section == "n5" } }

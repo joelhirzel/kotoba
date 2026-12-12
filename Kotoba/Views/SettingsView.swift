@@ -3,8 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
     @Environment(Speaker.self) private var speaker
+    @AppStorage(Goal.onKey) private var goalOn = false
+    @AppStorage(Goal.dayKey) private var goalDay = 0.0
+    @AppStorage(Goal.scopeKey) private var goalScope = Goal.Scope.n5.rawValue
     @AppStorage(Voices.jaKey) private var jaVoice = ""
     @AppStorage(Voices.enKey) private var enVoice = ""
     @State private var backupURL: URL?
@@ -16,6 +20,25 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Finish by a date", isOn: $goalOn)
+                if goalOn {
+                    DatePicker("Date", selection: goalDate, in: progress.today..., displayedComponents: .date)
+                    Picker("Words", selection: $goalScope) {
+                        Text("N5 words (\(content.n5Path.count.formatted()))").tag(Goal.Scope.n5.rawValue)
+                        Text("All word lists (\(content.wordIDs.count.formatted()))").tag(Goal.Scope.all.rawValue)
+                    }
+                }
+            } header: {
+                Text("Goal")
+            } footer: {
+                Text(goalNote)
+            }
+            .onChange(of: goalOn) { _, on in
+                // Three months is a first suggestion: about ten new words a day for N5 from zero.
+                if on, goalDay == 0 { goalDay = Goal.noon(of: progress.today.addingTimeInterval(111 * 86400)) }
+            }
+
             Section {
                 voicePicker("Japanese voice", lang: .ja, selection: $jaVoice, sample: "おはよう ございます")
                 voicePicker("English voice", lang: .en, selection: $enVoice, sample: "Good morning")
@@ -102,6 +125,30 @@ struct SettingsView: View {
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}
         }
+    }
+
+    private var goalDate: Binding<Date> {
+        Binding(
+            get: { goalDay > 0 ? Date(timeIntervalSinceReferenceDate: goalDay) : progress.today },
+            set: { goalDay = Goal.noon(of: $0) }
+        )
+    }
+
+    /// What the chosen date asks for, so the cost of a date shows while it is picked.
+    private var goalNote: String {
+        guard let goal = Goal(on: goalOn, noon: goalDay, scope: goalScope) else {
+            return "Pick a date, and Today shows how many new words a day get you there."
+        }
+        let plan = goal.plan(for: goal.scope == .n5 ? content.n5Path : content.wordIDs, in: progress)
+        let day = Goal.label(plan.day)
+        let why = "The three weeks before \(day) are for review only: a word needs at least 12 days of reviews to flower, and a missed one starts again."
+        if plan.left == 0 {
+            return "Every one of these words is planted already. \(why)"
+        }
+        if plan.daysForNew == 0 {
+            return "\(plan.left) words are still new, and \(day) is less than three weeks away, so they may not flower in time. A later date fixes that. \(why)"
+        }
+        return "\(plan.perDay) new \(plan.perDay == 1 ? "word" : "words") a day until \(Goal.label(plan.lastNewDay)) (\(plan.left + plan.newToday) words in \(plan.daysForNew) days). \(why) The number is worked out again every day, and it never limits you."
     }
 
     private func voicePicker(_ title: String, lang: SpeechLang, selection: Binding<String>, sample: String) -> some View {

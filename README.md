@@ -13,10 +13,10 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | Path | What |
 |---|---|
 | `Kotoba/App` | App entry, tabs, navigation |
-| `Kotoba/Model` | Word lists (`Content`), progress and spaced review (`ProgressStore`) |
+| `Kotoba/Model` | Word lists (`Content`), progress and spaced review (`ProgressStore`), the goal date (`Goal`) |
 | `Kotoba/Audio` | Voices, tap-to-play (`Speaker`), the podcast loop (`PodcastPlayer`, `AudioEngine`) |
 | `Kotoba/Design` | Colours, fonts, the onigiri, small components, the garden picture (`GardenScene.swift`) |
-| `Kotoba/Views` | Today, Lists, a list, today's review, Garden, Listen, Settings |
+| `Kotoba/Views` | Today, Lists, a list, today's review, Review ahead, Garden, Listen, Settings |
 | `Kotoba/Resources/content.json` | Generated word data. Don't edit by hand |
 | `Data/lists.tsv` | The 28 N5 lists |
 | `Data/n5/*.tsv` | N5 words with example sentences |
@@ -91,10 +91,26 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
   - Knew it: one level up, then a wait of 1, 3, 7, 14, then 30 days. Missed it: back to seed, due tomorrow.
   - When both sides are due on the same day the word is asked once, A → あ. Knew it raises both sides. Missed it sends A → あ back to seed and moves あ → A to tomorrow at its level.
   - "Go over the missed again" at the end is practice: it doesn't grow them back.
+- Review ahead, for days with time left. Once nothing is due, Today and the end of the review offer it:
+  - It brings up ten words at a time, the ones that would come up soonest, list by list. "Ten more" adds the next ten below.
+  - An answer counts like a review: one level up or back to seed, and the next wait starts today.
+  - A word opens up once at least half of its wait is over (a 3-day wait a day early, a week after 4 days, a month after 15), and never on a day it was already answered or practised. So an early answer still says something about memory.
+  - The rule is `earlySides` in `ProgressStore`. The page is `ReviewAheadView`.
+- Under the "Next" card, Today says how many words are in tomorrow's review so far: new words and misses of today, waits that end tomorrow, and seeds due today. That is what more new words cost.
+- After the last N5 word the "Next" card goes on with the words beyond N5.
 - The day's practice answers are saved (`practice` and `sayPractice` in the day's log), so a list shows where you stopped. Reviews are in `results` and `sayResults`. Files from before this split open as they are and keep every level.
 - "I already know these" starts both sides as buds.
 - Kanji appear next to the kana once either side is a flower.
 - The plant is drawn in `WordPlant` (`Kotoba/Design/Components.swift`). The rules are in `ProgressStore.mark`.
+
+## Finishing by a date
+
+- Settings › Goal: a date, and which words count (the 814 N5 words, or all 1,369 words of the word lists; kanji aren't counted).
+- New words end three weeks before the date (`Goal.reviewDays`). A word needs reviews 1, 2, 5 and 12 days after its first meeting before it flowers, and a missed one starts again, so the last weeks are for review only.
+- Today shows the pace under the "Next" card: new words a day until that last day, and how many of them are done today. It is worked out again every morning from the words that are left, so a slow week raises it and a fast one lowers it.
+- It is only a pace. Nothing limits how many new words or reviews fit in a day.
+- The date is a setting on the phone (`goal.on`, `goal.day`, `goal.scope`), not part of `progress.json`, so a backup doesn't carry it.
+- Not every word flowers on the same day: a miss sends a word back to seed. With about 85% right, roughly 95% of the words are a bud or better three weeks after the last new word (a calculation with the app's waits, not a measurement).
 
 ## Garden
 

@@ -285,52 +285,87 @@ final class ProgressStore {
 
     // MARK: Reviewing ahead
 
-    /// Whether a side that isn't due yet may be reviewed early: it has rested at least one night, and at
-    /// least half of the wait since it was last answered has passed. A three-day wait opens a day early,
-    /// a week after four days, a month after fifteen. Nothing opens on the day it was answered or
-    /// practised, so an early answer still says something about memory.
-    private func isEarly(_ p: WordProgress) -> Bool {
-        let due = dueDay(p)
-        guard due > today else { return false }
-        let since = calendar.startOfDay(for: p.last ?? p.started)
-        let waited = calendar.dateComponents([.day], from: since, to: today).day ?? 0
-        let wait = calendar.dateComponents([.day], from: since, to: due).day ?? 0
-        return waited >= 1 && waited * 2 >= wait
+    /// Where one side of a word stands today, in whole calendar days.
+    private struct Standing {
+        /// Days until it is due. 0 or less: due.
+        let untilDue: Int
+        /// Days since it was last answered or practised. 0: today.
+        let sinceSeen: Int
+
+        /// Not due yet, rested at least one night, and at least half of the wait since it was last seen
+        /// is over: a three-day wait opens a day early, a week after four days, a month after fifteen.
+        var isEarly: Bool { untilDue > 0 && sinceSeen >= 1 && sinceSeen >= untilDue }
     }
 
-    /// Answered or practised today, in either way. Such a word was just seen, so it rests until tomorrow.
-    private func seenToday(_ id: String) -> Bool {
-        [words[id], say[id]].contains { side in
-            side.map { calendar.isDate($0.last ?? $0.started, inSameDayAs: .now) } ?? false
+    /// The number of the calendar day a moment falls on, in the phone's time zone. The same days the
+    /// calendar gives, at a fraction of the cost, which counts when every word is looked at.
+    private static func dayNumber(_ date: Date, _ zone: TimeZone) -> Int {
+        Int(((date.timeIntervalSinceReferenceDate + Double(zone.secondsFromGMT(for: date))) / 86400).rounded(.down))
+    }
+
+    /// Today's day number, to compare `standing` against.
+    private var todayNumber: (zone: TimeZone, day: Int) {
+        _ = clock
+        let zone = calendar.timeZone
+        return (zone, Self.dayNumber(.now, zone))
+    }
+
+    private func standing(_ p: WordProgress, _ now: (zone: TimeZone, day: Int)) -> Standing {
+        // Due dates are read at noon, as in `dueDay`.
+        Standing(untilDue: Self.dayNumber(p.due.addingTimeInterval(12 * 3600), now.zone) - now.day,
+                 sinceSeen: now.day - Self.dayNumber(p.last ?? p.started, now.zone))
+    }
+
+    /// The sides of a word that can be reviewed ahead of their date. None when the word is due anyway, or
+    /// when it was answered or practised today in either way: a word that was just seen rests until
+    /// tomorrow, so an early answer still says something about memory.
+    private func earlySides(_ id: String, _ now: (zone: TimeZone, day: Int)) -> (understand: Bool, say: Bool) {
+        let u = words[id].map { standing($0, now) }
+        let s = say[id].map { standing($0, now) }
+        for side in [u, s] {
+            if let side, side.untilDue <= 0 || side.sinceSeen <= 0 { return (false, false) }
         }
+        return (u?.isEarly == true, s?.isEarly == true)
     }
 
-    /// The way a word can be reviewed ahead of its date, nil when neither side can, the word is due anyway
-    /// or it was already seen today. A → あ first, as for due words.
-    func earlyWay(_ id: String) -> Way? {
-        guard !isDue(id), !seenToday(id) else { return nil }
-        if let p = say[id], isEarly(p) { return .say }
-        if let p = words[id], isEarly(p) { return .understand }
-        return nil
+    private func earlyWay(_ id: String, _ now: (zone: TimeZone, day: Int)) -> Way? {
+        let sides = earlySides(id, now)
+        return sides.say ? .say : (sides.understand ? .understand : nil)
     }
+
+    /// The way a word can be reviewed ahead of its date, nil when it can't. A → あ first, as for due words.
+    func earlyWay(_ id: String) -> Way? { earlyWay(id, todayNumber) }
 
     /// Words that can be reviewed ahead today, each with the day it would have come up by itself.
     var early: [String: Date] {
+        let now = todayNumber
         var out: [String: Date] = [:]
-        for id in startedIDs {
-            guard let way = earlyWay(id), let p = track(way)[id] else { continue }
+        for id in Set(words.keys).union(say.keys) where isKnown(id) {
+            guard let way = earlyWay(id, now), let p = track(way)[id] else { continue }
             out[id] = dueDay(p)
         }
         return out
     }
 
-    /// Words that come up for review tomorrow as things stand: planted or missed today, or with a wait
-    /// that ends tomorrow. Words still due today are not counted.
+    /// Words that come up for review tomorrow as things stand: planted or missed today, with a wait that
+    /// ends tomorrow, or a seed that is due today (it comes back tomorrow whatever the answer).
+    /// Other words still due today are not counted: a known one moves further away.
     var dueTomorrowCount: Int {
-        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return 0 }
-        return startedIDs.filter { id in
-            !isDue(id) && [words[id], say[id]].contains { $0.map { dueDay($0) == tomorrow } ?? false }
-        }.count
+        let now = todayNumber
+        var count = 0
+        for id in Set(words.keys).union(say.keys) where isKnown(id) {
+            let u = words[id].map { (level: $0.level, days: standing($0, now).untilDue) }
+            let s = say[id].map { (level: $0.level, days: standing($0, now).untilDue) }
+            // A due word is asked A → あ when that side is due, as in `dueWay`.
+            if let s, s.days <= 0 {
+                if s.level == 0 { count += 1 }
+            } else if let u, u.days <= 0 {
+                if u.level == 0 { count += 1 }
+            } else if u?.days == 1 || s?.days == 1 {
+                count += 1
+            }
+        }
+        return count
     }
 
     var todayLog: DayLog {
@@ -414,8 +449,11 @@ final class ProgressStore {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
         let newWord = !isStarted(id)
 
-        if review, var p = track(way)[id], dueDay(p) <= today || (early && isEarly(p) && !seenToday(id)) {
-            let settlesBoth = way == .say && (isDue(id, .understand) || (early && words[id].map(isEarly) == true))
+        // On the Review ahead page: the sides that count as an early review.
+        let aheadSides = early ? earlySides(id, todayNumber) : (understand: false, say: false)
+        let ahead = way == .say ? aheadSides.say : aheadSides.understand
+        if review, var p = track(way)[id], dueDay(p) <= today || ahead {
+            let settlesBoth = way == .say && (isDue(id, .understand) || (ahead && aheadSides.understand))
             p.level = knew ? min(p.level + 1, 5) : 0
             if !knew { p.lapses += 1 }
             p.due = knew ? calendar.date(byAdding: .day, value: Self.intervals[p.level], to: today)! : tomorrow

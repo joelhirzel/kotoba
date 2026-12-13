@@ -7,6 +7,28 @@ struct Example: Codable, Hashable {
     /// Normal mixed script, for the voice.
     let kanji: String
     let en: String
+    /// The words of the app the sentence uses, worked out by Tools/sentence_words.py. Each is a list of
+    /// alternatives: one of them met is enough. Nil when the sentence hasn't been looked at.
+    var needs: [[String]]?
+    /// How many of its words are in none of the lists. Nil for none.
+    var outside: Int?
+
+    /// The kana for a few big lines: a line may only end at a space between phrases or after a comma,
+    /// never inside a word. A piece too long for one line is left to break where it has to.
+    var kanaInPhrases: String {
+        kana.split(separator: " ").map { phrase in
+            phrase.split(separator: "、", omittingEmptySubsequences: false).map { piece in
+                piece.count > 11 ? String(piece) : piece.map(String.init).joined(separator: "\u{2060}")
+            }.joined(separator: "、")
+        }.joined(separator: " ")
+    }
+
+    /// How many words of the sentence haven't been met. A word outside the lists always counts.
+    /// Nil when it isn't known which words the sentence uses.
+    func unknown(met: (String) -> Bool) -> Int? {
+        guard let needs else { return nil }
+        return (outside ?? 0) + needs.filter { alternatives in !alternatives.contains(where: met) }.count
+    }
 }
 
 /// A word that shows a kanji in use, on the kanji's sheet.
@@ -208,5 +230,15 @@ final class Content {
 
     func words(_ ids: some Sequence<String>) -> [Word] {
         ids.compactMap { wordsByID[$0] }
+    }
+
+    /// The words whose example sentence can be followed by ear, in list order: at most `slack` of the
+    /// sentence's words haven't been met. A word with a twin (速い and 早い, both はやい) counts as met
+    /// when either is, so a sentence can be offered before its own word has come up.
+    func followable(slack: Int = 0, met: (String) -> Bool) -> [Word] {
+        wordIDs.compactMap { wordsByID[$0] }.filter { word in
+            guard let unknown = word.ex?.unknown(met: met) else { return false }
+            return unknown <= slack
+        }
     }
 }

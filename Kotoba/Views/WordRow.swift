@@ -482,7 +482,8 @@ struct WordDetail: View {
                 } label: {
                     HStack(alignment: .top, spacing: 10) {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(ex.kana)
+                            Text(ex.kanaInPhrases)
+                                .accessibilityLabel(ex.kana)
                                 .font(.kana(18))
                                 .foregroundStyle(Theme.ink)
                                 .lineSpacing(4)

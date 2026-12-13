@@ -147,8 +147,8 @@ struct MiniPlayer: View {
         HStack(spacing: 12) {
             Onigiri(size: 30, headphones: true, sleepy: player.mode == .sleep)
             VStack(alignment: .leading, spacing: 0) {
-                Text(player.current?.kana ?? "").font(.kana(15)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(player.current?.en ?? "").font(.rounded(12)).foregroundStyle(Theme.ink2).lineLimit(1)
+                Text(player.line?.ja ?? "").font(.kana(15)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(player.line?.en ?? "").font(.rounded(12)).foregroundStyle(Theme.ink2).lineLimit(1)
             }
             Spacer()
             Button {
@@ -166,7 +166,7 @@ struct MiniPlayer: View {
                     .font(.system(size: 15, weight: .bold))
                     .frame(width: 32, height: 36)
             }
-            .accessibilityLabel("Next word")
+            .accessibilityLabel(player.sentencesOnly ? "Next sentence" : "Next word")
         }
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, 14)

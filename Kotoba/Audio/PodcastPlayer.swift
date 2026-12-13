@@ -3,6 +3,7 @@ import MediaPlayer
 import Observation
 
 /// The podcast loop: English, a pause to answer, then the Japanese twice. Keeps going with the screen locked.
+/// "Japanese only" is the other kind: example sentences back to back at the speaker's own pace, no English.
 @Observable
 final class PodcastPlayer {
     enum Mode: String, CaseIterable, Identifiable {
@@ -15,11 +16,19 @@ final class PodcastPlayer {
         case english, answerGap, japanese(Int), example, rest
     }
 
+    enum Style: Equatable {
+        /// Word by word: English, a pause, the Japanese twice.
+        case drill
+        /// The example sentence of each word and nothing else, at normal speed.
+        case sentences
+    }
+
     struct Source: Equatable {
         var title: String
         var kana: String
         var color: String
         var wordIDs: [String]
+        var style: Style = .drill
     }
 
     private(set) var source: Source?
@@ -104,6 +113,15 @@ final class PodcastPlayer {
     }
 
     var current: Word? { queue.indices.contains(index) ? queue[index] : nil }
+    var sentencesOnly: Bool { source?.style == .sentences }
+
+    /// What is being said, for the bar above the tabs and the lock screen: the word and its meaning,
+    /// or the sentence with the name of the mix. Japanese only never shows English by itself.
+    var line: (ja: String, en: String)? {
+        guard let word = current else { return nil }
+        if sentencesOnly, let ex = word.ex { return (ex.kana, source?.title ?? "") }
+        return (word.kana, word.en)
+    }
     var upNext: Word? { queue.isEmpty ? nil : queue[(index + 1) % queue.count] }
     var hasQueue: Bool { !queue.isEmpty }
 
@@ -233,12 +251,28 @@ final class PodcastPlayer {
                     return
                 }
                 self.index = (self.index + 1) % self.queue.count
+                // Sentences come in a new order each time round, so it isn't the order that is remembered.
+                if self.sentencesOnly, self.index == 0, self.queue.count > 2 {
+                    let last = self.queue.last
+                    repeat { self.queue.shuffle() } while self.queue.first == last
+                }
                 self.updateNowPlaying()
             }
         }
     }
 
+    /// How long nothing is said between two sentences.
+    static let sentenceGap = 0.9
+
     private func parts(for word: Word) async -> [(Step, AVAudioPCMBuffer)] {
+        if sentencesOnly {
+            // The recording as it is: normal speaking speed, whatever the speed of the word drill.
+            guard let ex = word.ex,
+                  let b = await engine.render(ex.kanji, voice: Voices.voice(.ja), lang: .ja, rate: 0.95, recordedRate: 1) else {
+                return [(.rest, engine.silence(0.2))]
+            }
+            return [(.example, b), (.rest, engine.silence(Self.sentenceGap))]
+        }
         let sleep = mode == .sleep
         let rate = Float(sleep ? min(speed, 0.85) : speed)
         let ja = Voices.voice(.ja)
@@ -292,7 +326,7 @@ final class PodcastPlayer {
     private func updateNowPlaying() {
         guard let word = current else { return }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: "\(word.kana) · \(word.en)",
+            MPMediaItemPropertyTitle: sentencesOnly ? (word.ex?.kana ?? word.kana) : "\(word.kana) · \(word.en)",
             MPMediaItemPropertyArtist: source?.title ?? "Kotoba",
             MPMediaItemPropertyAlbumTitle: "Kotoba · \(index + 1) of \(queue.count)",
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,

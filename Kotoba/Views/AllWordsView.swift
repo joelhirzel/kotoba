@@ -295,7 +295,7 @@ struct AllWordsView: View {
 
     /// What is on the page, and for "Hard" what the word means here.
     private func caption(_ shown: Int) -> String {
-        let words = shown == 1 ? "1 word" : "\(shown) words"
+        let words = shown == 1 ? "1 word" : "\(shown.formatted()) words"
         switch filter {
         case .hard: return "\(words) missed twice or more in review and not a bud again yet."
         case .small: return "\(words): seeds, sprouts and young plants."
@@ -316,6 +316,8 @@ struct AllWordsView: View {
                 .tracking(1)
                 .foregroundStyle(list.palette.deep)
                 .lineLimit(1)
+                // The line beside it takes what is left, not the other way round.
+                .layoutPriority(1)
             Rectangle().fill(Theme.line).frame(height: 1)
             Text("\(count)")
                 .font(.rounded(12, .bold))

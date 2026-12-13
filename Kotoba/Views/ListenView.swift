@@ -5,6 +5,11 @@ struct ListenView: View {
     @Environment(ProgressStore.self) private var progress
     @Environment(PodcastPlayer.self) private var player
 
+    /// Japanese only: also sentences with one word that hasn't been met.
+    @AppStorage("listen.oneNew") private var oneNew = false
+    /// The sentence whose meaning is uncovered, by the id of its word.
+    @State private var meaning: String?
+
     private var palette: Palette { Palette.named(player.source?.color ?? "lavender") }
 
     var body: some View {
@@ -12,7 +17,11 @@ struct ListenView: View {
         ScrollView {
             VStack(spacing: 18) {
                 topBar
-                if player.hasQueue {
+                if player.sentencesOnly {
+                    sentenceCard
+                    controls
+                    sentenceOptions
+                } else if player.hasQueue {
                     wordCard
                     controls
                     Picker("Mode", selection: $player.mode) {
@@ -39,13 +48,13 @@ struct ListenView: View {
     private var topBar: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(!player.hasQueue ? "Listen" : (player.mode == .sleep ? "Sleep mix" : "Chores mix"))
+                Text(!player.hasQueue ? "Listen" : (player.sentencesOnly ? "Japanese only" : (player.mode == .sleep ? "Sleep mix" : "Chores mix")))
                     .font(.rounded(30, .heavy))
                     .foregroundStyle(Theme.ink)
                 sourceMenu
             }
             Spacer()
-            Onigiri(size: 64, headphones: true, sleepy: player.mode == .sleep)
+            Onigiri(size: 64, headphones: true, sleepy: player.mode == .sleep && !player.sentencesOnly)
         }
         .padding(.top, 12)
     }
@@ -68,13 +77,16 @@ struct ListenView: View {
                     }
                 }
             }
+            Divider()
+            Button("Japanese only", systemImage: "waveform") { loadSentences() }
+                .disabled(sentences.isEmpty)
             if player.hasQueue {
                 Divider()
                 Button("Stop and close", systemImage: "stop.fill", role: .destructive) { player.close() }
             }
         } label: {
             HStack(spacing: 6) {
-                Text(player.source?.title ?? "Choose words")
+                Text(player.sentencesOnly ? "Sentences" : (player.source?.title ?? "Choose words"))
                 Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
             }
             .font(.rounded(16, .bold))
@@ -116,7 +128,8 @@ struct ListenView: View {
                             .lineLimit(1)
                     }
                     if player.step == .example, let ex = word.ex {
-                        Text(ex.kana)
+                        Text(ex.kanaInPhrases)
+                            .accessibilityLabel(ex.kana)
                             .font(.kana(16))
                             .foregroundStyle(Theme.ink2)
                             .transition(.opacity)
@@ -132,6 +145,90 @@ struct ListenView: View {
         }
         .padding(22)
         .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(.white))
+    }
+
+    /// Japanese only: the sentence in kana. Its meaning stays covered until it is asked for,
+    /// and is covered again with the next sentence.
+    private var sentenceCard: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text(player.source?.kana ?? "")
+                    .font(.kana(15))
+                    .foregroundStyle(palette.deep)
+                Spacer()
+                Chip(text: "\(player.index + 1) / \(player.queue.count)", color: palette.deep, fill: palette.tint)
+                    .monospacedDigit()
+            }
+            if let word = player.current, let ex = word.ex {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(ex.kanaInPhrases)
+                        .accessibilityLabel(ex.kana)
+                        .font(.kana(24))
+                        .foregroundStyle(Theme.ink)
+                        .lineSpacing(7)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        meaning = meaning == word.id ? nil : word.id
+                    } label: {
+                        if meaning == word.id {
+                            Text(ex.en)
+                                .font(.rounded(16, .medium))
+                                .foregroundStyle(Theme.ink2)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Label("Meaning", systemImage: "eye")
+                                .font(.rounded(13, .bold))
+                                .foregroundStyle(palette.deep)
+                                .padding(.horizontal, 12)
+                                .frame(height: 32)
+                                .background(Capsule().fill(palette.tint))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(meaning == word.id ? ex.en : "Show the meaning")
+                }
+                // Room for three lines of kana and the meaning, so the buttons below don't jump.
+                .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
+                .id(word.id)
+                .transition(.opacity)
+            }
+            ThinBar(value: Double(player.index + 1) / Double(max(player.queue.count, 1)), color: palette.fill, track: palette.tint)
+        }
+        .padding(22)
+        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(.white))
+    }
+
+    /// Japanese only has no speed and no pause to set: a timer, and how strict "words you have met" is.
+    private var sentenceOptions: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Menu {
+                    Button("Off") { player.setSleepTimer(minutes: nil) }
+                    Button("15 minutes") { player.setSleepTimer(minutes: 15) }
+                    Button("30 minutes") { player.setSleepTimer(minutes: 30) }
+                    Button("60 minutes") { player.setSleepTimer(minutes: 60) }
+                } label: {
+                    optionChip(sleepLabel, symbol: "moon.zzz")
+                }
+                Button {
+                    oneNew.toggle()
+                    // Without the extra word there may be no sentence left: then there is nothing to play.
+                    if sentences.isEmpty { player.close() } else { loadSentences(autoplay: player.isPlaying) }
+                } label: {
+                    optionChip("One new word", symbol: oneNew ? "checkmark" : "plus", on: oneNew)
+                }
+                .accessibilityLabel("Also sentences with one new word")
+                .accessibilityAddTraits(oneNew ? .isSelected : [])
+            }
+            Text(oneNew
+                 ? "Example sentences at normal speed. At most one word in each is one you haven't met."
+                 : "Example sentences at normal speed, made only of words you have met. They grow with your lists.")
+                .font(.rounded(14, .medium))
+                .foregroundStyle(Theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var hidesAnswer: Bool {
@@ -161,7 +258,7 @@ struct ListenView: View {
 
     private var controls: some View {
         HStack(spacing: 28) {
-            roundButton("backward.fill", label: "Previous word", size: 56) { player.previous() }
+            roundButton("backward.fill", label: player.sentencesOnly ? "Previous sentence" : "Previous word", size: 56) { player.previous() }
             Button {
                 player.toggle()
             } label: {
@@ -173,7 +270,7 @@ struct ListenView: View {
                     .shadow(color: Theme.ube.opacity(0.3), radius: 10, y: 5)
             }
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-            roundButton("forward.fill", label: "Next word", size: 56) { player.next() }
+            roundButton("forward.fill", label: player.sentencesOnly ? "Next sentence" : "Next word", size: 56) { player.next() }
         }
         .padding(.vertical, 4)
     }
@@ -281,6 +378,15 @@ struct ListenView: View {
             if let first = content.n5Lists.first {
                 sourceButton("A whole list", detail: "e.g. \(first.title), or pick one above", picture: first.emoji ?? "📚", palette: first.palette) { load(first) }
             }
+            Text("Or Japanese only: example sentences at normal speed, made of words you have met.")
+                .font(.rounded(16, .medium))
+                .foregroundStyle(Theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+            let count = sentences.count
+            sourceButton("Japanese only", detail: count == 0 ? "no sentence yet, it needs more words" : "\(count) \(count == 1 ? "sentence" : "sentences") · about \(Self.minutes(count)) min", picture: "🎧", palette: .sky) { loadSentences() }
+                .disabled(count == 0)
+                .opacity(count == 0 ? 0.5 : 1)
         }
         .padding(.top, 6)
     }
@@ -344,5 +450,23 @@ struct ListenView: View {
     private func load(_ list: WordList) {
         let words = content.words(in: list)
         player.load(.init(title: list.title, kana: list.kana, color: list.color, wordIDs: list.words), words: words)
+    }
+
+    /// The words whose sentence can be followed: every word in it has been met, or all but one.
+    private var sentences: [Word] {
+        content.followable(slack: oneNew ? 1 : 0) { progress.isStarted($0) }
+    }
+
+    /// About how long a round of that many sentences takes. A sentence is two and a half seconds on average.
+    private static func minutes(_ count: Int) -> Int {
+        max(Int((Double(count) * (2.5 + PodcastPlayer.sentenceGap) / 60).rounded()), 1)
+    }
+
+    /// In a new order every time: it should be listening, not remembering what comes next.
+    private func loadSentences(autoplay: Bool = true) {
+        let words = sentences.shuffled()
+        guard !words.isEmpty else { return }
+        meaning = nil
+        player.load(.init(title: "Japanese only", kana: "にほんごだけ", color: "sky", wordIDs: words.map(\.id), style: .sentences), words: words, autoplay: autoplay)
     }
 }

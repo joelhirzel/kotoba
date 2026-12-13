@@ -8,6 +8,7 @@ struct ListsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 header
+                allWords
                 // Kanji are their own way through N5, next to the rounds: first, so they are easy to reach.
                 if !content.kanjiLists.isEmpty {
                     let ids = content.kanjiLists.flatMap(\.words)
@@ -54,6 +55,34 @@ struct ListsView: View {
                 .padding(.top, -Sky.rise)
         }
         .padding(.bottom, -4)
+    }
+
+    /// The way to every word on one page, with how many are hard right now.
+    private var allWords: some View {
+        let hard = progress.records.values.filter(\.isHard).count
+        return NavigationLink(value: Route.allWords) {
+            HStack(spacing: 14) {
+                Text("🗂️")
+                    .font(.system(size: 26))
+                    .frame(width: 48, height: 48)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.lavender.tint))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("All words").font(.rounded(17, .bold)).foregroundStyle(Theme.ink)
+                    Text(hard == 0 ? "Sort, filter and practise" : "Sort, filter and practise · \(hard) hard")
+                        .font(.rounded(14, .medium))
+                        .foregroundStyle(Theme.ink2)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Theme.ink3)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.line, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private func section(_ title: String, detail: String, lists: [WordList]) -> some View {

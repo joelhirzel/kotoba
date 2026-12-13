@@ -523,8 +523,10 @@ struct WordDetail: View {
 
     /// Tall enough for everything on the sheet, so nothing needs a pull.
     private var height: CGFloat {
-        if let uses = word.uses, !uses.isEmpty { return 204 + CGFloat(uses.count) * Self.useHeight }
-        return word.ex == nil ? 282 : 402
+        // Each started way has a line with its counts.
+        let counts = CGFloat(Way.allCases.filter { progress.progress(word.id, $0) != nil }.count) * 17
+        if let uses = word.uses, !uses.isEmpty { return 204 + CGFloat(uses.count) * Self.useHeight + counts }
+        return (word.ex == nil ? 282 : 402) + counts
     }
 
     private static let useHeight: CGFloat = 52
@@ -585,27 +587,46 @@ struct WordDetail: View {
         }
     }
 
-    /// One way: its half of the plant, its level and when it comes back.
+    /// One way: its half of the plant, its level and when it comes back, and under that what was counted.
     private func side(_ way: Way) -> some View {
         let p = progress.progress(word.id, way)
-        return HStack(spacing: 8) {
-            WordPlant(understand: way == .understand ? p?.level : nil, say: way == .say ? p?.level : nil, size: 24)
-            Text(way.label(kanji: word.isKanji))
-                .font(.rounded(13, .heavy))
-                .foregroundStyle(palette.deep)
-                .frame(width: 50, alignment: .leading)
-            if let p {
-                Text(ProgressStore.levelNames[p.level].prefix(1).uppercased() + ProgressStore.levelNames[p.level].dropFirst())
-                    .font(.rounded(15, .bold))
-                    .foregroundStyle(Theme.ink)
-                if let next = progress.nextReviewText(word.id, way) {
-                    Text("· " + next).font(.rounded(15, .medium)).foregroundStyle(Theme.ink2)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                WordPlant(understand: way == .understand ? p?.level : nil, say: way == .say ? p?.level : nil, size: 24)
+                Text(way.label(kanji: word.isKanji))
+                    .font(.rounded(13, .heavy))
+                    .foregroundStyle(palette.deep)
+                    .frame(width: 50, alignment: .leading)
+                if let p {
+                    Text(ProgressStore.levelNames[p.level].prefix(1).uppercased() + ProgressStore.levelNames[p.level].dropFirst())
+                        .font(.rounded(15, .bold))
+                        .foregroundStyle(Theme.ink)
+                    if let next = progress.nextReviewText(word.id, way) {
+                        Text("· " + next).font(.rounded(15, .medium)).foregroundStyle(Theme.ink2)
+                    }
+                } else {
+                    Text("Not started").font(.rounded(15, .medium)).foregroundStyle(Theme.ink3)
                 }
-            } else {
-                Text("Not started").font(.rounded(15, .medium)).foregroundStyle(Theme.ink3)
+            }
+            if let p {
+                Text(counts(p, way))
+                    .font(.rounded(12, .medium))
+                    .foregroundStyle(Theme.ink2)
+                    .lineLimit(1)
+                    .frame(height: 17, alignment: .top)
+                    // Under the level, past the plant and the direction.
+                    .padding(.leading, 24 + 8 + 50 + 8)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// "6 reviews · 2 missed · seen 3 days ago". Reviews are answers in Today's review, not practice.
+    private func counts(_ p: WordProgress, _ way: Way) -> String {
+        var parts = [p.reviews == 0 ? "no review yet" : (p.reviews == 1 ? "1 review" : "\(p.reviews) reviews")]
+        if p.lapses > 0 { parts.append("\(p.lapses) missed") }
+        if let seen = progress.lastSeenText(word.id, way) { parts.append("seen \(seen)") }
+        return parts.joined(separator: " · ")
     }
 
     /// The podcast pauses so the two voices don't talk over each other.

@@ -368,6 +368,44 @@ final class ProgressStore {
         return count
     }
 
+    // MARK: Records
+
+    private func record(_ id: String, _ now: (zone: TimeZone, day: Int)) -> WordRecord? {
+        let sides = [words[id], say[id]].compactMap { $0 }
+        guard !sides.isEmpty else { return nil }
+        let standings = sides.map { standing($0, now) }
+        return WordRecord(
+            reviews: sides.reduce(0) { $0 + $1.reviews },
+            misses: sides.reduce(0) { $0 + $1.lapses },
+            level: sides.map(\.level).min() ?? 0,
+            daysSinceSeen: standings.map(\.sinceSeen).min() ?? 0,
+            daysUntilDue: standings.map(\.untilDue).min() ?? 0,
+            isHard: sides.contains { $0.lapses >= WordRecord.hardMisses && $0.level < WordRecord.safeLevel })
+    }
+
+    /// What has been counted for one word, both ways together. Nil while it isn't started.
+    func record(_ id: String) -> WordRecord? { record(id, todayNumber) }
+
+    /// The record of every started word of the app, for the All words page.
+    var records: [String: WordRecord] {
+        let now = todayNumber
+        var out: [String: WordRecord] = [:]
+        for id in Set(words.keys).union(say.keys) where isKnown(id) {
+            out[id] = record(id, now)
+        }
+        return out
+    }
+
+    /// When one side was last answered or practised, in words: "today", "yesterday", "5 days ago".
+    func lastSeenText(_ id: String, _ way: Way) -> String? {
+        guard let p = track(way)[id] else { return nil }
+        switch standing(p, todayNumber).sinceSeen {
+        case ...0: return "today"
+        case 1: return "yesterday"
+        case let days: return "\(days) days ago"
+        }
+    }
+
     var todayLog: DayLog {
         _ = clock
         return days[Self.dayKey(.now)] ?? DayLog()

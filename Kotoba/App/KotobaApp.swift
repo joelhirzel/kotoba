@@ -49,6 +49,8 @@ enum Route: Hashable {
     case todayReview
     /// Words that aren't due yet, reviewed early.
     case reviewAhead
+    /// Every word on one page, to filter, sort and practise.
+    case allWords
     case settings
 }
 
@@ -129,6 +131,7 @@ extension View {
             case .list(let id, let focus): WordListView(listID: id, focus: focus)
             case .todayReview: TodayReviewView()
             case .reviewAhead: ReviewAheadView()
+            case .allWords: AllWordsView()
             case .settings: SettingsView()
             }
         }

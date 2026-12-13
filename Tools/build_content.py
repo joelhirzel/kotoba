@@ -14,10 +14,18 @@ Data/kanji_n5.tsv     the N5 kanji list: kanji, readings in kana, english, examp
 Data/sentence_words.json  for each example sentence the words of the app it uses, written by
                       Tools/sentence_words.py. Listen's "Japanese only" plays a sentence only when
                       every one of them has been met
+Data/episodes/*.tsv   longer listening conversations, one file each, in file-name order. Header lines
+                      start with "#": title, kana, about, emoji, color, and one "speaker" line per voice
+                      (letter, name in kana, who it is, voice key). Then a line each:
+                      who, the text for the voice, kana, English
+Data/episodes/voices.tsv    voice key -> ElevenLabs voice id, for Tools/generate_audio.py
+Data/episode_words.json     the words of the app each episode uses, written by Tools/sentence_words.py.
+                      An episode is "ready" in the app once every one of them has been met
 
 Run from the project folder:  python3 Tools/build_content.py
 """
 import csv
+import hashlib
 import json
 import re
 import sys
@@ -110,6 +118,61 @@ def read_tsv(path):
 
 def word_id(kana, kanji):
     return f"{kana}|{kanji or kana}"
+
+
+EPISODES = DATA / "episodes"
+
+
+def line_audio(voice, text):
+    """The file name of one spoken line. Two speakers can say the same words, and a line can be far longer
+    than a file name may be, so it is a fingerprint of voice and text instead of the text in hex."""
+    return "line-" + hashlib.sha256(f"{voice}|{text.replace(' ', '')}".encode("utf-8")).hexdigest()[:32]
+
+
+def read_episodes(notes=None):
+    """The listening episodes of Data/episodes, in file-name order."""
+    notes = [] if notes is None else notes
+    voices = {}
+    voices_path = EPISODES / "voices.tsv"
+    if voices_path.exists():
+        voices = {r[0]: r[1] for r in read_tsv(voices_path)[1:] if len(r) >= 2}
+    out = []
+    for path in sorted(EPISODES.glob("*.tsv")) if EPISODES.exists() else []:
+        if path.name == "voices.tsv":
+            continue
+        ep = {"id": path.stem, "title": path.stem, "kana": "", "speakers": [], "lines": []}
+        voice_of = {}
+        for n, r in enumerate(read_tsv(path), 1):
+            if not r or not r[0].strip() or r[0] == "who":
+                continue
+            if r[0].startswith("#"):
+                field = r[0].lstrip("#").strip()
+                if field in ("title", "kana", "about", "emoji", "color") and len(r) > 1:
+                    ep[field] = r[1].strip()
+                elif field == "speaker" and len(r) >= 3:
+                    speaker = {"id": r[1].strip(), "name": r[2].strip()}
+                    if len(r) > 3 and r[3].strip():
+                        speaker["en"] = r[3].strip()
+                    voice = r[4].strip() if len(r) > 4 else ""
+                    if voice not in voices:
+                        notes.append(f"{path.name}: speaker {speaker['id']} has no voice in voices.tsv ({voice or 'none given'})")
+                    voice_of[speaker["id"]] = voices.get(voice, "")
+                    ep["speakers"].append(speaker)
+                continue
+            if len(r) < 4:
+                notes.append(f"{path.name}:{n} has {len(r)} fields, expected who, text, kana, english")
+                continue
+            who, text, kana, en = (x.strip() for x in r[:4])
+            if who not in voice_of:
+                notes.append(f"{path.name}:{n} unknown speaker {who}")
+            if KANJI.search(kana):
+                notes.append(f"{path.name}:{n} kanji in the kana: {kana}")
+            ep["lines"].append({"who": who, "text": text, "kana": kana, "en": en,
+                                "audio": line_audio(voice_of.get(who, ""), text),
+                                "voice": voice_of.get(who, "")})
+        if ep["lines"]:
+            out.append(ep)
+    return out
 
 
 def build():
@@ -407,6 +470,22 @@ def build():
         outside = len(entry["outside"]) + sum(1 for alternatives in needs if not alternatives)
         w["ex"] = dict(ex, needs=[a for a in needs if a], **({"outside": outside} if outside else {}))
 
+    # Listening episodes, with the words each one uses (also from Tools/sentence_words.py).
+    episodes = read_episodes(problems)
+    episode_path = DATA / "episode_words.json"
+    episode_words = json.loads(episode_path.read_text(encoding="utf-8")) if episode_path.exists() else {}
+    unmapped_episodes = []
+    for ep in episodes:
+        entry = episode_words.get(ep["id"])
+        if not entry or entry["texts"] != [line["text"] for line in ep["lines"]]:
+            unmapped_episodes.append(ep["id"])
+            continue
+        needs = [[i for i in alternatives if i in new_ids] for alternatives in entry["needs"]]
+        outside = len(entry["outside"]) + sum(1 for alternatives in needs if not alternatives)
+        ep["needs"] = [a for a in needs if a]
+        if outside:
+            ep["outside"] = outside
+
     for old_id, new_id in renamed.items():
         if new_id not in new_ids:
             problems.append(f"renamed.tsv: {new_id} is not a word in the app")
@@ -426,6 +505,8 @@ def build():
     payload = {"lists": lists, "words": out_words}
     if renamed:
         payload["renamed"] = renamed
+    if episodes:
+        payload["episodes"] = episodes
     OUT.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     n5 = sum(l.get("extrasFrom", len(l["words"])) for l in lists if l["section"] == "n5")
@@ -448,6 +529,13 @@ def build():
     print(f"Words without an example sentence: {no_ex}")
     if unmapped:
         print(f"! {unmapped} example sentences without their word list: Japanese only in Listen leaves them out.")
+        print("  Run Tools/sentence_words.py (see the top of that file).")
+    for ep in episodes:
+        made = sum(1 for line in ep["lines"] if (OUT.parent / "Audio" / f"{line['audio']}.mp3").exists())
+        ready = f"{len(ep['needs'])} words" if "needs" in ep else "words not worked out"
+        print(f"Episode {ep['id']}: {len(ep['lines'])} lines, {ready}, {made} of {len(ep['lines'])} lines recorded")
+    if unmapped_episodes:
+        print(f"! Episodes without their word list ({', '.join(unmapped_episodes)}): the app can't say when you are ready for them.")
         print("  Run Tools/sentence_words.py (see the top of that file).")
     print(f"Extra words: {len(files)} exports, "
           f"{stats['matched']} rows matched to N5 words, {stats['new']} extra words, {stats['kanji_cards']} single-kanji cards skipped")

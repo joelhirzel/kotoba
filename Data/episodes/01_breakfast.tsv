@@ -1,9 +1,11 @@
-# Episode 1: a first meeting at breakfast. Two speakers, A and B.
+# A first meeting at breakfast. Only round 1 words of the first seven lists.
 # title	Breakfast
 # kana	あさごはん
-# A	たなか (Tanaka), the host
-# B	ルカ (Luca), a guest from Switzerland
-# Columns: who, text as it is spoken (with kanji, for the voice), kana as it is shown, English.
+# about	Tanaka, the host, meets Luca, a guest from Switzerland, at breakfast.
+# emoji	🍳
+# color	yuzu
+# speaker	A	たなか	Tanaka, the host	lily
+# speaker	B	ルカ	Luca, a guest	taku
 who	text	kana	en
 A	おはようございます。	おはよう ございます。	Good morning.
 B	おはようございます。	おはよう ございます。	Good morning.

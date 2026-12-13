@@ -12,6 +12,13 @@ Files already made with the same voice and model are skipped: a run can be stopp
     python3 Tools/generate_audio.py               # everything that is missing
     python3 Tools/generate_audio.py --check       # list clips with an odd length, to listen to
 
+The lines of the listening episodes (Data/episodes) are made on their own, each with the voice of its
+speaker, and never as part of a run for words:
+
+    python3 Tools/generate_audio.py --episodes --dry-run
+    python3 Tools/generate_audio.py --episodes               # every line that is missing
+    python3 Tools/generate_audio.py --episodes --speaker B --limit 1   # one line of one voice first
+
 The API key is read from ELEVENLABS_API_KEY, or from .env.local / .env in the project folder.
 It is never printed and never written anywhere.
 """
@@ -69,6 +76,29 @@ def key(text):
     return text.encode("utf-8").hex()
 
 
+def episode_lines(speaker=None):
+    """Every line of the listening episodes as (file name, text, voice), each once. The file name comes
+    from build_content.py (`audio` of a line): a fingerprint of voice and text."""
+    episodes = json.loads(CONTENT.read_text(encoding="utf-8")).get("episodes", [])
+    seen, out = set(), []
+    for ep in episodes:
+        for line in ep["lines"]:
+            if speaker and line["who"] != speaker:
+                continue
+            if not line.get("voice"):
+                print(f"  no voice for speaker {line['who']} in {ep['id']}: {line['text']}")
+                continue
+            if line["audio"] not in seen:
+                seen.add(line["audio"])
+                out.append((line["audio"], clean(line["text"]), line["voice"]))
+    return out
+
+
+def word_jobs(scope, stage):
+    """The words and example sentences as (file name, text, voice): the file is named after the text."""
+    return [(key(t), t, VOICE) for t in items(scope, stage)]
+
+
 def items(scope, stage):
     """Every distinct text to speak, the most important words first: round 1, 2, 3, then the extras."""
     words = json.loads(CONTENT.read_text(encoding="utf-8"))["words"]
@@ -103,15 +133,16 @@ def save_manifest(manifest):
     tmp.replace(MANIFEST)
 
 
-def settings():
-    return {"voice": VOICE, "model": MODEL, "format": FORMAT, "language": LANGUAGE}
+def settings(voice=VOICE):
+    return {"voice": voice, "model": MODEL, "format": FORMAT, "language": LANGUAGE}
 
 
-def is_done(text, manifest):
-    entry = manifest.get(key(text))
-    if not entry or (OUT / f"{key(text)}.mp3").exists() is False:
+def is_done(job, manifest):
+    name, text, voice = job
+    entry = manifest.get(name)
+    if not entry or (OUT / f"{name}.mp3").exists() is False or entry.get("text") != text:
         return False
-    return all(entry.get(k) == v for k, v in settings().items())
+    return all(entry.get(k) == v for k, v in settings(voice).items())
 
 
 def api_key():
@@ -133,11 +164,12 @@ class Stop(Exception):
     """Something no retry will fix: a wrong key, no credits left, an unknown voice."""
 
 
-def speak(text, secret):
-    """One request. Returns the MP3 bytes, or raises Stop / RuntimeError."""
+def speak(text, secret, voice=VOICE):
+    """One request. Returns the MP3 bytes and what ElevenLabs says it charged (None when it doesn't say),
+    or raises Stop / RuntimeError."""
     body = json.dumps({"text": text, "model_id": MODEL, "language_code": LANGUAGE}).encode("utf-8")
     request = urllib.request.Request(
-        f"{API}/{VOICE}?output_format={FORMAT}",
+        f"{API}/{voice}?output_format={FORMAT}",
         data=body,
         headers={"xi-api-key": secret, "Content-Type": "application/json", "Accept": "audio/mpeg"},
         method="POST",
@@ -148,9 +180,13 @@ def speak(text, secret):
             with urllib.request.urlopen(request, timeout=120, context=TLS) as response:
                 data = response.read()
                 kind = response.headers.get("Content-Type", "")
+                charged = response.headers.get("character-cost")
             if not kind.startswith("audio/") or len(data) < 500:
                 raise RuntimeError(f"no audio came back ({kind}, {len(data)} bytes)")
-            return data
+            try:
+                return data, (float(charged) if charged is not None else None)
+            except ValueError:
+                return data, None
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")[:300]
             if e.code == 429 or e.code >= 500:
@@ -189,10 +225,10 @@ def odd_length(text, seconds):
     return None
 
 
-def check(texts):
+def check(jobs):
     found = 0
-    for t in texts:
-        path = OUT / f"{key(t)}.mp3"
+    for name, t, _ in jobs:
+        path = OUT / f"{name}.mp3"
         if not path.exists():
             continue
         seconds = duration(path)
@@ -211,19 +247,22 @@ def main():
     parser.add_argument("--workers", type=int, default=2, help="requests at the same time (default 2)")
     parser.add_argument("--dry-run", action="store_true", help="show what would be made, spend nothing")
     parser.add_argument("--check", action="store_true", help="list existing clips with an odd length")
+    parser.add_argument("--episodes", action="store_true", help="the lines of the listening episodes instead of the words")
+    parser.add_argument("--speaker", help="with --episodes: only the lines of this speaker (A, B)")
     args = parser.parse_args()
 
-    texts = items(args.scope, args.stage)
+    texts = episode_lines(args.speaker) if args.episodes else word_jobs(args.scope, args.stage)
     if args.check:
         check(texts)
         return 0
 
     manifest = load_manifest()
-    todo = [t for t in texts if not is_done(t, manifest)]
+    todo = [j for j in texts if not is_done(j, manifest)]
+    missing = len(todo)
     if args.limit is not None:
         todo = todo[: args.limit]
-    chars = sum(len(t) for t in todo)
-    print(f"{len(texts)} texts, {len(texts) - len([t for t in texts if not is_done(t, manifest)])} already made.")
+    chars = sum(len(t) for _, t, _ in todo)
+    print(f"{len(texts)} texts, {len(texts) - missing} already made.")
     print(f"To make now: {len(todo)} files, {chars} characters, about {round(chars * CREDITS_PER_CHAR)} credits.")
     if args.dry_run or not todo:
         return 0
@@ -235,22 +274,24 @@ def main():
 
     OUT.mkdir(parents=True, exist_ok=True)
     made, failed, stopped = [], [], None
+    charged = []
 
-    def one(text):
-        data = speak(text, secret)
-        path = OUT / f"{key(text)}.mp3"
+    def one(job):
+        name, text, voice = job
+        data, cost = speak(text, secret, voice)
+        path = OUT / f"{name}.mp3"
         tmp = path.with_suffix(".part")
         tmp.write_bytes(data)
         tmp.replace(path)
-        return text
+        return cost
 
     try:
         with ThreadPoolExecutor(max_workers=max(1, min(args.workers, 4))) as pool:
             jobs = {pool.submit(one, t): t for t in todo}
             for n, job in enumerate(as_completed(jobs), 1):
-                text = jobs[job]
+                name, text, voice = jobs[job]
                 try:
-                    job.result()
+                    charged.append(job.result())
                 except Stop as e:
                     stopped = str(e)
                     for other in jobs:
@@ -264,8 +305,8 @@ def main():
                             other.cancel()
                         break
                     continue
-                manifest[key(text)] = {"text": text, **settings()}
-                made.append(text)
+                manifest[name] = {"text": text, **settings(voice)}
+                made.append(jobs[job])
                 if n % 25 == 0:
                     save_manifest(manifest)
                     print(f"  {n} / {len(todo)}")
@@ -273,6 +314,9 @@ def main():
         save_manifest(manifest)
 
     print(f"Made {len(made)} files in {OUT.relative_to(ROOT)}.")
+    told = [c for c in charged if c is not None]
+    if told:
+        print(f"Charged {sum(told):g} credits for {len(told)} of them, as ElevenLabs reports it.")
     for text, why in failed:
         print(f"  failed: {text}: {why}")
     if stopped:

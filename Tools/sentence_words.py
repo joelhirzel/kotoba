@@ -4,6 +4,8 @@ the app plays a sentence only when every word in it has been met.
 
 Reads Kotoba/Resources/content.json, writes Data/sentence_words.json and then runs build_content.py,
 which copies the result into content.json (`needs` and `outside` of each example).
+Does the same for the listening episodes of Data/episodes (Data/episode_words.json): the app calls an
+episode "ready" once every word in it has been met.
 
 For every sentence:
   needs    the words of the app it uses. Each is a list of alternatives: any one of them met is enough
@@ -35,6 +37,7 @@ except ImportError:
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "Kotoba" / "Resources" / "content.json"
 OUT = ROOT / "Data" / "sentence_words.json"
+EPISODES_OUT = ROOT / "Data" / "episode_words.json"
 
 # Word classes that carry meaning. Everything else (particles, endings, punctuation) is grammar.
 HARD = {"名詞", "動詞", "形容詞", "形状詞", "副詞", "連体詞", "代名詞", "感動詞", "接続詞"}
@@ -203,6 +206,20 @@ def main():
 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import build_content
+
+    # The same for each listening episode, all its lines together.
+    episodes = {}
+    for ep in build_content.read_episodes():
+        needs, outside = [], []
+        for line in ep["lines"]:
+            line_needs, line_outside = check(line["text"])
+            needs += [a for a in line_needs if a not in needs]
+            outside += [o for o in line_outside if o not in outside]
+        episodes[ep["id"]] = {"texts": [line["text"] for line in ep["lines"]], "needs": needs, "outside": outside}
+        print(f"Episode {ep['id']}: {len(needs)} words of the app" + (f", outside the lists: {'、'.join(outside)}" if outside else ""))
+    if episodes or EPISODES_OUT.exists():
+        EPISODES_OUT.write_text(json.dumps(episodes, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
     build_content.build()
 
 

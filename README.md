@@ -30,9 +30,10 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | `Data/extra_meanings.tsv` | Better English meanings where the extra word list is cut off or misleading |
 | `Data/renamed.tsv` | Old word id → new id, so corrected words keep their progress. Also merges an extra word into the N5 word it repeats in another spelling |
 | `Data/sentence_words.json` | Generated: the words each example sentence uses. Don't edit by hand |
-| `Data/episodes/` | Scripts of longer listening conversations, one file each: who speaks, the text for the voice, kana, English. Episode 1 is written and has no audio yet, and the app doesn't show episodes yet |
+| `Data/episodes/` | Longer listening conversations, one file each (`01_breakfast.tsv`). Header lines for title, kana, picture, colour and the speakers with their voice, then a line each: who speaks, the text for the voice, kana, English. `voices.tsv` gives the ElevenLabs voice of each voice name |
+| `Data/episode_words.json` | Generated: the words each episode uses. Don't edit by hand |
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
-| `Tools/sentence_words.py` | Works out `Data/sentence_words.json`, then runs the build |
+| `Tools/sentence_words.py` | Works out `Data/sentence_words.json` and `Data/episode_words.json`, then runs the build |
 
 ## Changing words
 
@@ -142,6 +143,25 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - How many sentences play grows with the lists. Going through the N5 words in learning order: 141 sentences after 300 words, 314 after 500, 734 after all 814. About 3.4 seconds a sentence, so 141 sentences are about 8 minutes.
 - The words of each sentence come from `Tools/sentence_words.py` (`needs` and `outside` of an example in `content.json`). The choice is `Content.followable`, the playing is `PodcastPlayer` (`Style.sentences`).
 
+### Conversations
+
+Something longer in Japanese only: two people talking, each line in its speaker's own voice. They are on the Listen page above "Japanese only", and in the menu under the title.
+
+- Each one says whether you are ready for it: "Ready" once every word in it has a plant, else "12 words to go". It is never locked.
+- The player shows who speaks and the line in kana, "Meaning" uncovers the English. The round arrow says the line again. Below are the words still to meet (a tap says one) and the whole conversation (a tap on a line says it again and carries on from there).
+- "Practise these words" opens the All words page with only the words of the conversation, on the ones not started. A swipe plants a word, and with the last one the conversation is ready.
+- Speed: as spoken, 0.85× or 0.75×, at the same pitch. "Repeat" starts it again at the end instead of stopping. "Text" off hides the lines, to listen by ear: the eye uncovers one line.
+- Which words count is worked out as for a sentence. Of words that sound the same (私 as わたし or わたくし) one met is enough.
+- Episode 1, Breakfast (あさごはん): 24 lines, about a minute and a half, 45 words, all from round 1 of the first seven lists. Ready after the first 85 words of the way through the lists.
+- The rules are `Content.words(of:met:)` and `wordsToGo`, the playing is `PodcastPlayer` (`Style.episode`), the page is in `ListenView`.
+
+Adding one:
+
+1. Write `Data/episodes/02_name.tsv` like the first. Kana only in the `kana` column.
+2. Run `.venv/bin/python Tools/sentence_words.py`. It prints how many words of the app the episode uses and any word that is in no list.
+3. Run `python3 Tools/generate_audio.py --episodes --dry-run` for the price, then without `--dry-run`.
+4. Run `python3 Tools/build_content.py` once more: it reads the length of the episode from the new files.
+
 ## Finishing by a date
 
 - Settings › Goal: a date, and which words count (the 814 N5 words, or all 1,369 words of the word lists; kanji aren't counted).
@@ -194,6 +214,18 @@ It needs `ELEVENLABS_API_KEY` in the environment, in `.env.local` or in `.env` (
 All 2,715 clips were made on 11 Dec 2026 (75 MB, about 76 minutes of audio).
 
 The readings of the kanji list were added on 12 Dec 2026 and have no clips yet: the on-device voice reads them. The dry run shows what making them would cost (94 files, about 206 credits).
+
+The lines of the conversations are made apart from the words, each with the voice of its speaker (`Data/episodes/voices.tsv`: Lily, and Taku for the second speaker):
+
+```
+python3 Tools/generate_audio.py --episodes --dry-run
+python3 Tools/generate_audio.py --episodes --speaker B --limit 1   # one line of a new voice first
+python3 Tools/generate_audio.py --episodes
+```
+
+A line's file is named after a fingerprint of voice and text (`audio` of the line in `content.json`), because both speakers can say the same words. Episode 1 was made on 13 Dec 2026: 24 clips, 415 characters, 165 credits as ElevenLabs reported it, less than the 208 the dry run guessed.
+
+If a line is read wrongly, write the word in kana in the `text` column of that line, run the sentence tool and then `generate_audio.py --episodes`: only the changed line is made.
 
 If a word is read wrongly (the voice picks the reading of a kanji itself):
 

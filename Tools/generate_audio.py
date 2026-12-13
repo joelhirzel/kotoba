@@ -77,9 +77,14 @@ def key(text):
 
 
 def episode_lines(speaker=None):
-    """Every line of the listening episodes as (file name, text, voice), each once. The file name comes
-    from build_content.py (`audio` of a line): a fingerprint of voice and text."""
-    episodes = json.loads(CONTENT.read_text(encoding="utf-8")).get("episodes", [])
+    """Every line of the listening episodes as (file name, text, voice), each once. File name and voice
+    come from build_content.py, which reads Data/episodes: the name is a fingerprint of voice and text."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import build_content
+    notes = []
+    episodes = build_content.read_episodes(notes)
+    for note in notes:
+        print("  !", note)
     seen, out = set(), []
     for ep in episodes:
         for line in ep["lines"]:

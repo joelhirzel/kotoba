@@ -51,6 +51,8 @@ enum Route: Hashable {
     case reviewAhead
     /// Every word on one page, to filter, sort and practise.
     case allWords
+    /// The same page with only the words of one listening episode.
+    case episodeWords(String)
     case settings
 }
 
@@ -60,11 +62,13 @@ final class Router {
     var todayPath: [Route] = []
     var listsPath: [Route] = []
     var gardenPath: [Route] = []
+    var listenPath: [Route] = []
 
     func open(_ route: Route) {
         switch tab {
         case .lists: listsPath.append(route)
         case .garden: gardenPath.append(route)
+        case .listen: listenPath.append(route)
         default:
             tab = .today
             todayPath.append(route)
@@ -98,8 +102,8 @@ struct RootView: View {
                 }
             }
             Tab("Listen", systemImage: "headphones", value: AppTab.listen) {
-                NavigationStack {
-                    ListenView()
+                NavigationStack(path: $router.listenPath) {
+                    ListenView().withRoutes()
                 }
             }
         }
@@ -132,6 +136,7 @@ extension View {
             case .todayReview: TodayReviewView()
             case .reviewAhead: ReviewAheadView()
             case .allWords: AllWordsView()
+            case .episodeWords(let id): AllWordsView(episodeID: id)
             case .settings: SettingsView()
             }
         }
@@ -145,7 +150,7 @@ struct MiniPlayer: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Onigiri(size: 30, headphones: true, sleepy: player.mode == .sleep)
+            Onigiri(size: 30, headphones: true, sleepy: player.mode == .sleep && player.isDrill)
             VStack(alignment: .leading, spacing: 0) {
                 Text(player.line?.ja ?? "").font(.kana(15)).foregroundStyle(Theme.ink).lineLimit(1)
                 Text(player.line?.en ?? "").font(.rounded(12)).foregroundStyle(Theme.ink2).lineLimit(1)
@@ -166,7 +171,7 @@ struct MiniPlayer: View {
                     .font(.system(size: 15, weight: .bold))
                     .frame(width: 32, height: 36)
             }
-            .accessibilityLabel(player.sentencesOnly ? "Next sentence" : "Next word")
+            .accessibilityLabel(player.episode != nil ? "Next line" : (player.sentencesOnly ? "Next sentence" : "Next word"))
         }
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, 14)

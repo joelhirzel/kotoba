@@ -132,16 +132,34 @@ nonisolated final class AudioEngine: @unchecked Sendable {
                 await self.synthesize(clean, voice: voice, lang: lang, rate: rate)
             }.value
         }
-        if let result {
-            lock.withLock {
-                cache[key] = result
-                cacheOrder.append(key)
-                if cacheOrder.count > 80 {
-                    cache[cacheOrder.removeFirst()] = nil
-                }
+        if let result { keep(result, as: key) }
+        return result
+    }
+
+    /// A recording in the app by its file name, for the lines of an episode: the name says who speaks,
+    /// the text alone doesn't. `rate` 1 is the speaker's own pace. Nil when there is no such file.
+    func recording(_ name: String, rate: Float = 1) async -> AVAudioPCMBuffer? {
+        let key = "file|\(rate)|\(name)"
+        if let hit = lock.withLock({ cache[key] }) {
+            return hit
+        }
+        guard let url = Bundle.main.url(forResource: name, withExtension: "mp3") else { return nil }
+        let result = await Task.detached(priority: .userInitiated) {
+            self.readFile(url, rate: rate)
+        }.value
+        debugLog("line \(result == nil ? "failed" : "ok") at \(rate): \(name)")
+        if let result { keep(result, as: key) }
+        return result
+    }
+
+    private func keep(_ buffer: AVAudioPCMBuffer, as key: String) {
+        lock.withLock {
+            cache[key] = buffer
+            cacheOrder.append(key)
+            if cacheOrder.count > 80 {
+                cache[cacheOrder.removeFirst()] = nil
             }
         }
-        return result
     }
 
     private func readFile(_ url: URL, rate: Float) -> AVAudioPCMBuffer? {

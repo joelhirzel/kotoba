@@ -121,6 +121,8 @@ def word_id(kana, kanji):
 
 
 EPISODES = DATA / "episodes"
+# Seconds between two lines of an episode, as PodcastPlayer.lineGap in the app.
+LINE_GAP = 0.6
 
 
 def line_audio(voice, text):
@@ -485,6 +487,13 @@ def build():
         ep["needs"] = [a for a in needs if a]
         if outside:
             ep["outside"] = outside
+    for ep in episodes:
+        # How long it plays, once every line is recorded: the files are 128 kbit/s, so size tells length.
+        clips = [OUT.parent / "Audio" / f"{line['audio']}.mp3" for line in ep["lines"]]
+        if all(c.exists() for c in clips):
+            ep["seconds"] = round(sum(c.stat().st_size for c in clips) * 8 / 128000 + LINE_GAP * (len(clips) - 1))
+        for line in ep["lines"]:
+            del line["voice"]
 
     for old_id, new_id in renamed.items():
         if new_id not in new_ids:

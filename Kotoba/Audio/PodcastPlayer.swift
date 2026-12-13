@@ -4,6 +4,7 @@ import Observation
 
 /// The podcast loop: English, a pause to answer, then the Japanese twice. Keeps going with the screen locked.
 /// "Japanese only" is the other kind: example sentences back to back at the speaker's own pace, no English.
+/// An episode is the third: a conversation, line after line, each in its speaker's voice.
 @Observable
 final class PodcastPlayer {
     enum Mode: String, CaseIterable, Identifiable {
@@ -21,6 +22,8 @@ final class PodcastPlayer {
         case drill
         /// The example sentence of each word and nothing else, at normal speed.
         case sentences
+        /// The lines of an episode, one after the other, and then it stops.
+        case episode
     }
 
     struct Source: Equatable {
@@ -33,6 +36,8 @@ final class PodcastPlayer {
 
     private(set) var source: Source?
     private(set) var queue: [Word] = []
+    /// The conversation that is loaded instead of words. `index` is then the line.
+    private(set) var episode: Episode?
     private(set) var index = 0
     private(set) var isPlaying = false
     private(set) var step: Step = .rest
@@ -63,6 +68,15 @@ final class PodcastPlayer {
         }
     }
 
+    /// An episode slower than it was spoken: 1 is the speakers' own pace.
+    var episodeSpeed: Double = 1 {
+        didSet { UserDefaults.standard.set(episodeSpeed, forKey: "podcast.episodeSpeed") }
+    }
+    /// Start an episode again when it is over, instead of stopping.
+    var repeats = false {
+        didSet { UserDefaults.standard.set(repeats, forKey: "podcast.repeat") }
+    }
+
     private let engine = AudioEngine()
     private var loop: Task<Void, Never>?
     /// Changes with speed, pause, mode and examples, so a word prepared with the old settings isn't used.
@@ -78,6 +92,8 @@ final class PodcastPlayer {
         if d.object(forKey: "podcast.speed") != nil { speed = d.double(forKey: "podcast.speed") }
         if d.object(forKey: "podcast.gap") != nil { answerGap = d.double(forKey: "podcast.gap") }
         withExamples = d.bool(forKey: "podcast.examples")
+        if d.object(forKey: "podcast.episodeSpeed") != nil { episodeSpeed = min(max(d.double(forKey: "podcast.episodeSpeed"), 0.5), 1) }
+        repeats = d.bool(forKey: "podcast.repeat")
         setUpRemoteCommands()
         let center = NotificationCenter.default
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
@@ -114,22 +130,49 @@ final class PodcastPlayer {
 
     var current: Word? { queue.indices.contains(index) ? queue[index] : nil }
     var sentencesOnly: Bool { source?.style == .sentences }
+    /// Word by word with English: the only kind that has a sleep mix.
+    var isDrill: Bool { source?.style == .drill }
+    var currentLine: EpisodeLine? {
+        guard let episode, episode.lines.indices.contains(index) else { return nil }
+        return episode.lines[index]
+    }
+    /// Words, sentences or lines in what is loaded.
+    var count: Int { episode?.lines.count ?? queue.count }
 
     /// What is being said, for the bar above the tabs and the lock screen: the word and its meaning,
     /// or the sentence with the name of the mix. Japanese only never shows English by itself.
     var line: (ja: String, en: String)? {
+        if let episode, let line = currentLine { return (line.kana, Self.credit(line, in: episode)) }
         guard let word = current else { return nil }
         if sentencesOnly, let ex = word.ex { return (ex.kana, source?.title ?? "") }
         return (word.kana, word.en)
     }
     var upNext: Word? { queue.isEmpty ? nil : queue[(index + 1) % queue.count] }
-    var hasQueue: Bool { !queue.isEmpty }
+    var hasQueue: Bool { count > 0 }
+
+    /// Who says a line and where it is from: "ルカ · Breakfast".
+    private static func credit(_ line: EpisodeLine, in episode: Episode) -> String {
+        [episode.speaker(line.who)?.name, episode.title].compactMap { $0 }.joined(separator: " · ")
+    }
 
     // MARK: Controls
+
+    /// A conversation instead of words. It plays from the line it is given to the end.
+    func load(_ episode: Episode, startAt: Int = 0, autoplay: Bool = true) {
+        stopLoop()
+        source = Source(title: episode.title, kana: episode.kana, color: episode.color ?? "yuzu", wordIDs: [], style: .episode)
+        queue = []
+        self.episode = episode
+        index = min(max(startAt, 0), max(episode.lines.count - 1, 0))
+        step = .rest
+        updateNowPlaying()
+        if autoplay { play() }
+    }
 
     func load(_ source: Source, words: [Word], startAt: Int = 0, autoplay: Bool = true) {
         stopLoop()
         self.source = source
+        episode = nil
         queue = words
         index = min(max(startAt, 0), max(words.count - 1, 0))
         step = .rest
@@ -138,7 +181,7 @@ final class PodcastPlayer {
     }
 
     func play() {
-        guard !queue.isEmpty else { return }
+        guard hasQueue else { return }
         idle?.cancel()
         idle = nil
         // The engine was let go while paused, or the output changed: this word starts again.
@@ -181,13 +224,20 @@ final class PodcastPlayer {
     func previous() { jump(to: index - 1) }
 
     func jump(to i: Int) {
-        guard !queue.isEmpty else { return }
+        guard hasQueue else { return }
         let wasPlaying = isPlaying
         stopLoop()
-        index = (i % queue.count + queue.count) % queue.count
+        index = (i % count + count) % count
         step = .rest
         updateNowPlaying()
         if wasPlaying { play() }
+    }
+
+    /// Says one line of the episode, from its start, and carries on from there. Also when paused.
+    func hear(line i: Int) {
+        guard episode != nil else { return }
+        jump(to: i)
+        play()
     }
 
     func setSleepTimer(minutes: Int?) {
@@ -202,6 +252,7 @@ final class PodcastPlayer {
         interrupted = false
         engine.shutdown()
         queue = []
+        episode = nil
         source = nil
         sleepEnd = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -216,6 +267,75 @@ final class PodcastPlayer {
     }
 
     private func startLoop() {
+        if episode == nil { startWordLoop() } else { startEpisodeLoop() }
+    }
+
+    /// How long nothing is said between two lines of an episode, and before it starts again.
+    static let lineGap = 0.6
+    static let roundGap = 2.5
+
+    /// An episode: one line after the other, each from its own recording, and at the end it stops
+    /// at the first line again (or goes round, when asked to).
+    private func startEpisodeLoop() {
+        loop = Task { [weak self] in
+            var ready: (index: Int, speed: Double, buffer: AVAudioPCMBuffer)?
+            while let self, !Task.isCancelled {
+                guard let episode = self.episode, let line = self.currentLine else { return }
+                let i = self.index
+                let speed = self.episodeSpeed
+                let buffer: AVAudioPCMBuffer?
+                if let ready, ready.index == i, ready.speed == speed {
+                    buffer = ready.buffer
+                } else {
+                    buffer = await self.buffer(for: line, speed: speed)
+                }
+                ready = nil
+                if Task.isCancelled { return }
+                let last = i == episode.lines.count - 1
+                let upcoming = last ? 0 : i + 1
+                // Get the next line ready while this one is said.
+                let prefetch = Task { await self.buffer(for: episode.lines[upcoming], speed: speed) }
+                self.step = .example
+                if let buffer {
+                    let heard = await self.engine.play(buffer)
+                    if !heard || Task.isCancelled {
+                        prefetch.cancel()
+                        return
+                    }
+                }
+                self.step = .rest
+                let over = last && !self.repeats
+                let timeUp = self.sleepEnd.map { Date.now >= $0 } ?? false
+                if over || timeUp {
+                    prefetch.cancel()
+                    if timeUp { self.sleepEnd = nil }
+                    self.index = upcoming
+                    self.loop = nil
+                    self.pause()
+                    return
+                }
+                let heard = await self.engine.play(self.engine.silence(last ? Self.roundGap : Self.lineGap))
+                if !heard || Task.isCancelled {
+                    prefetch.cancel()
+                    return
+                }
+                let next = await prefetch.value
+                // Skipped, closed or reloaded while the next line was being prepared: this loop is over.
+                if Task.isCancelled || self.episode?.id != episode.id { return }
+                if let next { ready = (upcoming, speed, next) }
+                self.index = upcoming
+                self.updateNowPlaying()
+            }
+        }
+    }
+
+    /// The recording of a line. Without one the voice on the phone reads it, so there is never a hole.
+    private func buffer(for line: EpisodeLine, speed: Double) async -> AVAudioPCMBuffer? {
+        if let recorded = await engine.recording(line.audio, rate: Float(speed)) { return recorded }
+        return await engine.render(line.text, voice: Voices.voice(.ja), lang: .ja, rate: Float(0.95 * speed), recordedRate: Float(speed))
+    }
+
+    private func startWordLoop() {
         loop = Task { [weak self] in
             var ready: (id: String, stamp: Int, parts: [(Step, AVAudioPCMBuffer)])?
             while let self, !Task.isCancelled {
@@ -324,11 +444,20 @@ final class PodcastPlayer {
     }
 
     private func updateNowPlaying() {
-        guard let word = current else { return }
+        let title: String
+        var artist = source?.title ?? "Kotoba"
+        if let episode, let line = currentLine {
+            title = line.kana
+            artist = Self.credit(line, in: episode)
+        } else if let word = current {
+            title = sentencesOnly ? (word.ex?.kana ?? word.kana) : "\(word.kana) · \(word.en)"
+        } else {
+            return
+        }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: sentencesOnly ? (word.ex?.kana ?? word.kana) : "\(word.kana) · \(word.en)",
-            MPMediaItemPropertyArtist: source?.title ?? "Kotoba",
-            MPMediaItemPropertyAlbumTitle: "Kotoba · \(index + 1) of \(queue.count)",
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyArtist: artist,
+            MPMediaItemPropertyAlbumTitle: "Kotoba · \(index + 1) of \(count)",
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
         ]
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused

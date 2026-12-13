@@ -75,3 +75,13 @@ extension Font {
 extension WordList {
     var palette: Palette { Palette.named(color) }
 }
+
+extension Episode {
+    var palette: Palette { Palette.named(color ?? "yuzu") }
+
+    /// A colour for each speaker, so who is talking shows without reading the name.
+    func palette(of speaker: String) -> Palette {
+        let all: [Palette] = [.sakura, .sky, .matcha, .lavender]
+        return all[place(of: speaker) % all.count]
+    }
+}

@@ -4,11 +4,17 @@ struct ListenView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
     @Environment(PodcastPlayer.self) private var player
+    @Environment(Speaker.self) private var speaker
+    @Environment(Router.self) private var router
 
     /// Japanese only: also sentences with one word that hasn't been met.
     @AppStorage("listen.oneNew") private var oneNew = false
-    /// The sentence whose meaning is uncovered, by the id of its word.
+    /// A conversation with its lines to read along. Off: by ear only, a line shows when it is asked for.
+    @AppStorage("listen.text") private var showText = true
+    /// The sentence whose meaning is uncovered, by the id of its word. For a conversation, by its line.
     @State private var meaning: String?
+    /// The line that was uncovered while the text is hidden.
+    @State private var uncovered: String?
 
     private var palette: Palette { Palette.named(player.source?.color ?? "lavender") }
 
@@ -17,7 +23,13 @@ struct ListenView: View {
         ScrollView {
             VStack(spacing: 18) {
                 topBar
-                if player.sentencesOnly {
+                if let episode = player.episode {
+                    lineCard(episode)
+                    controls
+                    episodeOptions
+                    readiness(episode)
+                    if showText { script(episode) }
+                } else if player.sentencesOnly {
                     sentenceCard
                     controls
                     sentenceOptions
@@ -48,15 +60,22 @@ struct ListenView: View {
     private var topBar: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(!player.hasQueue ? "Listen" : (player.sentencesOnly ? "Japanese only" : (player.mode == .sleep ? "Sleep mix" : "Chores mix")))
+                Text(heading)
                     .font(.rounded(30, .heavy))
                     .foregroundStyle(Theme.ink)
                 sourceMenu
             }
             Spacer()
-            Onigiri(size: 64, headphones: true, sleepy: player.mode == .sleep && !player.sentencesOnly)
+            Onigiri(size: 64, headphones: true, sleepy: player.mode == .sleep && player.isDrill)
         }
         .padding(.top, 12)
+    }
+
+    private var heading: String {
+        if let episode = player.episode { return episode.title }
+        if !player.hasQueue { return "Listen" }
+        if player.sentencesOnly { return "Japanese only" }
+        return player.mode == .sleep ? "Sleep mix" : "Chores mix"
     }
 
     private var sourceMenu: some View {
@@ -78,6 +97,13 @@ struct ListenView: View {
                 }
             }
             Divider()
+            if !content.episodes.isEmpty {
+                Menu("Conversations") {
+                    ForEach(content.episodes) { episode in
+                        Button(episode.title) { load(episode) }
+                    }
+                }
+            }
             Button("Japanese only", systemImage: "waveform") { loadSentences() }
                 .disabled(sentences.isEmpty)
             if player.hasQueue {
@@ -86,7 +112,7 @@ struct ListenView: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(player.sentencesOnly ? "Sentences" : (player.source?.title ?? "Choose words"))
+                Text(player.episode != nil ? "Conversation" : (player.sentencesOnly ? "Sentences" : (player.source?.title ?? "Choose words")))
                 Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
             }
             .font(.rounded(16, .bold))
@@ -199,6 +225,234 @@ struct ListenView: View {
         .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(.white))
     }
 
+    // MARK: Conversation
+
+    /// The line that is being said: who says it, the kana, and its meaning when asked for.
+    private func lineCard(_ episode: Episode) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text(episode.kana)
+                    .font(.kana(15))
+                    .foregroundStyle(palette.deep)
+                Spacer()
+                Chip(text: "\(player.index + 1) / \(episode.lines.count)", color: palette.deep, fill: palette.tint)
+                    .monospacedDigit()
+            }
+            if let line = player.currentLine {
+                let key = "\(episode.id):\(player.index)"
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        nameTag(line.who, in: episode)
+                        Spacer()
+                        Button {
+                            player.hear(line: player.index)
+                        } label: {
+                            Image(systemName: "arrow.counterclockwise")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(palette.deep)
+                                .frame(width: 36, height: 36)
+                                .background(Circle().fill(palette.tint))
+                        }
+                        .accessibilityLabel("Say this line again")
+                    }
+                    if showText || uncovered == key {
+                        Text(line.kana.inPhrases)
+                            .accessibilityLabel(line.kana)
+                            .font(.kana(22))
+                            .foregroundStyle(Theme.ink)
+                            .lineSpacing(7)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        // By ear: the line stays covered until it is asked for.
+                        Button {
+                            uncovered = key
+                        } label: {
+                            Capsule()
+                                .fill(palette.tint)
+                                .frame(width: CGFloat(min(line.kana.count * 12, 250)), height: 40)
+                                .overlay(Image(systemName: "eye").font(.system(size: 14, weight: .bold)).foregroundStyle(palette.deep))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Show this line")
+                    }
+                    Button {
+                        meaning = meaning == key ? nil : key
+                    } label: {
+                        if meaning == key {
+                            Text(line.en)
+                                .font(.rounded(16, .medium))
+                                .foregroundStyle(Theme.ink2)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Label("Meaning", systemImage: "eye")
+                                .font(.rounded(13, .bold))
+                                .foregroundStyle(palette.deep)
+                                .padding(.horizontal, 12)
+                                .frame(height: 32)
+                                .background(Capsule().fill(palette.tint))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(meaning == key ? line.en : "Show the meaning")
+                }
+                // Room for the longest line and its meaning, so the buttons below don't jump.
+                .frame(maxWidth: .infinity, minHeight: 236, alignment: .topLeading)
+                .id(key)
+                .transition(.opacity)
+            }
+            ThinBar(value: Double(player.index + 1) / Double(max(episode.lines.count, 1)), color: palette.fill, track: palette.tint)
+        }
+        .padding(22)
+        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(.white))
+    }
+
+    /// Who is speaking, in the speaker's own colour.
+    private func nameTag(_ who: String, in episode: Episode, small: Bool = false) -> some View {
+        let colors = episode.palette(of: who)
+        return Text(episode.speaker(who)?.name ?? who)
+            .font(.kana(small ? 12 : 14))
+            .foregroundStyle(colors.deep)
+            .padding(.horizontal, small ? 8 : 12)
+            .frame(height: small ? 24 : 30)
+            .background(Capsule().fill(colors.tint))
+    }
+
+    /// A conversation can be slowed down, go round, and be heard without its text.
+    private var episodeOptions: some View {
+        @Bindable var player = player
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Menu {
+                    Picker("Speed", selection: $player.episodeSpeed) {
+                        Text("Slow · 0.75×").tag(0.75)
+                        Text("Calm · 0.85×").tag(0.85)
+                        Text("As spoken · 1×").tag(1.0)
+                    }
+                } label: {
+                    optionChip(player.episodeSpeed == 1 ? "1×" : String(format: "%.2f×", player.episodeSpeed), symbol: "gauge.with.dots.needle.33percent")
+                }
+                .accessibilityLabel("Speed")
+                Button {
+                    player.repeats.toggle()
+                } label: {
+                    optionChip("Repeat", symbol: player.repeats ? "checkmark" : "repeat", on: player.repeats)
+                }
+                .accessibilityAddTraits(player.repeats ? .isSelected : [])
+                Button {
+                    showText.toggle()
+                    uncovered = nil
+                } label: {
+                    optionChip("Text", symbol: showText ? "checkmark" : "eye.slash", on: showText)
+                }
+                .accessibilityLabel("Show the text")
+                .accessibilityAddTraits(showText ? .isSelected : [])
+            }
+            if let about = player.episode?.about {
+                Text(about)
+                    .font(.rounded(14, .medium))
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Ready, or the words still to meet. It is never locked: this only says what to expect.
+    private func readiness(_ episode: Episode) -> some View {
+        let all = content.words(of: episode) { progress.isStarted($0) }
+        let toGo = content.words(all.filter { !progress.isStarted($0) })
+        let shown = toGo.prefix(6)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: toGo.isEmpty ? "checkmark.circle.fill" : "leaf.fill")
+                    .foregroundStyle(toGo.isEmpty ? Palette.matcha.fill : Palette.persimmon.fill)
+                Text(Self.readinessTitle(toGo.count))
+                    .font(.rounded(17, .bold))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+            }
+            Text(toGo.isEmpty
+                 ? "You have met all \(all.count) words in this conversation."
+                 : "of the \(all.count) words in this conversation. You can listen anyway.")
+                .font(.rounded(14, .medium))
+                .foregroundStyle(Theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            if !toGo.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(shown) { word in
+                        Button {
+                            speaker.say(word.speechText)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Text(word.kana).font(.kana(17)).foregroundStyle(Theme.ink)
+                                Text(word.en).font(.rounded(15, .medium)).foregroundStyle(Theme.ink2).lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: 40)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(word.kana), \(word.en)")
+                    }
+                    if toGo.count > shown.count {
+                        Text("and \(toGo.count - shown.count) more")
+                            .font(.rounded(14, .medium))
+                            .foregroundStyle(Theme.ink3)
+                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    }
+                }
+            }
+            Button {
+                router.open(.episodeWords(episode.id))
+            } label: {
+                Label(toGo.isEmpty ? "Its words" : (toGo.count == 1 ? "Practise this word" : "Practise these words"), systemImage: "square.grid.2x2")
+            }
+            .buttonStyle(PillButtonStyle(fill: palette.tint, text: palette.deep))
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
+    }
+
+    private static func readinessTitle(_ toGo: Int) -> String {
+        toGo == 0 ? "Ready" : (toGo == 1 ? "1 word to go" : "\(toGo) words to go")
+    }
+
+    /// Every line to read along. A tap says a line again and carries on from there.
+    private func script(_ episode: Episode) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(episode.lines.enumerated()), id: \.offset) { i, line in
+                Button {
+                    player.hear(line: i)
+                } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        nameTag(line.who, in: episode, small: true)
+                            .frame(width: 62, alignment: .leading)
+                        Text(line.kana.inPhrases)
+                            .font(.kana(15))
+                            .foregroundStyle(i == player.index ? Theme.ink : Theme.ink2)
+                            .lineSpacing(4)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 3)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(i == player.index ? palette.tint : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(episode.speaker(line.who)?.name ?? ""): \(line.kana)")
+                .accessibilityHint("Says this line again")
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
+    }
+
     /// Japanese only has no speed and no pause to set: a timer, and how strict "words you have met" is.
     private var sentenceOptions: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -258,7 +512,7 @@ struct ListenView: View {
 
     private var controls: some View {
         HStack(spacing: 28) {
-            roundButton("backward.fill", label: player.sentencesOnly ? "Previous sentence" : "Previous word", size: 56) { player.previous() }
+            roundButton("backward.fill", label: "Previous \(unit)", size: 56) { player.previous() }
             Button {
                 player.toggle()
             } label: {
@@ -270,9 +524,14 @@ struct ListenView: View {
                     .shadow(color: Theme.ube.opacity(0.3), radius: 10, y: 5)
             }
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-            roundButton("forward.fill", label: player.sentencesOnly ? "Next sentence" : "Next word", size: 56) { player.next() }
+            roundButton("forward.fill", label: "Next \(unit)", size: 56) { player.next() }
         }
         .padding(.vertical, 4)
+    }
+
+    /// What the arrows step through.
+    private var unit: String {
+        player.episode != nil ? "line" : (player.sentencesOnly ? "sentence" : "word")
     }
 
     private func roundButton(_ symbol: String, label: String, size: CGFloat, action: @escaping () -> Void) -> some View {
@@ -378,17 +637,65 @@ struct ListenView: View {
             if let first = content.n5Lists.first {
                 sourceButton("A whole list", detail: "e.g. \(first.title), or pick one above", picture: first.emoji ?? "📚", palette: first.palette) { load(first) }
             }
-            Text("Or Japanese only: example sentences at normal speed, made of words you have met.")
+            Text("Or Japanese only, at normal speed: a conversation, or example sentences made of words you have met.")
                 .font(.rounded(16, .medium))
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
+            ForEach(content.episodes) { episode in
+                episodeButton(episode)
+            }
             let count = sentences.count
             sourceButton("Japanese only", detail: count == 0 ? "no sentence yet, it needs more words" : "\(count) \(count == 1 ? "sentence" : "sentences") · about \(Self.minutes(count)) min", picture: "🎧", palette: .sky) { loadSentences() }
                 .disabled(count == 0)
                 .opacity(count == 0 ? 0.5 : 1)
         }
         .padding(.top, 6)
+    }
+
+    /// A conversation on the shelf: its name, whether he is ready for it, and how long it is.
+    private func episodeButton(_ episode: Episode) -> some View {
+        let toGo = content.wordsToGo(for: episode) { progress.isStarted($0) }.count
+        let mark = toGo == 0 ? Palette.matcha.deep : Palette.persimmon.deep
+        return Button {
+            load(episode)
+        } label: {
+            HStack(spacing: 14) {
+                Text(episode.emoji ?? "💬")
+                    .font(.system(size: 26))
+                    .frame(width: 48, height: 48)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(episode.palette.tint))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(episode.title).font(.rounded(17, .bold)).foregroundStyle(Theme.ink)
+                        Text(episode.kana).font(.kana(13)).foregroundStyle(Theme.ink3).lineLimit(1)
+                    }
+                    HStack(spacing: 5) {
+                        if toGo == 0 {
+                            Image(systemName: "checkmark.circle.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.matcha.fill)
+                        }
+                        Text(Self.readinessTitle(toGo)).font(.rounded(14, .bold)).foregroundStyle(mark)
+                        Text("· " + Self.length(episode)).font(.rounded(14, .medium)).foregroundStyle(Theme.ink2).lineLimit(1)
+                    }
+                }
+                Spacer()
+                Image(systemName: "play.fill").foregroundStyle(Theme.ube)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(.white))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "24 lines · 1½ min": the minutes to the nearest half, once every line is recorded.
+    private static func length(_ episode: Episode) -> String {
+        let lines = "\(episode.lines.count) lines"
+        guard let seconds = episode.seconds else { return lines }
+        let halves = max(Int((Double(seconds) / 30).rounded()), 1)
+        let minutes = halves / 2 == 0 ? "½" : "\(halves / 2)" + (halves % 2 == 1 ? "½" : "")
+        return "\(lines) · \(minutes) min"
     }
 
     private func sourceButton(_ title: String, detail: String, picture: String, palette: Palette, action: @escaping () -> Void) -> some View {
@@ -450,6 +757,12 @@ struct ListenView: View {
     private func load(_ list: WordList) {
         let words = content.words(in: list)
         player.load(.init(title: list.title, kana: list.kana, color: list.color, wordIDs: list.words), words: words)
+    }
+
+    private func load(_ episode: Episode) {
+        meaning = nil
+        uncovered = nil
+        player.load(episode)
     }
 
     /// The words whose sentence can be followed: every word in it has been met, or all but one.

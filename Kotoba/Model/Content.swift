@@ -13,15 +13,8 @@ struct Example: Codable, Hashable {
     /// How many of its words are in none of the lists. Nil for none.
     var outside: Int?
 
-    /// The kana for a few big lines: a line may only end at a space between phrases or after a comma,
-    /// never inside a word. A piece too long for one line is left to break where it has to.
-    var kanaInPhrases: String {
-        kana.split(separator: " ").map { phrase in
-            phrase.split(separator: "、", omittingEmptySubsequences: false).map { piece in
-                piece.count > 11 ? String(piece) : piece.map(String.init).joined(separator: "\u{2060}")
-            }.joined(separator: "、")
-        }.joined(separator: " ")
-    }
+    /// The kana for a few big lines, see `String.inPhrases`.
+    var kanaInPhrases: String { kana.inPhrases }
 
     /// How many words of the sentence haven't been met. A word outside the lists always counts.
     /// Nil when it isn't known which words the sentence uses.
@@ -29,6 +22,73 @@ struct Example: Codable, Hashable {
         guard let needs else { return nil }
         return (outside ?? 0) + needs.filter { alternatives in !alternatives.contains(where: met) }.count
     }
+}
+
+extension String {
+    /// Kana with spaces between phrases, for a few big lines: a line may only end at a space between
+    /// phrases or after a comma or a full stop, never inside a word. A piece too long for one line is
+    /// left to break where it has to.
+    var inPhrases: String {
+        split(separator: " ").map { phrase in
+            var pieces: [String] = []
+            var piece = ""
+            for character in phrase {
+                piece.append(character)
+                if character == "、" || character == "。" {
+                    pieces.append(piece)
+                    piece = ""
+                }
+            }
+            if !piece.isEmpty { pieces.append(piece) }
+            return pieces.map { $0.count > 11 ? $0 : $0.map(String.init).joined(separator: "\u{2060}") }.joined()
+        }.joined(separator: " ")
+    }
+}
+
+/// One line of a listening episode, said by one speaker.
+struct EpisodeLine: Codable, Hashable {
+    /// The speaker's letter in the episode's file.
+    let who: String
+    /// Normal mixed script, as the voice read it.
+    let text: String
+    /// Kana with spaces between phrases, for reading.
+    let kana: String
+    let en: String
+    /// The name of its recording in the app, without ".mp3".
+    let audio: String
+}
+
+struct EpisodeSpeaker: Codable, Hashable {
+    let id: String
+    /// In kana.
+    let name: String
+    /// Who it is, in English.
+    var en: String?
+}
+
+/// Something longer to listen to in Japanese only: a conversation, one recording per line
+/// (Data/episodes). It is never locked. The app only says whether every word in it has been met.
+struct Episode: Codable, Identifiable, Hashable {
+    let id: String
+    let title: String
+    let kana: String
+    var about: String?
+    var emoji: String?
+    var color: String?
+    let speakers: [EpisodeSpeaker]
+    let lines: [EpisodeLine]
+    /// The words of the app it uses, as for an example sentence: each is a list of alternatives.
+    /// Nil when that hasn't been worked out.
+    var needs: [[String]]?
+    /// How many of its words are in none of the lists. Nil for none.
+    var outside: Int?
+    /// How long it plays at the speakers' own pace. Nil until every line is recorded.
+    var seconds: Int?
+
+    func speaker(_ id: String) -> EpisodeSpeaker? { speakers.first { $0.id == id } }
+
+    /// Where a speaker comes in the episode, for a colour of their own.
+    func place(of id: String) -> Int { speakers.firstIndex { $0.id == id } ?? 0 }
 }
 
 /// A word that shows a kanji in use, on the kanji's sheet.
@@ -146,6 +206,7 @@ private struct ContentFile: Codable {
     let words: [Word]
     /// Old word id → new id, for words whose kana or kanji changed (Data/renamed.tsv).
     var renamed: [String: String]?
+    var episodes: [Episode]?
 }
 
 /// The bundled word lists. Read-only; progress lives in `ProgressStore`.
@@ -167,6 +228,10 @@ final class Content {
     let beyondPath: [WordGroup]
     /// Every word of the word lists once, N5 and beyond. Kanji aren't in here.
     let wordIDs: [String]
+    /// The listening episodes, in the order they were written for.
+    let episodes: [Episode]
+    /// Where each word comes on the way through the lists: round 1 of every list, round 2, round 3, the rest.
+    let learningPlace: [String: Int]
 
     init() {
         let url = Bundle.main.url(forResource: "content", withExtension: "json")
@@ -178,6 +243,7 @@ final class Content {
         }
         lists = file.lists
         renamed = file.renamed ?? [:]
+        episodes = file.episodes ?? []
         wordsByID = Dictionary(file.words.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
         var seen = Set<String>()
@@ -216,6 +282,9 @@ final class Content {
         beyondPath = (n5 + more).flatMap { list in (groups[list.id] ?? []).filter { $0.stage == nil } }
         var all = Set<String>()
         wordIDs = (n5 + more).flatMap(\.words).filter { all.insert($0).inserted }
+        var place: [String: Int] = [:]
+        for id in (self.path + beyondPath).flatMap(\.ids) where place[id] == nil { place[id] = place.count }
+        learningPlace = place
     }
 
     var n5Lists: [WordList] { lists.filter { $0.section == "n5" } }
@@ -230,6 +299,22 @@ final class Content {
 
     func words(_ ids: some Sequence<String>) -> [Word] {
         ids.compactMap { wordsByID[$0] }
+    }
+
+    /// The words an episode uses, each once, in the order of the lists. Of words that sound the same
+    /// (私 as わたし or わたくし) it is the one that has been met, else the one that comes first on the
+    /// way through the lists. A kanji that stands for a word comes last.
+    func words(of episode: Episode, met: (String) -> Bool) -> [String] {
+        let chosen = Set((episode.needs ?? []).compactMap { alternatives in
+            alternatives.first(where: met)
+                ?? alternatives.min { (learningPlace[$0] ?? .max) < (learningPlace[$1] ?? .max) }
+        })
+        return (wordIDs + kanjiLists.flatMap(\.words)).filter(chosen.contains)
+    }
+
+    /// The words of an episode that haven't been met. None left: ready to listen.
+    func wordsToGo(for episode: Episode, met: (String) -> Bool) -> [String] {
+        words(of: episode, met: met).filter { !met($0) }
     }
 
     /// The words whose example sentence can be followed by ear, in list order: at most `slack` of the

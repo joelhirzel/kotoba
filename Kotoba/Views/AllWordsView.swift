@@ -6,6 +6,9 @@ import SwiftUI
 ///
 /// The words on the page are fixed when the filter, the order or the list is chosen. They don't
 /// change while he practises, so no row moves or disappears under his finger.
+///
+/// With an episode it is the same page for the words of that conversation only, opened on the
+/// ones he hasn't met: a swipe plants a word, and with the last one the episode is ready.
 struct AllWordsView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
@@ -13,10 +16,14 @@ struct AllWordsView: View {
     @Environment(Speaker.self) private var speaker
     @Environment(Router.self) private var router
 
+    /// The listening episode whose words are shown. Nil for every word.
+    private let episodeID: String?
+
     @AppStorage("list.facing") private var facing: Facing = .japanese
     @AppStorage("list.sound") private var sound = true
-    @AppStorage("book.filter") private var filter: WordFilter = .all
-    @AppStorage("book.sort") private var sort: WordSort = .list
+    /// An episode's page keeps its own filter and order, so the All words page stays as he left it.
+    @AppStorage private var filter: WordFilter
+    @AppStorage private var sort: WordSort
     /// One list, or every word list when empty.
     @AppStorage("book.list") private var listID = ""
     @State private var pass = Pass()
@@ -25,7 +32,14 @@ struct AllWordsView: View {
     @State private var detail: Word?
     @State private var rounds = 0
 
-    private let palette = Palette.lavender
+    init(episodeID: String? = nil) {
+        self.episodeID = episodeID
+        _filter = AppStorage(wrappedValue: .all, episodeID == nil ? "book.filter" : "episode.filter")
+        _sort = AppStorage(wrappedValue: .list, episodeID == nil ? "book.sort" : "episode.sort")
+    }
+
+    private var episode: Episode? { episodeID.flatMap { id in content.episodes.first { $0.id == id } } }
+    private var palette: Palette { episode?.palette ?? .lavender }
 
     /// A run of words under one title: a list in list order, everything in the other orders.
     private struct Part: Identifiable {
@@ -82,7 +96,7 @@ struct AllWordsView: View {
             }
             .ignoresSafeArea()
         }
-        .navigationTitle("All words")
+        .navigationTitle(episode?.title ?? "All words")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // The big title in the header is enough.
@@ -115,7 +129,18 @@ struct AllWordsView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: rounds)
         .onAppear {
             if facing == .open { facing = .japanese }
-            if parts == nil { rebuild() }
+            guard parts == nil else { return }
+            if let episode {
+                // Opened for the words still to meet. With none left, for all of them.
+                let toGo = content.wordsToGo(for: episode) { progress.isStarted($0) }
+                let start: WordFilter = toGo.isEmpty ? .all : .fresh
+                // Changing them rebuilds the page. Unchanged, nothing does: build it here.
+                if filter == start, sort == .list { rebuild() }
+                filter = start
+                sort = .list
+            } else {
+                rebuild()
+            }
         }
         .onChange(of: filter) { rebuild() }
         .onChange(of: sort) { rebuild() }
@@ -127,12 +152,15 @@ struct AllWordsView: View {
 
     /// The chosen list. Nil for every word list, and for a list that is gone.
     private var list: WordList? {
-        guard let list = content.list(listID), list.section != "kanji" else { return nil }
+        guard episode == nil, let list = content.list(listID), list.section != "kanji" else { return nil }
         return list
     }
 
     /// The words the filter chooses from, in the order of the lists.
-    private var scope: [String] { list?.words ?? content.wordIDs }
+    private var scope: [String] {
+        if let episode { return content.words(of: episode) { progress.isStarted($0) } }
+        return list?.words ?? content.wordIDs
+    }
 
     private var shownIDs: [String] { (parts ?? []).flatMap { $0.groups.flatMap(\.ids) } }
 
@@ -174,10 +202,10 @@ struct AllWordsView: View {
         let hard = counts[.hard] ?? 0
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("All words")
+                Text(episode?.title ?? "All words")
                     .font(.rounded(32, .heavy))
                     .foregroundStyle(Theme.ink)
-                Text("ぜんぶの ことば")
+                Text(episode.map { "\($0.kana)の ことば" } ?? "ぜんぶの ことば")
                     .font(.kana(18))
                     .foregroundStyle(palette.deep)
                 Text("\(total) words · \(started) started · \(hard) hard")
@@ -195,7 +223,7 @@ struct AllWordsView: View {
                 .padding(.top, 8)
             }
             Spacer(minLength: 12)
-            Text("🗂️")
+            Text(episode?.emoji ?? "🗂️")
                 .font(.system(size: 54))
                 .rotationEffect(.degrees(6))
                 .frame(width: 96, height: 96)
@@ -226,22 +254,8 @@ struct AllWordsView: View {
                 .padding(.horizontal, 16)
             }
             HStack(spacing: 8) {
-                Menu {
-                    Picker("List", selection: $listID) {
-                        Text("All lists").tag("")
-                        Section("N5 topics") {
-                            ForEach(content.n5Lists) { Text($0.title).tag($0.id) }
-                        }
-                        if !content.moreLists.isEmpty {
-                            Section("More topics") {
-                                ForEach(content.moreLists) { Text($0.title).tag($0.id) }
-                            }
-                        }
-                    }
-                } label: {
-                    menuLabel(list?.title ?? "All lists", symbol: "square.grid.2x2")
-                }
-                .accessibilityLabel("List: \(list?.title ?? "all lists")")
+                // An episode's words are few: no list to choose.
+                if episode == nil { listMenu }
                 Menu {
                     Picker("Order", selection: $sort) {
                         ForEach(WordSort.allCases) { Text($0.title).tag($0) }
@@ -261,6 +275,25 @@ struct AllWordsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 8)
+    }
+
+    private var listMenu: some View {
+        Menu {
+            Picker("List", selection: $listID) {
+                Text("All lists").tag("")
+                Section("N5 topics") {
+                    ForEach(content.n5Lists) { Text($0.title).tag($0.id) }
+                }
+                if !content.moreLists.isEmpty {
+                    Section("More topics") {
+                        ForEach(content.moreLists) { Text($0.title).tag($0.id) }
+                    }
+                }
+            }
+        } label: {
+            menuLabel(list?.title ?? "All lists", symbol: "square.grid.2x2")
+        }
+        .accessibilityLabel("List: \(list?.title ?? "all lists")")
     }
 
     private func chip(_ f: WordFilter, count: Int) -> some View {
@@ -300,7 +333,9 @@ struct AllWordsView: View {
         case .hard: return "\(words) missed twice or more in review and not a bud again yet."
         case .small: return "\(words): seeds, sprouts and young plants."
         case .grown: return "\(words): buds, flowers and full blooms."
-        case .fresh: return "\(words) you haven't met. A swipe plants one."
+        case .fresh: return episode == nil
+            ? "\(words) you haven't met. A swipe plants one."
+            : "\(words) of this conversation you haven't met. A swipe plants one, and with the last one it is ready."
         case .all: return words + "."
         }
     }
@@ -377,7 +412,7 @@ struct AllWordsView: View {
         case .hard: "No hard words here. A word lands on this page when you miss it twice in review, and leaves when it is a bud again."
         case .small: "No seeds or sprouts here."
         case .grown: "No buds or flowers here yet. A word is a bud after three reviews in a row that you knew."
-        case .fresh: "You have met every word here."
+        case .fresh: episode == nil ? "You have met every word here." : "You have met every word of this conversation. It is ready to listen to."
         case .all: "No words here."
         }
     }
@@ -409,8 +444,11 @@ struct AllWordsView: View {
     private func listen(_ ids: [String]) {
         let words = content.words(ids)
         guard !words.isEmpty else { return }
-        let title = filter == .all ? (list?.title ?? "All words") : "\(filter.title) · \(list?.title ?? "all lists")"
-        player.load(.init(title: title, kana: filter.kana, color: "lavender", wordIDs: ids), words: words)
+        let place = episode?.title ?? list?.title
+        let title = filter == .all ? (place ?? "All words") : "\(filter.title) · \(place ?? "all lists")"
+        player.load(.init(title: title, kana: filter.kana, color: episode?.color ?? "lavender", wordIDs: ids), words: words)
+        // Opened from the Listen tab, this page lies on top of the player: go back to it.
+        router.listenPath = []
         router.tab = .listen
     }
 }

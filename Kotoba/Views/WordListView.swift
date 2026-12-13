@@ -52,8 +52,8 @@ struct WordListView: View {
                     VStack(spacing: 0) {
                         if hintAtOpen ?? (progress.startedCount < 30) {
                             Text(kanji
-                                 ? "Tap a hidden side to peek. Swipe right if you knew it, left if you missed it. Tap an open kanji for words that use it."
-                                 : "Tap a hidden word to peek. Swipe right if you knew it, left if you missed it. Tap an open word for its example sentence.")
+                                 ? "Tap a hidden side to peek. Swipe right if you knew it, left if you missed it. On an open row, tap the kanji to hear it and the right side for words that use it."
+                                 : "Tap a hidden word to peek. Swipe right if you knew it, left if you missed it. On an open word, tap the Japanese to hear it and the English for its example sentence.")
                                 .font(.rounded(13, .medium))
                                 .foregroundStyle(Theme.ink3)
                                 .frame(maxWidth: .infinity, alignment: .leading)

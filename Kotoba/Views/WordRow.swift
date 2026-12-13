@@ -151,9 +151,11 @@ final class Pass {
 /// One word: Japanese on the left, English on the right.
 /// A kanji: the character on the left, its readings and meaning on the right.
 /// Tap to peek, swipe right for "knew it", swipe left for "missed it".
+/// On an open row, a tap on the Japanese says the word and a tap on the English opens its sheet.
 /// Every row has the same height, whatever is hidden or shown, so words keep their place.
 struct WordRow: View {
     @Environment(ProgressStore.self) private var progress
+    @Environment(Speaker.self) private var speaker
 
     let word: Word
     let palette: Palette
@@ -161,9 +163,13 @@ struct WordRow: View {
     /// Nil shows both sides.
     let way: Way?
     let pass: Pass
+    /// A few characters under the plant, on the All words page: how often the word was missed, or days.
+    var note: String?
+    /// The note is a warning (misses) rather than a plain number.
+    var noteWarns = false
     /// Called when the hidden side is uncovered, by a tap or by marking.
     var onReveal: (Word) -> Void = { _ in }
-    /// Called when an uncovered word is tapped.
+    /// Called when the English side of an uncovered word is tapped.
     var onDetail: (Word) -> Void = { _ in }
 
     static let height: CGFloat = 58
@@ -173,16 +179,20 @@ struct WordRow: View {
     private static let trigger: CGFloat = 56
 
     @State private var drag: CGFloat = 0
+    /// The row's width, to tell a tap on the Japanese from a tap on the English.
+    @State private var width: CGFloat = 0
 
     var body: some View {
         let hidden: Side? = pass.isOpen(word.id) ? nil : way?.hides
+        // While the word is being said its Japanese takes the list's colour: the tap was heard.
+        let ink = speaker.speakingText == word.speechText ? palette.deep : Theme.ink
         HStack(spacing: 10) {
             indicator
             if word.isKanji {
                 cell(covered: hidden == .japanese, length: 44, width: Self.kanjiWidth) {
                     Text(word.kanji ?? "")
                         .font(.kana(30))
-                        .foregroundStyle(Theme.ink)
+                        .foregroundStyle(ink)
                 }
                 cell(covered: hidden == .english, length: max(word.kana.count * 13, word.en.count * 7)) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -198,7 +208,7 @@ struct WordRow: View {
                 }
             } else {
                 cell(covered: hidden == .japanese, length: word.kana.count * 17) {
-                    japanese(level: progress.topLevel(word.id))
+                    japanese(level: progress.topLevel(word.id), ink: ink)
                 }
                 cell(covered: hidden == .english, length: word.en.count * 7) {
                     Text(word.en)
@@ -209,6 +219,17 @@ struct WordRow: View {
                 }
             }
             WordPlant(understand: progress.level(word.id, .understand), say: progress.level(word.id, .say), size: 24)
+                // Below the plant, without taking any width or height from the row.
+                .overlay(alignment: .bottom) {
+                    if let note {
+                        Text(note)
+                            .font(.rounded(10, .heavy))
+                            .monospacedDigit()
+                            .foregroundStyle(noteWarns ? Theme.missed : Theme.ink3)
+                            .fixedSize()
+                            .offset(y: 13)
+                    }
+                }
         }
         .padding(.leading, 10)
         .padding(.trailing, 14)
@@ -218,10 +239,13 @@ struct WordRow: View {
         .background { swipeBackground }
         .clipped()
         .contentShape(Rectangle())
-        .onTapGesture {
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onTapGesture { point in
             if hidden != nil {
                 pass.reveal(word.id)
                 onReveal(word)
+            } else if point.x < englishStart {
+                hear()
             } else {
                 onDetail(word)
             }
@@ -243,6 +267,25 @@ struct WordRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Knew it") { mark(true) }
         .accessibilityAction(named: "Missed it") { mark(false) }
+        .accessibilityAction(named: "Say it") { hear() }
+        .accessibilityAction(named: "Example and details") { onDetail(word) }
+    }
+
+    /// Where the English side begins: the middle of the gap between the two cells.
+    /// Left of it a tap says the word, from there on it opens the sheet.
+    private var englishStart: CGFloat {
+        // Before the cells: the row's padding, the indicator and one gap.
+        let japaneseStart: CGFloat = 10 + 14 + 10
+        if word.isKanji { return japaneseStart + Self.kanjiWidth + 5 }
+        guard width > 0 else { return 180 }
+        // After the cells: a gap, the plant and the row's padding. The two cells share the rest.
+        let cells = width - japaneseStart - 10 - (10 + 24 + 14)
+        return japaneseStart + cells / 2 + 5
+    }
+
+    /// Says the word. The podcast makes room by itself (`Speaker.willSpeak`).
+    private func hear() {
+        speaker.say(word.speechText)
     }
 
     /// Swiping right says "knew it", left "missed it". The other way changes the answer, the same way again takes it back.
@@ -305,18 +348,18 @@ struct WordRow: View {
     }
 
     /// Kana first; kanji join in once the word has grown far enough.
-    @ViewBuilder private func japanese(level: Int?) -> some View {
+    @ViewBuilder private func japanese(level: Int?, ink: Color) -> some View {
         let lvl = level ?? -1
         if word.hasKanji, let kanji = word.kanji, lvl >= 5 {
             VStack(alignment: .leading, spacing: 1) {
                 Text(word.kana).font(.kana(11)).foregroundStyle(Theme.ink2)
-                Text(kanji).font(.kana(19)).foregroundStyle(Theme.ink)
+                Text(kanji).font(.kana(19)).foregroundStyle(ink)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.6)
         } else if word.hasKanji, let kanji = word.kanji, lvl >= ProgressStore.kanjiLevel {
             VStack(alignment: .leading, spacing: 1) {
-                Text(word.kana).font(.kana(19)).foregroundStyle(Theme.ink)
+                Text(word.kana).font(.kana(19)).foregroundStyle(ink)
                 Text(kanji).font(.kana(12)).foregroundStyle(Theme.ink2)
             }
             .lineLimit(1)
@@ -324,7 +367,7 @@ struct WordRow: View {
         } else {
             Text(word.kana)
                 .font(.kana(19))
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(ink)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
         }

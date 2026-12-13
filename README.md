@@ -1,6 +1,6 @@
 # Kotoba
 
-A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bottom lists, with spaced review inside the lists, example sentences on demand and a podcast mode for chores and falling asleep.
+A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bottom lists, with spaced review inside the lists, example sentences on demand, one page of all words to sort by what is hard, and a podcast mode for chores, falling asleep and Japanese-only listening.
 
 ## Install on the iPhone
 
@@ -13,10 +13,10 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | Path | What |
 |---|---|
 | `Kotoba/App` | App entry, tabs, navigation |
-| `Kotoba/Model` | Word lists (`Content`), progress and spaced review (`ProgressStore`), the goal date (`Goal`) |
+| `Kotoba/Model` | Word lists (`Content`), progress and spaced review (`ProgressStore`), the goal date (`Goal`), filters and orders of All words (`WordBook`) |
 | `Kotoba/Audio` | Voices, tap-to-play (`Speaker`), the podcast loop (`PodcastPlayer`, `AudioEngine`) |
 | `Kotoba/Design` | Colours, fonts, the onigiri, small components, the garden picture (`GardenScene.swift`) |
-| `Kotoba/Views` | Today, Lists, a list, today's review, Review ahead, Garden, Listen, Settings |
+| `Kotoba/Views` | Today, Lists, a list, All words, today's review, Review ahead, Garden, Listen, Settings |
 | `Kotoba/Resources/content.json` | Generated word data. Don't edit by hand |
 | `Data/lists.tsv` | The 28 N5 lists |
 | `Data/n5/*.tsv` | N5 words with example sentences |
@@ -29,7 +29,9 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | `Data/more_topics.tsv` | The extra topic lists ("More topics") for words that fit no N5 list |
 | `Data/extra_meanings.tsv` | Better English meanings where the extra word list is cut off or misleading |
 | `Data/renamed.tsv` | Old word id → new id, so corrected words keep their progress. Also merges an extra word into the N5 word it repeats in another spelling |
+| `Data/sentence_words.json` | Generated: the words each example sentence uses. Don't edit by hand |
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
+| `Tools/sentence_words.py` | Works out `Data/sentence_words.json`, then runs the build |
 
 ## Changing words
 
@@ -40,6 +42,18 @@ python3 Tools/build_content.py
 ```
 
 It prints the word count per list and round, and any problems (duplicates, kanji in kana fields, N5 words without a round, extra words without a reading or without a topic).
+
+After adding or changing a word or an example sentence, also run the sentence tool. It works out which words each sentence uses, for "Japanese only" in Listen, and runs the build itself. It needs a Japanese word splitter that nothing else here needs:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install fugashi unidic-lite
+```
+
+```bash
+.venv/bin/python Tools/sentence_words.py
+```
+
+The build says when a sentence has no word list yet. Until the tool has run, that sentence is left out of Japanese only and everything else works.
 
 The picture and colour of each list are set at the top of `Tools/build_content.py` (`EMOJI`, `N5_ORDER`, `MORE_STYLE`).
 
@@ -76,7 +90,8 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
   - Eye: hide everything again, or show everything when all is hidden.
   - More (…): say words aloud, listen to the list, mark the rest as already known.
 - Tap a hidden word to peek. Swipe the row right if you knew it, left if you missed it, also without peeking. A swipe the other way changes the answer, the same way again takes it back.
-- Tap an open word for its example sentence, its kanji and its level in each direction.
+- On an open word, tap the Japanese side to hear it. The word takes the list's colour while it is said.
+- Tap the English side for its card: example sentence, kanji, and for each direction the level, the next review, how often it was reviewed and missed, and when it was last seen.
 - Each word is learned in two ways, and each way has its own level and due date:
   - あ → A (see the Japanese, guess the English) is the left side of the word's plant.
   - A → あ (see the English, guess the Japanese) is the right side.
@@ -103,6 +118,29 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - Kanji appear next to the kana once either side is a flower.
 - The plant is drawn in `WordPlant` (`Kotoba/Design/Components.swift`). The rules are in `ProgressStore.mark`.
 
+## All words
+
+- Lists › All words is one page with every word of every list, to find what doesn't stick and practise only that.
+- Filters, each with its count: All, Hard, Seeds & sprouts, Buds & flowers, Not started. A second menu narrows the page to one list.
+- Hard: missed twice or more in review in one direction, and that direction is not a bud again yet. A word leaves Hard by growing back to a bud.
+- Orders: List order, Most missed, Longest not seen, Due soonest. Words that aren't started always come last, in list order.
+- A small note under the plant says why a word is where it is: 3× (missed three times), 12d (not seen for 12 days), due or 3d (days until the next review).
+- Rows work as in a list: tap to peek, swipe right or left, groups of ten with "Missed" and "All". It is practice, so it plants seeds and never grows or shrinks a plant.
+- The words on the page are picked when it opens and when a filter, list or order changes. During practice no row moves or disappears.
+- "Listen to these" plays the words on the page in Listen.
+- Nothing new is saved for this: the counts are the `reviews`, `lapses` and `last` that `progress.json` already holds for each word and direction. Only reviews count, so numbers start from the reviews already done.
+- The rules are in `WordBook` and `ProgressStore.records`, the page is `AllWordsView`.
+
+## Listen
+
+- The drill: English first, a moment to answer, then the Japanese twice, with the example sentence if "Examples" is on. Two modes, Chores and Sleep. Sources: today's words, everything started, one list, or the words of the All words page.
+- Japanese only: the recorded example sentences at the speaker's own speed, no English, shuffled, and shuffled again each time round. The card shows the sentence in kana, and "Meaning" uncovers the English.
+- A sentence plays only when every word in it has been met, in either direction. A word counts as met once it has a plant. Particles and endings (です, ます, て, の) are taken as known.
+- "One new word" also lets in sentences with one word that hasn't been met.
+- A word that is in no list keeps its sentence out for good (147 of the 1,369 sentences), unless "One new word" is on and it is the only one. A word written with a single kanji that is in no word list, such as 日 for day, counts as met once that kanji is started in the kanji list.
+- How many sentences play grows with the lists. Going through the N5 words in learning order: 134 sentences after 300 words, 306 after 500, 732 after all 814. About 3.4 seconds a sentence, so 134 sentences are about 8 minutes.
+- The words of each sentence come from `Tools/sentence_words.py` (`needs` and `outside` of an example in `content.json`). The choice is `Content.followable`, the playing is `PodcastPlayer` (`Style.sentences`).
+
 ## Finishing by a date
 
 - Settings › Goal: a date, and which words count (the 814 N5 words, or all 1,369 words of the word lists; kanji aren't counted).
@@ -127,8 +165,8 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - Lists › Kanji › N5 kanji holds the 103 kanji usually given for N5, in fixed groups of ten: numbers, money and weekdays, time, position, directions and people, body and nature, describing words, study, verbs, town.
 - A row shows the character on the left, its readings and meaning on the right. Readings are in hiragana, with the ending that follows the kanji in brackets: た(べる).
 - Directions: 字 → A (see the kanji, guess reading and meaning) is the left side of the plant, A → 字 (see reading and meaning, recall the kanji) the right side. Practice, levels, due dates and Today work as for words.
-- Tap an open kanji for up to three words that use it. They are words from the word lists, so a tap plays their recording.
-- Kanji are not part of the three rounds and never play in Listen.
+- On an open row, tap the kanji to hear it, and the reading side for up to three words that use it. They are words from the word lists, so a tap plays their recording.
+- Kanji are not part of the three rounds, are not on the All words page and never play in Listen.
 - To change one: edit `Data/kanji_n5.tsv` and run `python3 Tools/build_content.py`. Example words are named by their written form and must be words of the app. The script says so when one isn't.
 - The rows are drawn in `WordRow` and `WordDetail` (`word.isKanji`).
 

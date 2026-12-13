@@ -30,6 +30,7 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | `Data/extra_meanings.tsv` | Better English meanings where the extra word list is cut off or misleading |
 | `Data/renamed.tsv` | Old word id → new id, so corrected words keep their progress. Also merges an extra word into the N5 word it repeats in another spelling |
 | `Data/sentence_words.json` | Generated: the words each example sentence uses. Don't edit by hand |
+| `Data/episodes/` | Scripts of longer listening conversations, one file each: who speaks, the text for the voice, kana, English. Episode 1 is written and has no audio yet, and the app doesn't show episodes yet |
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
 | `Tools/sentence_words.py` | Works out `Data/sentence_words.json`, then runs the build |
 
@@ -135,10 +136,10 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 
 - The drill: English first, a moment to answer, then the Japanese twice, with the example sentence if "Examples" is on. Two modes, Chores and Sleep. Sources: today's words, everything started, one list, or the words of the All words page.
 - Japanese only: the recorded example sentences at the speaker's own speed, no English, shuffled, and shuffled again each time round. The card shows the sentence in kana, and "Meaning" uncovers the English.
-- A sentence plays only when every word in it has been met, in either direction. A word counts as met once it has a plant. Particles and endings (です, ます, て, の) are taken as known.
+- A sentence plays only when every word in it has been met, in either direction. A word counts as met once it has a plant. Particles and endings (です, ます, て, の, the いる of 住んでいる, the ください of 見てください) are taken as known. A counter after a number (the 時 of 六時) is only a word when the app has it with that reading (円, 歳).
 - "One new word" also lets in sentences with one word that hasn't been met.
 - A word that is in no list keeps its sentence out for good (147 of the 1,369 sentences), unless "One new word" is on and it is the only one. A word written with a single kanji that is in no word list, such as 日 for day, counts as met once that kanji is started in the kanji list.
-- How many sentences play grows with the lists. Going through the N5 words in learning order: 134 sentences after 300 words, 306 after 500, 732 after all 814. About 3.4 seconds a sentence, so 134 sentences are about 8 minutes.
+- How many sentences play grows with the lists. Going through the N5 words in learning order: 141 sentences after 300 words, 314 after 500, 734 after all 814. About 3.4 seconds a sentence, so 141 sentences are about 8 minutes.
 - The words of each sentence come from `Tools/sentence_words.py` (`needs` and `outside` of an example in `content.json`). The choice is `Content.followable`, the playing is `PodcastPlayer` (`Style.sentences`).
 
 ## Finishing by a date

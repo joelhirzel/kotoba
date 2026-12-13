@@ -1,0 +1,31 @@
+# Episode 1: a first meeting at breakfast. Two speakers, A and B.
+# title	Breakfast
+# kana	あさごはん
+# A	たなか (Tanaka), the host
+# B	ルカ (Luca), a guest from Switzerland
+# Columns: who, text as it is spoken (with kanji, for the voice), kana as it is shown, English.
+who	text	kana	en
+A	おはようございます。	おはよう ございます。	Good morning.
+B	おはようございます。	おはよう ございます。	Good morning.
+A	はじめまして。田中です。	はじめまして。たなかです。	Nice to meet you. I'm Tanaka.
+B	はじめまして。私の名前はルカです。どうぞよろしくお願いします。	はじめまして。わたしの なまえは ルカです。どうぞ よろしく おねがいします。	Nice to meet you. My name is Luca. Pleased to meet you.
+A	どうぞよろしくお願いします。ルカさんは、家族と住んでいますか。	どうぞ よろしく おねがいします。ルカさんは、かぞくと すんで いますか。	Pleased to meet you. Luca, do you live with your family?
+B	いいえ。両親はスイスに住んでいます。私は友達と住んでいます。	いいえ。りょうしんは スイスに すんで います。わたしは ともだちと すんで います。	No. My parents live in Switzerland. I live with a friend.
+A	そうですか。友達は日本人ですか。	そうですか。ともだちは にほんじんですか。	I see. Is your friend Japanese?
+B	はい、日本人です。	はい、にほんじんです。	Yes, Japanese.
+A	お父さんとお母さんは、働いていますか。	おとうさんと おかあさんは、はたらいて いますか。	Do your father and mother work?
+B	父は働いています。母は働いていません。	ちちは はたらいて います。ははは はたらいて いません。	My father works. My mother doesn't.
+A	そうですか。ルカさん、朝ご飯を食べますか。	そうですか。ルカさん、あさごはんを たべますか。	I see. Luca, will you have breakfast?
+B	はい、お願いします。	はい、おねがいします。	Yes, please.
+A	パンと卵です。どうぞ。	パンと たまごです。どうぞ。	Bread and eggs. Here you are.
+B	ありがとうございます。いただきます。	ありがとう ございます。いただきます。	Thank you. I'll start eating.
+A	飲み物は、コーヒーですか、お茶ですか。	のみものは、コーヒーですか、おちゃですか。	To drink, coffee or tea?
+B	コーヒーをお願いします。すみません、水もください。	コーヒーを おねがいします。すみません、みずも ください。	Coffee, please. Excuse me, some water too, please.
+A	はい、どうぞ。	はい、どうぞ。	Here you are.
+B	ありがとうございます。田中さんは、朝、何時に起きますか。	ありがとう ございます。たなかさんは、あさ、なんじに おきますか。	Thank you. Tanaka-san, what time do you get up in the morning?
+A	六時に起きます。朝はコーヒーを飲みます。	ろくじに おきます。あさは コーヒーを のみます。	I get up at six. In the morning I drink coffee.
+B	六時ですか。私は八時に起きます。夜は十二時に寝ます。	ろくじですか。わたしは はちじに おきます。よるは じゅうにじに ねます。	At six? I get up at eight. At night I go to bed at twelve.
+A	そうですか。私は十時に寝ます。	そうですか。わたしは じゅうじに ねます。	I see. I go to bed at ten.
+B	ごちそうさまでした。	ごちそうさまでした。	Thank you for the meal.
+A	いいえ。じゃあ、また。	いいえ。じゃあ、また。	Not at all. See you.
+B	じゃあ、また。	じゃあ、また。	See you.

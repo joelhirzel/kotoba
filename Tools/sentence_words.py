@@ -11,7 +11,8 @@ For every sentence:
            A word that is a single kanji and in no word list (日, day) is its entry in the kanji list.
   outside  words in it that are in none of the lists. Such a sentence never counts as fully known.
 
-Particles, endings and other grammar are not words here: です, ます, て, の and so on are taken as known.
+Particles, endings and other grammar are not words here: です, ます, て, の and so on are taken as known,
+and so is a helping verb after て (the いる of 住んでいる, the ください of 見てください).
 Names, numbers, prefixes and suffixes only count when the app has them as a word.
 
 Needs a Japanese word splitter that the rest of the project doesn't:
@@ -47,29 +48,45 @@ ALIAS = {
     "遅く": ["遅い"], "多く": ["多い"], "遠く": ["遠い"],
     "右側": ["右", "側"],
 }
+# After て these are an ending (ている, てください), whatever they mean on their own.
+HELPERS = {"居る", "下さる"}
 # Not words to learn: こと after a verb, a hesitation sound, the T of Tシャツ.
 GRAMMAR = {"事", "んー", "T"}
 
 tagger = fugashi.Tagger()
 
 
+def hiragana(text):
+    return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in text or "")
+
+
 def tokens(text, edges=None):
     """The meaning-carrying pieces of a text, each with its dictionary form and where it sits.
     `edges` collects where every piece starts and ends, grammar included."""
-    out, pos = [], 0
+    out, pos, after_te, after_number = [], 0, False, False
     for w in tagger(text.replace(" ", "")):
         f = w.feature
         start, pos = pos, pos + len(w.surface)
         if edges is not None:
             edges.update((start, pos))
+        base = (f.lemma or w.surface).split("-")[0]
+        # The いる of 住んでいる and the ください of 見てください are endings, not the words いる and ください.
+        # 行く, 来る and 見る after て stay words: 持って行く is still going.
+        helper = after_te and f.pos1 == "動詞" and base in HELPERS
+        # 時 after a number is a counter (六時), not the word とき.
+        counter = after_number and f.pos3 == "助数詞可能"
+        after_te = f.pos1 == "助詞" and f.pos2 == "接続助詞" and w.surface in ("て", "で")
+        after_number = f.pos2 == "数詞"
+        if helper:
+            continue
         if f.pos1 in HARD:
-            soft = f.pos2 in SOFT_POS2
+            soft = counter or f.pos2 in SOFT_POS2
         elif f.pos1 in SOFT_POS1:
             soft = True
         else:
             continue
-        lemma = (f.lemma or w.surface).split("-")[0]
-        out.append({"lemma": lemma, "surface": w.surface, "soft": soft, "start": start, "end": pos})
+        out.append({"lemma": base, "surface": w.surface, "soft": soft, "start": start, "end": pos,
+                    "suffix": counter or f.pos1 == "接尾辞", "reading": hiragana(f.kana)})
     return out
 
 
@@ -77,8 +94,10 @@ def written(word):
     return (word.get("kanji") or word["kana"]).replace(" ", "")
 
 
-def main():
-    content = json.loads(CONTENT.read_text(encoding="utf-8"))
+def checker(content):
+    """Returns check(text, own=None) for this word data: the words of the app a Japanese text uses
+    (`needs`, each a list of alternatives) and the words in it that are in no list (`outside`).
+    `own` is the word a sentence belongs to: it is always among the needs."""
     words = [w for w in content["words"] if w.get("kind") != "kanji"]
     # A word that is one kanji and in no word list (日, day) is known from the kanji list.
     kanji = {w["kanji"]: w["id"] for w in content["words"] if w.get("kind") == "kanji"}
@@ -87,6 +106,7 @@ def main():
     surface = defaultdict(list)  # written form or kana -> words
     part = defaultdict(list)     # dictionary form -> longer entries that contain it (お元気ですか has 元気)
     phrases = {}                 # written form of an entry of several pieces -> word
+    kana = {w["id"]: hiragana(w["kana"].replace(" ", "")) for w in words}
     for w in words:
         form = written(w)
         ts = tokens(form)
@@ -103,8 +123,12 @@ def main():
             if not (exact.get(target) or surface.get(target)):
                 sys.exit(f"ALIAS: {target} (for {alias}) is not a word of the app")
 
-    def cover(lemma, form, soft):
+    def cover(lemma, form, soft, suffix=False, reading=""):
         hit = exact.get(lemma) or surface.get(form) or surface.get(lemma)
+        # A counter is only the app's word when it is read the same: the 時 of 六時 (じ) is not とき,
+        # the 人 of 三人 (にん) is not ひと. The 円 of 百円 is えん.
+        if hit and suffix and reading:
+            hit = [i for i in hit if kana[i] == reading]
         # A suffix like さん is inside many entries (お父さん): that doesn't make it a word to know.
         if not hit and not soft:
             inside = list(dict.fromkeys(part.get(lemma, [])))
@@ -112,17 +136,14 @@ def main():
             # Inside many (日 in every weekday): it is a word of its own that the app doesn't teach.
             if len(inside) <= 4:
                 hit = inside
-        if not hit and lemma in kanji:
+        if not hit and lemma in kanji and not suffix:
             hit = [kanji[lemma]]
         return list(dict.fromkeys(hit or []))
 
     by_length = sorted(phrases.items(), key=lambda kv: -len(kv[0]))
-    result, outside_count = {}, Counter()
-    for w in words:
-        ex = w.get("ex")
-        if not ex:
-            continue
-        text = ex["kanji"].replace(" ", "")
+
+    def check(text, own=None):
+        text = text.replace(" ", "")
         edges = set()
         ts = tokens(text, edges)
         needs, outside, taken = [], [], set()
@@ -140,20 +161,34 @@ def main():
             if k in taken or t["lemma"] in GRAMMAR:
                 continue
             for lemma in ALIAS.get(t["lemma"], [t["lemma"]]):
-                alternatives = cover(lemma, t["surface"] if lemma == t["lemma"] else lemma, t["soft"])
+                alternatives = cover(lemma, t["surface"] if lemma == t["lemma"] else lemma, t["soft"],
+                                     t["suffix"], t["reading"])
                 if alternatives:
                     needs.append(alternatives)
                 elif not t["soft"]:
                     outside.append(lemma)
-        if not any(w["id"] in alternatives for alternatives in needs):
-            needs.insert(0, [w["id"]])
+        if own is not None and not any(own in alternatives for alternatives in needs):
+            needs.insert(0, [own])
         unique = []
         for alternatives in needs:
             if alternatives not in unique:
                 unique.append(alternatives)
-        outside = list(dict.fromkeys(outside))
+        return unique, list(dict.fromkeys(outside))
+
+    return check
+
+
+def main():
+    content = json.loads(CONTENT.read_text(encoding="utf-8"))
+    check = checker(content)
+    result, outside_count = {}, Counter()
+    for w in content["words"]:
+        ex = w.get("ex")
+        if w.get("kind") == "kanji" or not ex:
+            continue
+        needs, outside = check(ex["kanji"], own=w["id"])
         outside_count.update(outside)
-        result[w["id"]] = {"text": ex["kanji"], "needs": unique, "outside": outside}
+        result[w["id"]] = {"text": ex["kanji"], "needs": needs, "outside": outside}
 
     # One sentence a line, so a change shows up as one line in a diff.
     lines = [json.dumps(k, ensure_ascii=False) + ": " + json.dumps(v, ensure_ascii=False, separators=(",", ":"))

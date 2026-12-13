@@ -11,6 +11,9 @@ Data/stages.tsv       round for each N5 word (id, stage): 1 essentials, 2 everyd
                       Each list is shown in that order, so every topic starts with its most useful words
 Data/kanji_n5.tsv     the N5 kanji list: kanji, readings in kana, english, example words.
                       The example words are words of the app, named by their written form
+Data/sentence_words.json  for each example sentence the words of the app it uses, written by
+                      Tools/sentence_words.py. Listen's "Japanese only" plays a sentence only when
+                      every one of them has been met
 
 Run from the project folder:  python3 Tools/build_content.py
 """
@@ -385,6 +388,25 @@ def build():
         out_words.append(w)
 
     new_ids = {w["id"] for w in out_words}
+
+    # Which words each example sentence uses (Tools/sentence_words.py). A sentence that has changed
+    # since that tool ran gets nothing, and "Japanese only" leaves it out until the tool runs again.
+    sentence_path = DATA / "sentence_words.json"
+    sentence_words = json.loads(sentence_path.read_text(encoding="utf-8")) if sentence_path.exists() else {}
+    unmapped = 0
+    for w in out_words:
+        ex = w.get("ex")
+        if not ex:
+            continue
+        entry = sentence_words.get(w["id"])
+        if not entry or entry["text"] != ex["kanji"]:
+            unmapped += 1
+            continue
+        # A word that left the app since is no longer one he can have met.
+        needs = [[i for i in alternatives if i in new_ids] for alternatives in entry["needs"]]
+        outside = len(entry["outside"]) + sum(1 for alternatives in needs if not alternatives)
+        w["ex"] = dict(ex, needs=[a for a in needs if a], **({"outside": outside} if outside else {}))
+
     for old_id, new_id in renamed.items():
         if new_id not in new_ids:
             problems.append(f"renamed.tsv: {new_id} is not a word in the app")
@@ -424,6 +446,9 @@ def build():
               f"{sum(1 for wid in kanji_ids if not words[wid]['uses'])} without an example word")
     no_ex = sum(1 for w in words.values() if w["id"] in used and not w.get("ex") and w.get("kind") != "kanji")
     print(f"Words without an example sentence: {no_ex}")
+    if unmapped:
+        print(f"! {unmapped} example sentences without their word list: Japanese only in Listen leaves them out.")
+        print("  Run Tools/sentence_words.py (see the top of that file).")
     print(f"Extra words: {len(files)} exports, "
           f"{stats['matched']} rows matched to N5 words, {stats['new']} extra words, {stats['kanji_cards']} single-kanji cards skipped")
     if missing_readings:

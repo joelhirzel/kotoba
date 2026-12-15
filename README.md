@@ -13,10 +13,10 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | Path | What |
 |---|---|
 | `Kotoba/App` | App entry, tabs, navigation |
-| `Kotoba/Model` | Word lists (`Content`), progress and spaced review (`ProgressStore`), the goal date (`Goal`), filters and orders of All words (`WordBook`) |
+| `Kotoba/Model` | Word lists (`Content`), progress and spaced review (`ProgressStore`), the day's session (`Session`), the goal date (`Goal`), filters and orders of All words (`WordBook`) |
 | `Kotoba/Audio` | Voices, tap-to-play (`Speaker`), the podcast loop (`PodcastPlayer`, `AudioEngine`) |
 | `Kotoba/Design` | Colours, fonts, the onigiri, small components, the garden picture (`GardenScene.swift`) |
-| `Kotoba/Views` | Today, Lists, a list, All words, today's review, Review ahead, Garden, Listen, Settings |
+| `Kotoba/Views` | Today, Today's session, Lists, a list, All words, Review ahead, Garden, Listen, Settings |
 | `Kotoba/Resources/content.json` | Generated word data. Don't edit by hand |
 | `Data/lists.tsv` | The 28 N5 lists |
 | `Data/n5/*.tsv` | N5 words with example sentences |
@@ -34,6 +34,7 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | `Data/episode_words.json` | Generated: the words each episode uses. Don't edit by hand |
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
 | `Tools/sentence_words.py` | Works out `Data/sentence_words.json` and `Data/episode_words.json`, then runs the build |
+| `Tools/checks/` | Checks of Today's session on the app's own rules, and a learner simulated over 100 days. See "Checking the rules" |
 
 ## Changing words
 
@@ -74,6 +75,8 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - Before the first change of each day the app copies `progress.json` to Backups (On My iPhone › Kotoba › Backups in the Files app, last 30 days). Settings › Restore from a backup… reads these files as well as backups saved to iCloud Drive.
 - Restore shows how many words the backup holds and asks first. Restore and Reset both save what was there to Backups ("before restore", "before reset"). A file without words is refused.
 - Due dates are days, not moments: after a move to another time zone a word is still due on the same calendar day.
+- Answers are written to the file off the main thread, the newest state only, and at the latest when the app leaves the screen. A quick run of swipes never waits for the disk.
+- `session.json` beside it holds the day's chunks and which rounds are done. It is made new every day and holds no progress: without it only the day's place is lost.
 
 ## How learning works
 
@@ -81,8 +84,8 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - Lists are learned side by side, in three rounds. Each N5 list starts with its essentials (round 1), then its everyday words (round 2), then the rest of N5 (round 3), then the words beyond N5. Today's "Next" card and the Lists tab follow round 1 through every list before round 2 starts.
 - Practice and review are two things:
   - A list is practice. Swipe as often as you like: it plants new words and never grows or shrinks a plant.
-  - Today is the review. Only there does a plant grow (knew it) or fall back to seed (missed it).
-  - Review first, then practise: a word practised in a list a few minutes before its review is easy to know.
+  - Today's session is the review. Only there does a plant grow (knew it) or fall back to seed (missed it).
+  - Session first, then practise: a word practised in a list a few minutes before its review is easy to know.
 - A list is cut into groups of about ten. Under each group the dots show how this go went, and two buttons hide words for another go:
   - "Missed" hides only the words just missed. Repeat until every dot is green.
   - "All" hides the whole group and brings it back to the top of the screen.
@@ -93,7 +96,7 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
   - More (…): say words aloud, listen to the list, mark the rest as already known.
 - Tap a hidden word to peek. Swipe the row right if you knew it, left if you missed it, also without peeking. A swipe the other way changes the answer, the same way again takes it back.
 - On an open word, tap the Japanese side to hear it. The word takes the list's colour while it is said.
-- Tap the English side for its card: example sentence, kanji, and for each direction the level, the next review, how often it was reviewed and missed, and when it was last seen.
+- Tap the English side for its card: example sentence, kanji, for a verb its casual and polite form (たべる and たべます, a tap says it), and for each direction the level, the next review, how often it was reviewed and missed, and when it was last seen.
 - Each word is learned in two ways, and each way has its own level and due date:
   - あ → A (see the Japanese, guess the English) is the left side of the word's plant.
   - A → あ (see the English, guess the Japanese) is the right side.
@@ -102,20 +105,26 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - Practice (a swipe in a list):
   - First swipe in a direction: that side is planted as a seed and has its first review tomorrow, known or missed.
   - Knew it: nothing changes.
-  - Missed it: the plant keeps its level. A side that would only come back later is in tomorrow's review instead.
-  - A word that is due stays due until it is answered in Today.
-- Review (Today): every due word from all lists, grouped by list and in list order, each asked the way that is due.
-  - Knew it: one level up, then a wait of 1, 3, 7, 14, then 30 days. Missed it: back to seed, due tomorrow.
-  - When both sides are due on the same day the word is asked once, A → あ. Knew it raises both sides. Missed it sends A → あ back to seed and moves あ → A to tomorrow at its level.
-  - "Go over the missed again" at the end is practice: it doesn't grow them back.
-- Review ahead, for days with time left. Once nothing is due, Today and the end of the review offer it:
+  - Missed it: the plant keeps its level. A side that would only come back later is in tomorrow's session instead.
+  - A word that is due stays due until it is answered in Today's session.
+- Today's session is the one place to go each day. Today says how many words it holds ("24 to review · 10 new") and has one button. Leaving it with every round done means the day's words are learned:
+  - It holds every word that is due, in list order, and as many new words as the pace asks for (ten a day without a goal date): the next ones on the way through the lists. A word first met in a list that day joins it.
+  - The words are cut into chunks of at most ten, in equal parts (twelve are six and six), so a round fits on one screen. Words and kanji have chunks of their own. A chunk never changes during the day.
+  - Each chunk is two rounds, one あ → A and one A → あ. New words are shown open first, then covered. Due words start with the way more of them are due, and with A → あ when it is even: that is the way asked cold.
+  - A round is passes through its chunk. The first pass is in list order, every later one in a new order. A miss means another pass through the whole chunk ("Again"), so the missed word comes back with other words in between. A pass without a miss ends the round. "Move on" leaves a round with its misses, and the chunk shows that.
+  - Only the first answer of the day to a side that is due is its review. Knew it: one level up, then a wait of 1, 3, 7, 14, then 30 days. Missed it: back to seed, due tomorrow. Every later answer is practice and moves nothing, so drilling a chunk five times costs nothing.
+  - Each side answers for itself. A word with only one side gets the other one in the session, as a seed that is due tomorrow. So both directions of a word come up on the same days.
+  - The session can be left and continued. When it is done it offers ten more new words and Review ahead.
+  - The plan is `Session` (`Kotoba/Model/Session.swift`), the page is `SessionView`.
+- Review ahead, for days with time left. Once the session is done, Today and the end of the session offer it:
   - It brings up ten words at a time, the ones that would come up soonest, list by list. "Ten more" adds the next ten below.
   - An answer counts like a review: one level up or back to seed, and the next wait starts today.
+  - Here a word is asked once. When both of its sides have opened up it is asked A → あ, and that answer counts for both.
   - A word opens up once at least half of its wait is over (a 3-day wait a day early, a week after 4 days, a month after 15), and never on a day it was already answered or practised. So an early answer still says something about memory.
   - The rule is `earlySides` in `ProgressStore`. The page is `ReviewAheadView`.
-- Under the "Next" card, Today says how many words are in tomorrow's review so far: new words and misses of today, waits that end tomorrow, and seeds due today. That is what more new words cost.
+- Under the "Next" card, Today says how many words are in tomorrow's session so far: new words and misses of today, waits that end tomorrow, and seeds due today. That is what more new words cost.
 - After the last N5 word the "Next" card goes on with the words beyond N5.
-- The day's practice answers are saved (`practice` and `sayPractice` in the day's log), so a list shows where you stopped. Reviews are in `results` and `sayResults`. Files from before this split open as they are and keep every level.
+- The day's practice answers are saved (`practice` and `sayPractice` in the day's log), so a list shows where you stopped. They are dropped when the next day starts, after that day's backup: only today's are ever read, and the file stays small. Reviews are in `results` and `sayResults` and stay. Files from before this split open as they are and keep every level.
 - "I already know these" starts both sides as buds.
 - Kanji appear next to the kana once either side is a flower.
 - The plant is drawn in `WordPlant` (`Kotoba/Design/Components.swift`). The rules are in `ProgressStore.mark`.
@@ -233,6 +242,24 @@ If a word is read wrongly (the voice picks the reading of a kanji itself):
 2. Run `python3 Tools/build_content.py`, then `python3 Tools/generate_audio.py`. Only the changed text is made.
 
 To make one clip again with the same text, delete its MP3 and run the script. The old clip of a changed text stays in the folder until it is deleted, it is just never played.
+
+## Checking the rules
+
+`Tools/checks/run.sh` compiles the app's model files (`Kotoba/Model`) into small command-line programs and runs them in a temp folder, away from the app's data.
+
+```bash
+Tools/checks/run.sh
+```
+
+- The rules of Today's session, one case each: what is due, which side an answer moves, the second side being planted, the session file, chunk sizes, polite forms.
+
+```bash
+Tools/checks/run.sh learner
+```
+
+- Also a learner who does the session every day for 100 days, used four ways (from nothing, after two weeks of lists only, with weekends off, without a goal date), each as a shaky and as a sure learner.
+- Every day it checks that the chunks hold exactly the due words and the pace's new words, that only a first answer moves a plant, that both sides of every answered word exist, and that Today's count for tomorrow is right. It prints the swipes a day.
+- How well the two learners remember is an assumption, set in `Tools/checks/learner/main.swift`. The swipe counts show how the load grows over the weeks, not what a real day will be.
 
 ## Sources
 

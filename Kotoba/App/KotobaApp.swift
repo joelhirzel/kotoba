@@ -115,7 +115,8 @@ struct RootView: View {
         }
         // Back in the app, or past midnight: "today" may be a new day, and a new voice may be installed.
         .onChange(of: scenePhase) { _, phase in
-            guard phase == .active else { return }
+            // Leaving the screen: everything answered so far is on disk before the app can be closed.
+            guard phase == .active else { return progress.flush() }
             progress.wake()
             Voices.preload()
         }

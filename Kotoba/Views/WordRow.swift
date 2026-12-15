@@ -88,13 +88,14 @@ final class Pass {
     /// True on the Review ahead page: an answer also moves a word that isn't due yet but is at least
     /// halfway to its date.
     let early: Bool
-    /// True in Today's session: a word that only has one side gets the other one too.
-    let both: Bool
+    /// True in Today's session: a word that only has one side gets the other one too, and going over
+    /// a chunk again never brings a date forward.
+    let session: Bool
 
-    init(review: Bool = false, early: Bool = false, both: Bool = false) {
+    init(review: Bool = false, early: Bool = false, session: Bool = false) {
         self.review = review
         self.early = early
-        self.both = both
+        self.session = session
     }
 
     private(set) var revealed: Set<String> = []
@@ -143,7 +144,7 @@ final class Pass {
             marks[id] = nil
             if before == knew { return }
         }
-        undos[id] = progress.mark(id, knew: knew, way: way, review: review, early: early, both: both)
+        undos[id] = progress.mark(id, knew: knew, way: way, review: review, early: early, session: session)
         marks[id] = knew
         revealed.insert(id)
     }

@@ -18,7 +18,7 @@ struct SessionView: View {
     @AppStorage(Goal.scopeKey) private var goalScope = Goal.Scope.n5.rawValue
     @AppStorage("list.sound") private var sound = true
 
-    @State private var pass = Pass(review: true, both: true)
+    @State private var pass = Pass(review: true, session: true)
     /// The round that is open.
     @State private var active: SessionRound?
     /// Its words in the order of this pass.
@@ -103,7 +103,7 @@ struct SessionView: View {
         passNumber = 1
         if let round {
             let ids = round.chunk.ids
-            let answered = ids.contains { progress.answeredToday($0, round.way) != nil }
+            let answered = ids.contains { progress.wasAnsweredToday($0, round.way) }
             order = round.isFirst && !answered ? ids : mixed(ids)
             reading = round.chunk.kind == .fresh && round.isFirst && !ids.contains { progress.isStarted($0) }
             if reading { pass.revealAll(ids) }

@@ -1,8 +1,10 @@
 import Foundation
 import Observation
 
+// The saved types are free of the main actor: the file is written from a queue of its own (`save`).
+
 /// Which way a word is asked. Each way has its own level and due date, and its own side of the plant.
-enum Way: String, Codable, CaseIterable, Sendable {
+nonisolated enum Way: String, Codable, CaseIterable, Sendable {
     /// あ → A: the Japanese is shown and the English is guessed. The left side of the plant.
     case understand
     /// A → あ: the English is shown and the Japanese is guessed. The right side of the plant.
@@ -13,7 +15,7 @@ enum Way: String, Codable, CaseIterable, Sendable {
 }
 
 /// Where one word stands in one way. Levels: 0 seed (just started), 1 sprout, 2 young plant, 3 bud, 4 flower, 5 full bloom.
-struct WordProgress: Codable, Hashable {
+nonisolated struct WordProgress: Codable, Hashable, Sendable {
     var level: Int
     /// Start of the day the word is due again.
     var due: Date
@@ -24,13 +26,15 @@ struct WordProgress: Codable, Hashable {
 }
 
 /// What happened on one day.
-struct DayLog: Codable, Hashable {
+nonisolated struct DayLog: Codable, Hashable, Sendable {
     /// Reviews answered that day あ → A and whether the word was known.
     /// Days from before practice and review were told apart also hold first meetings and practice misses here.
     var results: [String: Bool] = [:]
     /// The same for reviews answered A → あ.
     var sayResults: [String: Bool] = [:]
-    /// The latest practice answer of the day for each word, あ → A: swipes in a list. They never move a plant.
+    /// The latest practice answer of the day for each word, あ → A: swipes in a list, and in the session
+    /// after a side's first answer. They never move a plant. Only kept for today: they show where he
+    /// stopped, and are dropped once the day is over (`snapshotOncePerDay`).
     var practice: [String: Bool] = [:]
     /// The same for practice A → あ.
     var sayPractice: [String: Bool] = [:]
@@ -40,7 +44,7 @@ struct DayLog: Codable, Hashable {
     var practised: Int = 0
 }
 
-private struct ProgressFile: Codable {
+nonisolated private struct ProgressFile: Codable, Sendable {
     var version = 2
     /// あ → A. Version 1 only had this, for both ways together.
     var words: [String: WordProgress]
@@ -51,7 +55,7 @@ private struct ProgressFile: Codable {
 
 // Saved progress must keep loading after the app changes: every field is optional when reading,
 // so a file written by an older or newer version still opens.
-extension WordProgress {
+nonisolated extension WordProgress {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let now = Date.now
@@ -64,7 +68,7 @@ extension WordProgress {
     }
 }
 
-extension DayLog {
+nonisolated extension DayLog {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         results = try c.decodeIfPresent([String: Bool].self, forKey: .results) ?? [:]
@@ -76,13 +80,35 @@ extension DayLog {
     }
 }
 
-extension ProgressFile {
+nonisolated extension ProgressFile {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
         words = try c.decodeIfPresent([String: WordProgress].self, forKey: .words) ?? [:]
         say = try c.decodeIfPresent([String: WordProgress].self, forKey: .say) ?? [:]
         days = try c.decodeIfPresent([String: DayLog].self, forKey: .days) ?? [:]
+    }
+}
+
+/// The state waiting to be written, handed from the main thread to the writing queue.
+nonisolated private final class Unsaved: @unchecked Sendable {
+    private let lock = NSLock()
+    private var file: ProgressFile?
+
+    /// Returns true when nothing was waiting, so a write has to be started.
+    func put(_ new: ProgressFile) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        let wasEmpty = file == nil
+        file = new
+        return wasEmpty
+    }
+
+    func take() -> ProgressFile? {
+        lock.lock()
+        defer { lock.unlock() }
+        defer { file = nil }
+        return file
     }
 }
 
@@ -111,6 +137,11 @@ final class ProgressStore {
     private var known: Set<String>?
 
     private let fileURL: URL
+    /// The file is written here, one save after the other, so a swipe never waits for it: late in the
+    /// plan a save takes longer than a frame.
+    private let writer = DispatchQueue(label: "kotoba.progress", qos: .userInitiated)
+    /// The newest state that isn't on disk yet. A save that is overtaken by the next one is never written.
+    private let unsaved = Unsaved()
     /// Daily copies, visible in the Files app under On My iPhone › Kotoba › Backups.
     let backupDir: URL
     private var lastSnapshotDay: String?
@@ -227,10 +258,10 @@ final class ProgressStore {
         return calendar.isDate(first, inSameDayAs: .now)
     }
 
-    /// Whether a word was answered today in one way, in review or in practice, and how the latest answer went.
-    func answeredToday(_ id: String, _ way: Way) -> Bool? {
+    /// Whether a word was answered today in one way, in review or in practice.
+    func wasAnsweredToday(_ id: String, _ way: Way) -> Bool {
         let log = todayLog
-        return way == .understand ? (log.results[id] ?? log.practice[id]) : (log.sayResults[id] ?? log.sayPractice[id])
+        return (way == .understand ? (log.results[id] ?? log.practice[id]) : (log.sayResults[id] ?? log.sayPractice[id])) != nil
     }
 
     /// Today's latest practice answers in one way, for the marks in a list. `nil` takes both ways together.
@@ -443,8 +474,10 @@ final class ProgressStore {
     /// sides due is asked both ways. Once a side has had its answer it isn't due any more, so every
     /// later swipe of the day on it is practice: going over a chunk again never moves a plant twice.
     ///
-    /// `both` is for the session too: a word that only has one side gets the other one as a seed,
-    /// due tomorrow, so both ways are learned from the same day on.
+    /// `session` marks an answer given in Today's session, where a chunk is gone through again and
+    /// again. A word that only has one side gets the other one there as a seed, due tomorrow, so both
+    /// ways are learned from the same day on. And only a side's first answer of the day can bring its
+    /// date forward: a miss in a later pass is part of the drill and says nothing new.
     ///
     /// Review ahead (`early` true as well) is the same review for a side that isn't due yet but has
     /// waited at least half its time (`isEarly`). The next wait starts today, so the word moves forward.
@@ -452,7 +485,7 @@ final class ProgressStore {
     /// sides can be, that answer settles both. Known: あ → A goes up too. Missed: only A → あ goes
     /// back to seed, and あ → A waits until tomorrow without losing its level.
     @discardableResult
-    func mark(_ id: String, knew: Bool, way: Way = .understand, review: Bool = false, early: Bool = false, both: Bool = false) -> Undo {
+    func mark(_ id: String, knew: Bool, way: Way = .understand, review: Bool = false, early: Bool = false, session: Bool = false) -> Undo {
         let now = Date.now
         let day = Self.dayKey(now)
         var log = days[day] ?? DayLog()
@@ -490,7 +523,8 @@ final class ProgressStore {
         } else {
             if var p = track(way)[id] {
                 // A miss asks for an earlier check, never for a smaller plant.
-                if !knew, dueDay(p) > tomorrow { p.due = tomorrow }
+                let drilled = session && (way == .understand ? log.results[id] ?? log.practice[id] : log.sayResults[id] ?? log.sayPractice[id]) != nil
+                if !knew, dueDay(p) > tomorrow, !drilled { p.due = tomorrow }
                 p.last = now
                 set(p, id, way)
             } else {
@@ -504,7 +538,7 @@ final class ProgressStore {
             log.practised += 1
             undo.practised = 1
         }
-        if both {
+        if session {
             let other: Way = way == .understand ? .say : .understand
             if track(other)[id] == nil {
                 set(WordProgress(level: 0, due: tomorrow, started: now), id, other)
@@ -563,30 +597,57 @@ final class ProgressStore {
     private func save() {
         guard !saveBlocked else { return }
         snapshotOncePerDay()
-        guard let data = try? exportData() else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        // A copy of the state as it is now. The dictionaries are shared until one changes, so this costs nothing.
+        let url = fileURL
+        let unsaved = unsaved
+        guard unsaved.put(ProgressFile(words: words, say: say, days: days)) else { return }
+        writer.async {
+            guard let file = unsaved.take(), let data = try? Self.encode(file) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    /// Waits until every save is on disk. Called when the app leaves the screen.
+    func flush() {
+        writer.sync {}
     }
 
     /// Before the first change of each day, copies yesterday's state to Backups and keeps the last 30 days.
+    /// Then the practice marks of past days go: nothing reads them once their day is over, and with them
+    /// the file would grow by every word of every session.
     private func snapshotOncePerDay() {
         let day = Self.dayKey(.now)
         guard lastSnapshotDay != day else { return }
         lastSnapshotDay = day
+        flush()
         let fm = FileManager.default
         let target = backupDir.appendingPathComponent("progress \(day).json")
-        guard fm.fileExists(atPath: fileURL.path), !fm.fileExists(atPath: target.path) else { return }
-        try? fm.copyItem(at: fileURL, to: target)
-        let old = ((try? fm.contentsOfDirectory(atPath: backupDir.path)) ?? [])
-            .filter { $0.hasPrefix("progress ") && $0.hasSuffix(".json") }
-            .sorted()
-            .dropLast(Self.keptSnapshots)
-        for name in old {
-            try? fm.removeItem(at: backupDir.appendingPathComponent(name))
+        if fm.fileExists(atPath: fileURL.path), !fm.fileExists(atPath: target.path) {
+            try? fm.copyItem(at: fileURL, to: target)
+            let old = ((try? fm.contentsOfDirectory(atPath: backupDir.path)) ?? [])
+                .filter { $0.hasPrefix("progress ") && $0.hasSuffix(".json") }
+                .sorted()
+                .dropLast(Self.keptSnapshots)
+            for name in old {
+                try? fm.removeItem(at: backupDir.appendingPathComponent(name))
+            }
+        }
+        for (key, log) in days where key != day && !(log.practice.isEmpty && log.sayPractice.isEmpty) {
+            days[key]?.practice = [:]
+            days[key]?.sayPractice = [:]
         }
     }
 
     func exportData() throws -> Data {
-        try Self.encoder.encode(ProgressFile(words: words, say: say, days: days))
+        try Self.encode(ProgressFile(words: words, say: say, days: days))
+    }
+
+    /// The file as it is saved. An encoder of its own each time, so it can run beside the main thread.
+    nonisolated private static func encode(_ file: ProgressFile) throws -> Data {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = [.sortedKeys]
+        return try e.encode(file)
     }
 
     /// Writes a dated copy for the share sheet, e.g. to save in iCloud Drive.
@@ -638,13 +699,6 @@ final class ProgressStore {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
-
-    private static let encoder: JSONEncoder = {
-        let e = JSONEncoder()
-        e.dateEncodingStrategy = .iso8601
-        e.outputFormatting = [.sortedKeys]
-        return e
-    }()
 
     private static let decoder: JSONDecoder = {
         let d = JSONDecoder()

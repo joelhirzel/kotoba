@@ -4,6 +4,7 @@ import SwiftUI
 struct KotobaApp: App {
     @State private var content: Content
     @State private var progress: ProgressStore
+    @State private var session = Session()
     @State private var player: PodcastPlayer
     @State private var speaker: Speaker
     @State private var router = Router()
@@ -30,6 +31,7 @@ struct KotobaApp: App {
             RootView()
                 .environment(content)
                 .environment(progress)
+                .environment(session)
                 .environment(player)
                 .environment(speaker)
                 .environment(router)
@@ -46,7 +48,8 @@ enum AppTab: Hashable {
 enum Route: Hashable {
     /// A list, optionally scrolled to one of its groups.
     case list(String, focus: String? = nil)
-    case todayReview
+    /// Today's words in chunks of ten, each gone through both ways until a pass has no miss.
+    case session
     /// Words that aren't due yet, reviewed early.
     case reviewAhead
     /// Every word on one page, to filter, sort and practise.
@@ -133,7 +136,7 @@ extension View {
         navigationDestination(for: Route.self) { route in
             switch route {
             case .list(let id, let focus): WordListView(listID: id, focus: focus)
-            case .todayReview: TodayReviewView()
+            case .session: SessionView()
             case .reviewAhead: ReviewAheadView()
             case .allWords: AllWordsView()
             case .episodeWords(let id): AllWordsView(episodeID: id)

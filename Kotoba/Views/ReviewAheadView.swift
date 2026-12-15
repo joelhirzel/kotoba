@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Words of the coming days, reviewed early: ten at a time, the soonest first.
-/// For days when today's review is done and there is time for more.
+/// For days when today's session is done and there is time for more.
+/// Each word is asked one way here, A → あ when that side is far enough along.
 ///
 /// An answer here counts like a review (`ProgressStore.mark` with `early`): the plant grows or goes back
 /// to seed, and the next wait starts today. Only words that have waited at least half their time are
@@ -183,5 +184,36 @@ struct ReviewAheadView: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 10)
         }
+    }
+}
+
+/// The words of one list on a review page, in list order.
+struct ReviewCard: View {
+    let list: WordList
+    let words: [Word]
+    let ways: [String: Way]
+    let pass: Pass
+    var onReveal: (Word) -> Void = { _ in }
+    var onDetail: (Word) -> Void = { _ in }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                ListIcon(list: list, size: 30)
+                Text(list.title).font(.rounded(16, .bold)).foregroundStyle(Theme.ink)
+                Text(list.kana).font(.kana(13)).foregroundStyle(list.palette.deep)
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+            ForEach(Array(words.enumerated()), id: \.element.id) { i, word in
+                WordRow(word: word, palette: list.palette, way: ways[word.id] ?? .understand, pass: pass, onReveal: onReveal, onDetail: onDetail)
+                if i < words.count - 1 { DashedDivider() }
+            }
+        }
+        .padding(.bottom, 6)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.line, lineWidth: 1))
     }
 }

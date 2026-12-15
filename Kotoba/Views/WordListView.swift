@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// One list, top to bottom, in groups of about ten. Hide a side, peek, swipe right or left.
-/// This is practice: a swipe plants a new word and never moves a plant (that happens in Today's review).
+/// This is practice: a swipe plants a new word and never moves a plant (that happens in Today's session).
 /// Under a group, "Missed" hides the words just missed and "All" hides the whole group for another go.
 struct WordListView: View {
     @Environment(Content.self) private var content
@@ -283,7 +283,7 @@ struct WordListView: View {
                 Text("Practice in this list: \(pass.knewCount) known, \(pass.missed.count) missed")
                     .font(.rounded(15, .semibold))
                     .foregroundStyle(Theme.ink2)
-                Text("Practice plants new words. Plants grow in Today's review.")
+                Text("Practice plants new words. Plants grow in Today's session.")
                     .font(.rounded(13, .medium))
                     .foregroundStyle(Theme.ink3)
             }

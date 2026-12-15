@@ -3,6 +3,7 @@ import SwiftUI
 struct TodayView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
+    @Environment(Session.self) private var session
     @Environment(Router.self) private var router
     @AppStorage(Goal.onKey) private var goalOn = false
     @AppStorage(Goal.dayKey) private var goalDay = 0.0
@@ -12,7 +13,7 @@ struct TodayView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
-                reviewCard
+                sessionCard
                 newWordsCard
                 listsSection
             }
@@ -21,6 +22,9 @@ struct TodayView: View {
             .padding(.bottom, 32)
         }
         .background(Theme.cream)
+        // Today's chunks are made when the page shows, and again after midnight or a new goal date.
+        .onAppear { session.prepare(content: content, progress: progress, goal: goal) }
+        .onChange(of: progress.clock) { session.prepare(content: content, progress: progress, goal: goal) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: Route.settings) {
@@ -71,13 +75,9 @@ struct TodayView: View {
         }
     }
 
-    // MARK: Review
+    // MARK: Session
 
-    private var doneToday: Int { progress.reviewedToday.count }
-    private var dueNow: Int { progress.dueIDs.count }
-    private var totalToday: Int { doneToday + dueNow }
-
-    /// Once nothing is due: on to the words of the coming days that are far enough along.
+    /// Once today's words are done: on to the words of the coming days that are far enough along.
     private func aheadLink(_ early: Int) -> some View {
         NavigationLink(value: Route.reviewAhead) {
             Text("Review ahead")
@@ -86,42 +86,53 @@ struct TodayView: View {
         .accessibilityHint("\(early) words of the coming days can be reviewed now")
     }
 
-    private var reviewCard: some View {
+    /// What the goal date makes of today's words: the day to stay on track for, nil without a date ahead.
+    private var trackDay: String? {
+        guard let goal else { return nil }
+        let plan = goal.plan(for: goal.scope == .n5 ? content.n5Path : content.wordIDs, in: progress)
+        return plan.daysToGoal >= 0 ? Goal.label(plan.day) : nil
+    }
+
+    /// The words to know by tonight, and one button into the session that teaches them.
+    private var sessionCard: some View {
+        let review = session.words(.review)
+        let fresh = session.words(.fresh)
+        let total = session.rounds.count
+        let done = session.doneRounds
+        let finished = session.isDone
         // Only asked for once today's words are done.
-        let early = dueNow == 0 ? progress.early.count : 0
+        let early = total == 0 || finished ? progress.early.count : 0
         return VStack(alignment: .leading, spacing: 14) {
-            Text("TODAY'S REVIEW")
+            Text("TODAY'S SESSION")
                 .font(.rounded(13, .heavy))
                 .tracking(1.2)
                 .foregroundStyle(.white.opacity(0.75))
-            if totalToday == 0, early > 0 {
-                Text("Nothing due today")
+            if total == 0 {
+                Text("Nothing for today")
                     .font(.rounded(26, .heavy))
                     .foregroundStyle(.white)
-                Text("\(early) \(early == 1 ? "word" : "words") of the coming days can be reviewed now.")
+                Text(early > 0 ? "\(early) \(early == 1 ? "word" : "words") of the coming days can be reviewed now."
+                               : "No word is due, and today's pace asks for no new ones. The lists are always open.")
                     .font(.rounded(15, .medium))
                     .foregroundStyle(.white.opacity(0.85))
-                aheadLink(early)
-                    .padding(.top, 4)
-            } else if totalToday == 0 {
-                let planted = progress.startedCount > 0
-                Text(planted ? "Nothing due today" : "Nothing to review yet")
-                    .font(.rounded(26, .heavy))
-                    .foregroundStyle(.white)
-                Text(planted ? "Your words come back on their days. New words are always open."
-                             : "Open a list and mark a few words. They come back here tomorrow.")
-                    .font(.rounded(15, .medium))
-                    .foregroundStyle(.white.opacity(0.85))
+                HStack(spacing: 8) {
+                    NavigationLink(value: Route.session) {
+                        Text("More new words")
+                    }
+                    .buttonStyle(PillButtonStyle())
+                    if early > 0 { aheadLink(early) }
+                }
+                .padding(.top, 4)
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(doneToday)")
+                    Text("\(review + fresh)")
                         .font(.rounded(44, .heavy))
-                    Text("/ \(totalToday) words")
+                    Text(review + fresh == 1 ? "word" : "words")
                         .font(.rounded(20, .bold))
                         .opacity(0.8)
                     Spacer()
-                    if dueNow == 0 {
-                        Text("All done")
+                    if finished {
+                        Text(trackDay == nil ? "All done" : "On track")
                             .font(.rounded(15, .bold))
                             .foregroundStyle(Theme.sunInk)
                             .padding(.horizontal, 10)
@@ -130,21 +141,25 @@ struct TodayView: View {
                     }
                 }
                 .foregroundStyle(.white)
-                if dueNow > 0 {
-                    Text("\(dueNow) to go")
-                        .font(.rounded(14, .semibold))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .padding(.top, -8)
-                }
-                ProgressPills(done: doneToday, total: totalToday)
+                Text(SessionView.split(review: review, fresh: fresh))
+                    .font(.rounded(15, .bold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(.top, -8)
+                ProgressPills(done: done, total: total)
+                Text(finished
+                     ? (trackDay.map { "Learned for today. You are on track for \($0)." } ?? "Learned for today.")
+                     : (trackDay.map { "Know these by tonight and you are on track for \($0)." } ?? "The words to know by tonight."))
+                    .font(.rounded(14, .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
-                    NavigationLink(value: Route.todayReview) {
-                        Text(dueNow == 0 ? (early > 0 ? "Look back" : "Look back at today") : (doneToday == 0 ? "Start review" : "Continue"))
+                    NavigationLink(value: Route.session) {
+                        Text(finished ? "Look back" : (done == 0 ? "Start" : "Continue"))
                     }
                     .buttonStyle(PillButtonStyle())
                     if early > 0 { aheadLink(early) }
                 }
-                .padding(.top, 4)
+                .padding(.top, 2)
             }
         }
         .padding(20)
@@ -275,9 +290,9 @@ struct TodayView: View {
             }
             if let goal { goalBlock(goal) }
             if addedToday > 0 || tomorrow > 0 {
-                // What today's new words cost: they are all in tomorrow's review.
-                Text(addedToday > 0 ? "\(addedToday) new today. Tomorrow's review: \(tomorrow) so far."
-                     : "Tomorrow's review: \(tomorrow) \(tomorrow == 1 ? "word" : "words") so far.")
+                // What today's new words cost: they are all in tomorrow's session.
+                Text(addedToday > 0 ? "\(addedToday) new today. Tomorrow's session: \(tomorrow) to review so far."
+                     : "Tomorrow's session: \(tomorrow) to review so far.")
                     .font(.rounded(13, .medium))
                     .foregroundStyle(Theme.ink3)
             } else if progress.startedCount < 60 {

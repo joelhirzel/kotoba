@@ -208,8 +208,8 @@ final class ProgressStore {
     /// Due in at least one way.
     func isDue(_ id: String) -> Bool { isDue(id, .understand) || isDue(id, .say) }
 
-    /// The way a due word is asked. When both sides are due it is A → あ, the harder one,
-    /// and that one answer counts for both (see `mark`).
+    /// The way a due word is asked first where only one way is asked at a time ("Mix" in a list):
+    /// A → あ, the harder one, when that side is due.
     func dueWay(_ id: String) -> Way? {
         if isDue(id, .say) { return .say }
         return isDue(id, .understand) ? .understand : nil
@@ -227,33 +227,10 @@ final class ProgressStore {
         return calendar.isDate(first, inSameDayAs: .now)
     }
 
-    /// This way was started today.
-    private func isNewToday(_ id: String, _ way: Way) -> Bool {
-        guard let p = track(way)[id] else { return false }
-        return calendar.isDate(p.started, inSameDayAs: .now)
-    }
-
-    /// Words whose reviews are finished for today, and whether they were known: answers for sides that were
-    /// already being learned, without what was started today. A word missed in either way counts as missed.
-    /// A word answered one way that is still due the other way isn't finished, so it is left out.
-    var reviewedToday: [String: Bool] {
+    /// Whether a word was answered today in one way, in review or in practice, and how the latest answer went.
+    func answeredToday(_ id: String, _ way: Way) -> Bool? {
         let log = todayLog
-        var out: [String: Bool] = [:]
-        for (id, knew) in log.results where !isNewToday(id, .understand) && isKnown(id) {
-            out[id] = knew
-        }
-        for (id, knew) in log.sayResults where !isNewToday(id, .say) && isKnown(id) {
-            out[id] = (out[id] ?? true) && knew
-        }
-        return out.filter { !isDue($0.key) }
-    }
-
-    /// The way a word reviewed earlier today was asked.
-    func reviewedWayToday(_ id: String) -> Way? {
-        let log = todayLog
-        if log.sayResults[id] != nil, !isNewToday(id, .say) { return .say }
-        if log.results[id] != nil, !isNewToday(id, .understand) { return .understand }
-        return nil
+        return way == .understand ? (log.results[id] ?? log.practice[id]) : (log.sayResults[id] ?? log.sayPractice[id])
     }
 
     /// Today's latest practice answers in one way, for the marks in a list. `nil` takes both ways together.
@@ -347,23 +324,19 @@ final class ProgressStore {
         return out
     }
 
-    /// Words that come up for review tomorrow as things stand: planted or missed today, with a wait that
+    /// Words that come up tomorrow as things stand: a side planted or missed today, a side whose wait
     /// ends tomorrow, or a seed that is due today (it comes back tomorrow whatever the answer).
-    /// Other words still due today are not counted: a known one moves further away.
+    /// Other sides still due today are not counted: a known one moves further away.
     var dueTomorrowCount: Int {
         let now = todayNumber
         var count = 0
         for id in Set(words.keys).union(say.keys) where isKnown(id) {
-            let u = words[id].map { (level: $0.level, days: standing($0, now).untilDue) }
-            let s = say[id].map { (level: $0.level, days: standing($0, now).untilDue) }
-            // A due word is asked A → あ when that side is due, as in `dueWay`.
-            if let s, s.days <= 0 {
-                if s.level == 0 { count += 1 }
-            } else if let u, u.days <= 0 {
-                if u.level == 0 { count += 1 }
-            } else if u?.days == 1 || s?.days == 1 {
-                count += 1
+            let back = [words[id], say[id]].contains { side in
+                guard let side else { return false }
+                let days = standing(side, now).untilDue
+                return days == 1 || (days <= 0 && side.level == 0)
             }
+            if back { count += 1 }
         }
         return count
     }
@@ -465,19 +438,21 @@ final class ProgressStore {
     /// - Knew it: nothing changes.
     /// - Missed it: the plant stays as it is. A side that would only come back later is due tomorrow instead.
     ///
-    /// Review is Today's review (`review` true), and only for a side that is due:
-    /// one level up and a longer wait, or back to seed and due tomorrow.
-    /// A swipe there on a side that isn't due (going over the missed words again) is practice.
+    /// Review is Today's session (`review` true), and only for a side that is due: one level up and a
+    /// longer wait, or back to seed and due tomorrow. Each side answers for itself: a word with both
+    /// sides due is asked both ways. Once a side has had its answer it isn't due any more, so every
+    /// later swipe of the day on it is practice: going over a chunk again never moves a plant twice.
+    ///
+    /// `both` is for the session too: a word that only has one side gets the other one as a seed,
+    /// due tomorrow, so both ways are learned from the same day on.
     ///
     /// Review ahead (`early` true as well) is the same review for a side that isn't due yet but has
     /// waited at least half its time (`isEarly`). The next wait starts today, so the word moves forward.
-    ///
-    /// One exception keeps the day's reviews down: when both sides are due and the word is asked A → あ,
-    /// the harder way, that answer settles both. Known: あ → A goes up too. Missed: only A → あ goes
-    /// back to seed, and あ → A waits until tomorrow without losing its level. Review ahead does the
-    /// same when both sides can be reviewed early.
+    /// There a word is asked one way only, A → あ when that side can be reviewed early, and when both
+    /// sides can be, that answer settles both. Known: あ → A goes up too. Missed: only A → あ goes
+    /// back to seed, and あ → A waits until tomorrow without losing its level.
     @discardableResult
-    func mark(_ id: String, knew: Bool, way: Way = .understand, review: Bool = false, early: Bool = false) -> Undo {
+    func mark(_ id: String, knew: Bool, way: Way = .understand, review: Bool = false, early: Bool = false, both: Bool = false) -> Undo {
         let now = Date.now
         let day = Self.dayKey(now)
         var log = days[day] ?? DayLog()
@@ -491,7 +466,7 @@ final class ProgressStore {
         let aheadSides = early ? earlySides(id, todayNumber) : (understand: false, say: false)
         let ahead = way == .say ? aheadSides.say : aheadSides.understand
         if review, var p = track(way)[id], dueDay(p) <= today || ahead {
-            let settlesBoth = way == .say && (isDue(id, .understand) || (ahead && aheadSides.understand))
+            let settlesBoth = way == .say && ahead && aheadSides.understand
             p.level = knew ? min(p.level + 1, 5) : 0
             if !knew { p.lapses += 1 }
             p.due = knew ? calendar.date(byAdding: .day, value: Self.intervals[p.level], to: today)! : tomorrow
@@ -529,6 +504,12 @@ final class ProgressStore {
             log.practised += 1
             undo.practised = 1
         }
+        if both {
+            let other: Way = way == .understand ? .say : .understand
+            if track(other)[id] == nil {
+                set(WordProgress(level: 0, due: tomorrow, started: now), id, other)
+            }
+        }
 
         days[day] = log
         save()
@@ -550,7 +531,6 @@ final class ProgressStore {
     }
 
     /// For words already known from elsewhere: both sides straight to bud, due in a week.
-    /// Both come due together, so the check is one question, asked A → あ.
     func markKnown(_ ids: [String]) {
         let now = Date.now
         for id in ids {

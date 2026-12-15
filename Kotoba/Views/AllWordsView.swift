@@ -423,7 +423,7 @@ struct AllWordsView: View {
                 Text("Practice on this page: \(pass.knewCount) known, \(pass.missed.count) missed")
                     .font(.rounded(15, .semibold))
                     .foregroundStyle(Theme.ink2)
-                Text("Practice plants new words. Plants grow in Today's review.")
+                Text("Practice plants new words. Plants grow in Today's session.")
                     .font(.rounded(13, .medium))
                     .foregroundStyle(Theme.ink3)
             }

@@ -82,15 +82,19 @@ extension Way {
 /// One pass through a list: what has been peeked at and marked. Nothing in here is saved.
 @Observable
 final class Pass {
-    /// True in Today's review, where an answer for a due word moves its plant. Everywhere else swipes are practice.
+    /// True in Today's session and on the Review ahead page, where the first answer for a due side
+    /// moves its plant. Everywhere else swipes are practice.
     let review: Bool
     /// True on the Review ahead page: an answer also moves a word that isn't due yet but is at least
     /// halfway to its date.
     let early: Bool
+    /// True in Today's session: a word that only has one side gets the other one too.
+    let both: Bool
 
-    init(review: Bool = false, early: Bool = false) {
+    init(review: Bool = false, early: Bool = false, both: Bool = false) {
         self.review = review
         self.early = early
+        self.both = both
     }
 
     private(set) var revealed: Set<String> = []
@@ -139,7 +143,7 @@ final class Pass {
             marks[id] = nil
             if before == knew { return }
         }
-        undos[id] = progress.mark(id, knew: knew, way: way, review: review, early: early)
+        undos[id] = progress.mark(id, knew: knew, way: way, review: review, early: early, both: both)
         marks[id] = knew
         revealed.insert(id)
     }
@@ -622,7 +626,7 @@ struct WordDetail: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// "6 reviews · 2 missed · seen 3 days ago". Reviews are answers in Today's review, not practice.
+    /// "6 reviews · 2 missed · seen 3 days ago". Reviews are first answers in Today's session, not practice.
     private func counts(_ p: WordProgress, _ way: Way) -> String {
         var parts = [p.reviews == 0 ? "no review yet" : (p.reviews == 1 ? "1 review" : "\(p.reviews) reviews")]
         if p.lapses > 0 { parts.append("\(p.lapses) missed") }

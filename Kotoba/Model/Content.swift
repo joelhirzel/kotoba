@@ -132,6 +132,33 @@ struct Word: Codable, Identifiable, Hashable {
     }
 
     var isExtra: Bool { tags?.contains("extra") ?? false }
+
+    /// The polite form of a verb in kana (たべる → たべます), made by rule from its type. Nil for other words.
+    var polite: String? { Self.polite(kana, pos: pos) }
+
+    /// The polite form as the voice reads it: from the written form, like `speechText`.
+    var politeSpeech: String? { Self.polite(say ?? kanji ?? kana, pos: pos) }
+
+    /// ます in place of the plain ending. The lists give each verb's type: one-step verbs drop る,
+    /// five-step verbs change their last kana to the い row, する and くる go their own way.
+    static func polite(_ plain: String, pos: String?) -> String? {
+        guard let pos, let last = plain.last else { return nil }
+        let stem = String(plain.dropLast())
+        switch pos {
+        case "verb-ru":
+            return last == "る" ? stem + "ます" : nil
+        case "verb-u":
+            let row: [Character: String] = ["う": "い", "く": "き", "ぐ": "ぎ", "す": "し", "つ": "ち", "ぬ": "に", "ぶ": "び", "む": "み", "る": "り"]
+            return row[last].map { stem + $0 + "ます" }
+        case "verb-irr":
+            if plain.hasSuffix("する") { return plain.dropLast(2) + "します" }
+            if plain.hasSuffix("くる") { return plain.dropLast(2) + "きます" }
+            if plain.hasSuffix("来る") { return plain.dropLast(2) + "来ます" }
+            return nil
+        default:
+            return nil
+        }
+    }
 }
 
 struct WordList: Codable, Identifiable, Hashable {
@@ -232,6 +259,8 @@ final class Content {
     let episodes: [Episode]
     /// Where each word comes on the way through the lists: round 1 of every list, round 2, round 3, the rest.
     let learningPlace: [String: Int]
+    /// Every word of the word lists once, in the order they are learned (`learningPlace`).
+    let learningOrder: [String]
 
     init() {
         let url = Bundle.main.url(forResource: "content", withExtension: "json")
@@ -283,8 +312,13 @@ final class Content {
         var all = Set<String>()
         wordIDs = (n5 + more).flatMap(\.words).filter { all.insert($0).inserted }
         var place: [String: Int] = [:]
-        for id in (self.path + beyondPath).flatMap(\.ids) where place[id] == nil { place[id] = place.count }
+        var order: [String] = []
+        for id in (self.path + beyondPath).flatMap(\.ids) where place[id] == nil {
+            place[id] = place.count
+            order.append(id)
+        }
         learningPlace = place
+        learningOrder = order
     }
 
     var n5Lists: [WordList] { lists.filter { $0.section == "n5" } }
@@ -299,6 +333,12 @@ final class Content {
 
     func words(_ ids: some Sequence<String>) -> [Word] {
         ids.compactMap { wordsByID[$0] }
+    }
+
+    /// These words once each, in the order of the lists: list by list, top to bottom.
+    func inListOrder(_ ids: Set<String>) -> [String] {
+        var seen = Set<String>()
+        return lists.flatMap(\.words).filter { ids.contains($0) && seen.insert($0).inserted }
     }
 
     /// The words an episode uses, each once, in the order of the lists. Of words that sound the same

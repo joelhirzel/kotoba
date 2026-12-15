@@ -480,6 +480,10 @@ struct WordDetail: View {
                 .accessibilityLabel("Say \(word.kana)")
             }
 
+            if let polite = word.polite {
+                formsCard(polite: polite)
+            }
+
             if let ex = word.ex {
                 Button {
                     say(ex.kanji)
@@ -531,7 +535,50 @@ struct WordDetail: View {
         // Each started way has a line with its counts.
         let counts = CGFloat(Way.allCases.filter { progress.progress(word.id, $0) != nil }.count) * 17
         if let uses = word.uses, !uses.isEmpty { return 204 + CGFloat(uses.count) * Self.useHeight + counts }
-        return (word.ex == nil ? 282 : 402) + counts
+        let forms: CGFloat = word.polite == nil ? 0 : Self.formsHeight + 18
+        return (word.ex == nil ? 282 : 402) + counts + forms
+    }
+
+    private static let formsHeight: CGFloat = 62
+
+    /// A verb both ways: the casual form the lists teach, and the polite one made from it. A tap says it.
+    private func formsCard(polite: String) -> some View {
+        HStack(spacing: 0) {
+            form("Casual", word.kana, says: word.speechText)
+            Rectangle().fill(Theme.line).frame(width: 1, height: 34)
+            form("Polite", polite, says: word.politeSpeech ?? polite)
+        }
+        .frame(height: Self.formsHeight)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white))
+    }
+
+    private func form(_ name: String, _ kana: String, says text: String) -> some View {
+        Button {
+            say(text)
+        } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name.uppercased())
+                        .font(.rounded(11, .heavy))
+                        .tracking(1)
+                        .foregroundStyle(palette.deep)
+                    Text(kana)
+                        .font(.kana(18))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: speaker.speakingText == text ? "speaker.wave.2.fill" : "speaker.wave.1")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(palette.deep)
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(name) form: \(kana). Plays it.")
     }
 
     private static let useHeight: CGFloat = 52

@@ -169,10 +169,27 @@ final class Session {
 
     private func add(_ kind: SessionChunk.Kind, _ ids: [String], _ progress: ProgressStore) {
         var number = chunks(kind).count
-        for part in WordGroup.split(ids, listID: "", stage: nil).map(\.ids) {
+        for part in Self.parts(ids) {
             number += 1
             chunks.append(SessionChunk(id: "\(kind.rawValue)-\(number)", kind: kind, ids: part, first: Self.firstWay(kind, part, progress)))
         }
+    }
+
+    /// At most ten in a chunk, cut into equal parts: twelve words are six and six, not ten and two.
+    /// So every round fits on one screen, and no chunk is too short for other words to come in between.
+    static func parts(_ ids: [String]) -> [[String]] {
+        guard !ids.isEmpty else { return [] }
+        let count = (ids.count + size - 1) / size
+        let base = ids.count / count
+        let longer = ids.count % count
+        var out: [[String]] = []
+        var at = 0
+        for i in 0..<count {
+            let n = base + (i < longer ? 1 : 0)
+            out.append(Array(ids[at..<at + n]))
+            at += n
+        }
+        return out
     }
 
     /// The way a chunk is asked first, which is the way it is asked cold. New words: あ → A, after

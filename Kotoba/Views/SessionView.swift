@@ -69,6 +69,8 @@ struct SessionView: View {
         .scrollEdgeEffectStyle(.hard, for: .top)
         .navigationTitle("Today's session")
         .navigationBarTitleDisplayMode(.inline)
+        // The session has the whole screen: ten rows and their button fit without scrolling.
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Toggle("Say words aloud", systemImage: sound ? "speaker.wave.2.fill" : "speaker.slash.fill", isOn: $sound)
@@ -220,9 +222,10 @@ struct SessionView: View {
         return out
     }
 
+    /// Short enough for one line beside the direction: the first list, and how many more.
     private func listNames(_ lists: [WordList]) -> String {
-        let titles = lists.prefix(2).map(\.title).joined(separator: ", ")
-        return lists.count > 2 ? "\(titles) and \(lists.count - 2) more" : titles
+        guard let first = lists.first else { return "" }
+        return lists.count > 1 ? "\(first.title) +\(lists.count - 1)" : first.title
     }
 
     private func isKanji(_ chunk: SessionChunk) -> Bool {
@@ -288,56 +291,58 @@ struct SessionView: View {
     }
 
     /// The chunk that is being gone through: its rows, and under them what comes next.
+    /// Header and footer are one line each, so ten rows and the button fit on the screen without scrolling.
     private func openCard(_ round: SessionRound) -> some View {
         let chunk = round.chunk
         let words = content.words(order)
         let kanji = isKanji(chunk)
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .lastTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(name(chunk)) · \(listNames(lists(chunk)))".uppercased())
-                        .font(.rounded(12, .heavy))
-                        .tracking(1)
-                        .foregroundStyle(Theme.ubeDeep)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text(reading ? "Read them first" : round.way.label(kanji: kanji))
-                        .font(.rounded(24, .heavy))
-                        .foregroundStyle(Theme.ink)
-                }
+            HStack(alignment: .center, spacing: 10) {
+                Text(reading ? "New words" : round.way.label(kanji: kanji))
+                    .font(.rounded(22, .heavy))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize()
                 Spacer(minLength: 8)
-                if !reading {
-                    Text(passNumber == 1 ? (round.isFirst ? "First pass" : "Other way") : "Pass \(passNumber) · new order")
-                        .font(.rounded(13, .bold))
+                VStack(alignment: .trailing, spacing: 1) {
+                    // The lists are named when there is room for them on the line.
+                    ViewThatFits(in: .horizontal) {
+                        Text("\(name(chunk)) · \(listNames(lists(chunk)))".uppercased())
+                        Text(name(chunk).uppercased())
+                    }
+                    .font(.rounded(11, .heavy))
+                    .tracking(0.8)
+                    .foregroundStyle(Theme.ubeDeep)
+                    Text(reading ? "Read them first" : (passNumber == 1 ? (round.isFirst ? "First pass" : "The other way") : "Pass \(passNumber) · new order"))
+                        .font(.rounded(12, .bold))
                         .foregroundStyle(Theme.ink2)
                 }
+                .lineLimit(1)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
+            .frame(height: 50)
             ForEach(Array(words.enumerated()), id: \.element.id) { i, word in
                 WordRow(word: word, palette: palette(word), way: round.way, pass: pass, onReveal: revealed) { detail = $0 }
                 if i < words.count - 1 { DashedDivider() }
             }
+            Rectangle().fill(Theme.line).frame(height: 1).padding(.horizontal, 14)
             footer(round, kanji: kanji)
         }
-        .padding(.bottom, 12)
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.ube.opacity(0.35), lineWidth: 1.5))
     }
 
-    /// Under the rows: how this pass is going, and one button for what comes next.
-    @ViewBuilder private func footer(_ round: SessionRound, kanji: Bool) -> some View {
+    /// Under the rows, on one line: how this pass is going dot by dot, and the button for what comes next.
+    private func footer(_ round: SessionRound, kanji: Bool) -> some View {
         let marked = order.filter { pass.marks[$0] != nil }.count
         let missed = order.filter { pass.marks[$0] == false }.count
-        VStack(spacing: 10) {
+        return HStack(spacing: 8) {
             if reading {
-                Text(kanji ? "Tap a kanji to hear it." : "Tap the Japanese to hear a word, the English for its example sentence.")
+                Text(kanji ? "Tap a kanji to hear it." : "Tap a word to hear it.")
                     .font(.rounded(13, .medium))
                     .foregroundStyle(Theme.ink3)
-                    .multilineTextAlignment(.center)
-                Button("Cover them and start", action: start)
-                    .buttonStyle(PillButtonStyle(fill: Theme.ube, text: .white))
+                Spacer(minLength: 8)
+                Button("Cover and start", action: start)
+                    .buttonStyle(SessionButtonStyle())
             } else {
                 HStack(spacing: 4) {
                     ForEach(order, id: \.self) { id in
@@ -348,36 +353,31 @@ struct SessionView: View {
                 }
                 .accessibilityElement()
                 .accessibilityLabel("\(marked - missed) known, \(missed) missed, of \(order.count)")
+                Spacer(minLength: 8)
                 if marked < order.count {
-                    Text(marked == 0 ? "Tap to peek. Swipe right if you knew it, left if you missed it." : "\(order.count - marked) to go")
-                        .font(.rounded(13, .medium))
+                    Text("\(order.count - marked) to go")
+                        .font(.rounded(13, .bold))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.ink3)
-                        .frame(minHeight: 44)
                 } else if missed > 0 {
-                    Text("\(missed) missed. Once more, in a new order.")
-                        .font(.rounded(14, .semibold))
-                        .foregroundStyle(Theme.ink2)
-                    HStack(spacing: 8) {
-                        Button("Again", systemImage: "shuffle", action: again)
-                            .buttonStyle(PillButtonStyle(fill: Theme.ube, text: .white))
-                        Button("Move on") {
-                            session.finish(round, .left)
-                            activate(session.next)
-                        }
-                        .buttonStyle(PillButtonStyle(fill: Theme.ubeTint, text: Theme.ubeDeep))
+                    Button("Move on") {
+                        session.finish(round, .left)
+                        activate(session.next)
                     }
+                    .buttonStyle(SessionButtonStyle(fill: Theme.ubeTint, text: Theme.ubeDeep))
+                    .accessibilityHint("Leaves this round with \(missed) missed")
+                    Button("Again", systemImage: "shuffle", action: again)
+                        .buttonStyle(SessionButtonStyle())
+                        .accessibilityHint("The same words once more, in a new order")
                 } else {
-                    Text("A whole pass without a miss 🎉")
-                        .font(.rounded(14, .semibold))
-                        .foregroundStyle(Theme.knew)
+                    Text("🎉").font(.system(size: 17)).accessibilityHidden(true)
                     Button(nextTitle(after: round, kanji: kanji)) { activate(session.next) }
-                        .buttonStyle(PillButtonStyle(fill: Theme.ube, text: .white))
+                        .buttonStyle(SessionButtonStyle())
                 }
             }
         }
-        .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
-        .padding(.top, 12)
+        .frame(height: 58)
         .sensoryFeedback(.success, trigger: session.end(of: round) == .clean) { _, now in now }
     }
 
@@ -451,5 +451,25 @@ struct SessionView: View {
             .padding(.horizontal, 10)
             .padding(.top, 14)
         }
+    }
+}
+
+/// The button under a chunk: a little lower than the pills on cards, so it sits on one line with the dots.
+private struct SessionButtonStyle: ButtonStyle {
+    var fill: Color = Theme.ube
+    var text: Color = .white
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.rounded(15, .bold))
+            .foregroundStyle(text)
+            .padding(.horizontal, 14)
+            .frame(height: 38)
+            .background(Capsule().fill(fill))
+            // The whole height of the line takes the tap.
+            .frame(height: 58)
+            .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
 }

@@ -335,7 +335,7 @@ struct AllWordsView: View {
         case .grown: return "\(words): buds, flowers and full blooms."
         case .fresh: return episode == nil
             ? "\(words) you haven't met. A swipe plants one."
-            : "\(words) of this conversation you haven't met. A swipe plants one, and with the last one it is ready."
+            : "\(words) of this \(episode?.kind ?? "conversation") you haven't met. A swipe plants one, and with the last one it is ready."
         case .all: return words + "."
         }
     }
@@ -412,7 +412,7 @@ struct AllWordsView: View {
         case .hard: "No hard words here. A word lands on this page when you miss it twice in review, and leaves when it is a bud again."
         case .small: "No seeds or sprouts here."
         case .grown: "No buds or flowers here yet. A word is a bud after three reviews in a row that you knew."
-        case .fresh: episode == nil ? "You have met every word here." : "You have met every word of this conversation. It is ready to listen to."
+        case .fresh: episode == nil ? "You have met every word here." : "You have met every word of this \(episode?.kind ?? "conversation"). It is ready to listen to."
         case .all: "No words here."
         }
     }

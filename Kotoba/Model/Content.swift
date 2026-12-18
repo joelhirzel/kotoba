@@ -89,6 +89,51 @@ struct Episode: Codable, Identifiable, Hashable {
 
     /// Where a speaker comes in the episode, for a colour of their own.
     func place(of id: String) -> Int { speakers.firstIndex { $0.id == id } ?? 0 }
+
+    /// One voice tells it: a story. Two: a conversation.
+    var isStory: Bool { speakers.count == 1 }
+    /// What to call it in a sentence.
+    var kind: String { isStory ? "story" : "conversation" }
+}
+
+/// How Japanese text leaves the app, to paste into a translator or give to an AI.
+enum CopyForm {
+    /// As it is written in Japan, with kanji: what a translator reads best.
+    case written
+    /// Kana only, as the app shows it.
+    case kana
+    /// Written, kana and English, one under the other.
+    case full
+}
+
+extension Episode {
+    /// One line as plain text. With `named` it starts with who says it, which a story doesn't need.
+    func copyText(_ line: EpisodeLine, as form: CopyForm, named: Bool = false) -> String {
+        let name = named && !isStory ? (speaker(line.who).map { "\($0.name): " } ?? "") : ""
+        switch form {
+        case .written: return name + line.text
+        case .kana: return name + line.kana
+        case .full:
+            // A line that is kana anyway isn't written twice.
+            let same = line.kana.replacingOccurrences(of: " ", with: "") == line.text
+            return ([name + line.text] + (same ? [] : [line.kana]) + [line.en]).joined(separator: "\n")
+        }
+    }
+
+    /// Every line, each on its own, with the speakers' names in a conversation.
+    func copyText(as form: CopyForm) -> String {
+        lines.map { copyText($0, as: form, named: true) }.joined(separator: form == .full ? "\n\n" : "\n")
+    }
+}
+
+extension Example {
+    func copyText(as form: CopyForm) -> String {
+        switch form {
+        case .written: kanji
+        case .kana: kana
+        case .full: [kanji, kana, en].joined(separator: "\n")
+        }
+    }
 }
 
 /// A word that shows a kanji in use, on the kanji's sheet.

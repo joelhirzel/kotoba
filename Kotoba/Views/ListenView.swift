@@ -15,6 +15,8 @@ struct ListenView: View {
     @State private var meaning: String?
     /// The line that was uncovered while the text is hidden.
     @State private var uncovered: String?
+    /// What was just copied, in a word or two. Shows for a moment at the bottom.
+    @State private var copied: String?
 
     private var palette: Palette { Palette.named(player.source?.color ?? "lavender") }
 
@@ -51,8 +53,53 @@ struct ListenView: View {
             .padding(.bottom, 32)
         }
         .background(palette.tint.ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+            if let copied {
+                Label(copied, systemImage: "checkmark")
+                    .font(.rounded(15, .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .frame(height: 44)
+                    .background(Capsule().fill(Theme.ink))
+                    .padding(.bottom, 14)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityAddTraits(.isStaticText)
+            }
+        }
+        .sensoryFeedback(.success, trigger: copied) { _, now in now != nil }
         .toolbar(.hidden, for: .navigationBar)
         .animation(.snappy(duration: 0.25), value: player.index)
+    }
+
+    // MARK: Copying
+
+    /// Puts text on the clipboard and says so for a moment.
+    private func copy(_ text: String, note: String) {
+        UIPasteboard.general.string = text
+        withAnimation(.snappy(duration: 0.25)) { copied = note }
+        Task {
+            try? await Task.sleep(for: .seconds(1.8))
+            if copied == note { withAnimation(.snappy(duration: 0.25)) { copied = nil } }
+        }
+    }
+
+    /// The three ways text leaves the app, and the share sheet for apps that take it directly.
+    /// `text` gives the text in a form. `what` names it: "Line", "Sentence", "Whole text".
+    @ViewBuilder private func copyChoices(_ what: String, text: @escaping (CopyForm) -> String) -> some View {
+        Button("Japanese, as written", systemImage: "doc.on.doc") { copy(text(.written), note: "\(what) copied") }
+        Button("Kana only", systemImage: "textformat") { copy(text(.kana), note: "\(what) copied in kana") }
+        Button("With English", systemImage: "text.justify.left") { copy(text(.full), note: "\(what) copied with English") }
+        Divider()
+        ShareLink(item: text(.full)) { Label("Share…", systemImage: "square.and.arrow.up") }
+    }
+
+    /// The round button on a card that opens the copy choices.
+    private var copyButton: some View {
+        Image(systemName: "doc.on.doc")
+            .font(.system(size: 14, weight: .bold))
+            .foregroundStyle(palette.deep)
+            .frame(width: 36, height: 36)
+            .background(Circle().fill(palette.tint))
     }
 
     // MARK: Top
@@ -98,9 +145,9 @@ struct ListenView: View {
             }
             Divider()
             if !content.episodes.isEmpty {
-                Menu("Conversations") {
+                Menu("Conversations & stories") {
                     ForEach(content.episodes) { episode in
-                        Button(episode.title) { load(episode) }
+                        Button(episode.title, systemImage: episode.isStory ? "book" : "bubble.left.and.bubble.right") { load(episode) }
                     }
                 }
             }
@@ -112,7 +159,7 @@ struct ListenView: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(player.episode != nil ? "Conversation" : (player.sentencesOnly ? "Sentences" : (player.source?.title ?? "Choose words")))
+                Text(player.episode.map { $0.isStory ? "Story" : "Conversation" } ?? (player.sentencesOnly ? "Sentences" : (player.source?.title ?? "Choose words")))
                 Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
             }
             .font(.rounded(16, .bold))
@@ -184,6 +231,16 @@ struct ListenView: View {
                 Spacer()
                 Chip(text: "\(player.index + 1) / \(player.queue.count)", color: palette.deep, fill: palette.tint)
                     .monospacedDigit()
+                if let ex = player.current?.ex {
+                    Menu {
+                        Section("Copy this sentence") {
+                            copyChoices("Sentence") { ex.copyText(as: $0) }
+                        }
+                    } label: {
+                        copyButton
+                    }
+                    .accessibilityLabel("Copy this sentence")
+                }
             }
             if let word = player.current, let ex = word.ex {
                 VStack(alignment: .leading, spacing: 14) {
@@ -244,6 +301,14 @@ struct ListenView: View {
                     HStack {
                         nameTag(line.who, in: episode)
                         Spacer()
+                        Menu {
+                            Section("Copy this line") {
+                                copyChoices("Line") { episode.copyText(line, as: $0) }
+                            }
+                        } label: {
+                            copyButton
+                        }
+                        .accessibilityLabel("Copy this line")
                         Button {
                             player.hear(line: player.index)
                         } label: {
@@ -373,8 +438,8 @@ struct ListenView: View {
                 Spacer()
             }
             Text(toGo.isEmpty
-                 ? "You have met all \(all.count) words in this conversation."
-                 : "of the \(all.count) words in this conversation. You can listen anyway.")
+                 ? "You have met all \(all.count) words in this \(episode.kind)."
+                 : "of the \(all.count) words in this \(episode.kind). You can listen anyway.")
                 .font(.rounded(14, .medium))
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -422,13 +487,41 @@ struct ListenView: View {
     /// Every line to read along. A tap says a line again and carries on from there.
     private func script(_ episode: Episode) -> some View {
         VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Text("Text")
+                    .font(.rounded(17, .bold))
+                    .foregroundStyle(Theme.ink)
+                Text("hold a line to copy it")
+                    .font(.rounded(13, .medium))
+                    .foregroundStyle(Theme.ink3)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Menu {
+                    Section("Copy the whole \(episode.kind)") {
+                        copyChoices("Whole text") { episode.copyText(as: $0) }
+                    }
+                } label: {
+                    Label("Copy all", systemImage: "doc.on.doc")
+                        .font(.rounded(13, .bold))
+                        .foregroundStyle(palette.deep)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background(Capsule().fill(palette.tint))
+                }
+                .accessibilityLabel("Copy the whole \(episode.kind)")
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
             ForEach(Array(episode.lines.enumerated()), id: \.offset) { i, line in
                 Button {
                     player.hear(line: i)
                 } label: {
                     HStack(alignment: .top, spacing: 10) {
-                        nameTag(line.who, in: episode, small: true)
-                            .frame(width: 62, alignment: .leading)
+                        if !episode.isStory {
+                            nameTag(line.who, in: episode, small: true)
+                                .frame(width: 62, alignment: .leading)
+                        }
                         Text(line.kana.inPhrases)
                             .font(.kana(15))
                             .foregroundStyle(i == player.index ? Theme.ink : Theme.ink2)
@@ -444,6 +537,27 @@ struct ListenView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contextMenu {
+                    Section("Copy this line") {
+                        copyChoices("Line") { episode.copyText(line, as: $0) }
+                    }
+                } preview: {
+                    // The line by itself on white, so it reads while the menu is open.
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(line.kana.inPhrases)
+                            .font(.kana(18))
+                            .foregroundStyle(Theme.ink)
+                            .lineSpacing(5)
+                        Text(line.en)
+                            .font(.rounded(15, .medium))
+                            .foregroundStyle(Theme.ink2)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(18)
+                    .frame(width: 320, alignment: .leading)
+                    .background(.white)
+                }
                 .accessibilityLabel("\(episode.speaker(line.who)?.name ?? ""): \(line.kana)")
                 .accessibilityHint("Says this line again")
             }
@@ -637,7 +751,7 @@ struct ListenView: View {
             if let first = content.n5Lists.first {
                 sourceButton("A whole list", detail: "e.g. \(first.title), or pick one above", picture: first.emoji ?? "📚", palette: first.palette) { load(first) }
             }
-            Text("Or Japanese only, at normal speed: a conversation, or example sentences made of words you have met.")
+            Text("Or Japanese only, at normal speed: a conversation or a story, or example sentences made of words you have met.")
                 .font(.rounded(16, .medium))
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -668,7 +782,7 @@ struct ListenView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(episode.title).font(.rounded(17, .bold)).foregroundStyle(Theme.ink)
+                        Text(episode.title).font(.rounded(17, .bold)).foregroundStyle(Theme.ink).lineLimit(1).layoutPriority(1)
                         Text(episode.kana).font(.kana(13)).foregroundStyle(Theme.ink3).lineLimit(1)
                     }
                     HStack(spacing: 5) {

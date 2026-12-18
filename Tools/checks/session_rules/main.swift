@@ -131,6 +131,8 @@ check(s.level(food[5], .say) == nil, "a list still plants only the side that was
 print("E. review ahead keeps its own rule")
 check(s.earlyWay(ahead) == nil, "a word practised today rests")
 let a2 = food[3]
+// The first store saves off the main thread: wait for it, or its last save lands on the file written here.
+s.flush()
 try! v2.replacingOccurrences(of: "\"\(ahead)\"", with: "\"\(a2)\"").write(to: file, atomically: true, encoding: .utf8)
 let s2 = ProgressStore()
 check(s2.earlyWay(a2) == .say, "both sides far enough along: asked A → あ")

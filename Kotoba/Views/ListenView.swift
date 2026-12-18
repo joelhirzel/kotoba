@@ -419,8 +419,26 @@ struct ListenView: View {
                     .foregroundStyle(Theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let episode = player.episode, let level = episode.level {
+                levelLine(episode, level: level)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// "Level 2 of 3 · 53 words · about 22 kana a line": the mark, and the two counts it comes from.
+    private func levelLine(_ episode: Episode, level: Int) -> some View {
+        let counts = [episode.needs.map { "\($0.count) words" }, episode.lineKana.map { "about \($0) kana a line" }]
+            .compactMap { $0 }
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            LevelBars(level: level)
+            Text("Level \(level) of \(Episode.levels)").font(.rounded(14, .bold)).foregroundStyle(Theme.ink)
+                .accessibilityHidden(true)
+            if !counts.isEmpty {
+                Text("· " + counts.joined(separator: " · ")).font(.rounded(14, .medium)).foregroundStyle(Theme.ink2)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// Ready, or the words still to meet. It is never locked: this only says what to expect.
@@ -767,7 +785,7 @@ struct ListenView: View {
         .padding(.top, 6)
     }
 
-    /// A conversation on the shelf: its name, whether he is ready for it, and how long it is.
+    /// A conversation on the shelf: its name, whether he is ready for it, how long and how hard it is.
     private func episodeButton(_ episode: Episode) -> some View {
         let toGo = content.wordsToGo(for: episode) { progress.isStarted($0) }.count
         let mark = toGo == 0 ? Palette.matcha.deep : Palette.persimmon.deep
@@ -789,11 +807,18 @@ struct ListenView: View {
                         if toGo == 0 {
                             Image(systemName: "checkmark.circle.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.matcha.fill)
                         }
-                        Text(Self.readinessTitle(toGo)).font(.rounded(14, .bold)).foregroundStyle(mark)
-                        Text("· " + Self.length(episode)).font(.rounded(14, .medium)).foregroundStyle(Theme.ink2).lineLimit(1)
+                        Text(Self.readinessTitle(toGo)).font(.rounded(14, .bold)).foregroundStyle(mark).lineLimit(1).layoutPriority(1)
+                        Text("· " + Self.length(episode, lines: episode.level == nil)).font(.rounded(14, .medium)).foregroundStyle(Theme.ink2).lineLimit(1)
+                        if let level = episode.level {
+                            Spacer(minLength: 6)
+                            LevelBars(level: level)
+                            Text("Level \(level)").font(.rounded(13, .bold)).foregroundStyle(Theme.ink2).lineLimit(1).fixedSize()
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
-                Spacer()
+                // The whole width between picture and arrow, so the level sits at the same place in every row.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "play.fill").foregroundStyle(Theme.ube)
             }
             .padding(14)
@@ -803,13 +828,14 @@ struct ListenView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// "24 lines · 1½ min": the minutes to the nearest half, once every line is recorded.
-    private static func length(_ episode: Episode) -> String {
-        let lines = "\(episode.lines.count) lines"
-        guard let seconds = episode.seconds else { return lines }
+    /// "24 lines · 1½ min": the minutes to the nearest half, once every line is recorded. Without
+    /// `lines` only the minutes, where the row needs its width for the level.
+    private static func length(_ episode: Episode, lines: Bool = true) -> String {
+        let count = "\(episode.lines.count) lines"
+        guard let seconds = episode.seconds else { return count }
         let halves = max(Int((Double(seconds) / 30).rounded()), 1)
-        let minutes = halves / 2 == 0 ? "½" : "\(halves / 2)" + (halves % 2 == 1 ? "½" : "")
-        return "\(lines) · \(minutes) min"
+        let minutes = (halves / 2 == 0 ? "½" : "\(halves / 2)" + (halves % 2 == 1 ? "½" : "")) + " min"
+        return lines ? "\(count) · \(minutes)" : minutes
     }
 
     private func sourceButton(_ title: String, detail: String, picture: String, palette: Palette, action: @escaping () -> Void) -> some View {
@@ -895,5 +921,23 @@ struct ListenView: View {
         guard !words.isEmpty else { return }
         meaning = nil
         player.load(.init(title: "Japanese only", kana: "にほんごだけ", color: "sky", wordIDs: words.map(\.id), style: .sentences), words: words, autoplay: autoplay)
+    }
+}
+
+/// How hard an episode is to follow by ear, as rising bars: one filled for the easiest.
+struct LevelBars: View {
+    let level: Int
+    var height: CGFloat = 13
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 2.5) {
+            ForEach(1...Episode.levels, id: \.self) { step in
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(step <= level ? Theme.ink2 : Theme.ink3.opacity(0.3))
+                    .frame(width: 4.5, height: height * CGFloat(step + 1) / CGFloat(Episode.levels + 1))
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Level \(level) of \(Episode.levels)")
     }
 }

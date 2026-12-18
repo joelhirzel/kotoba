@@ -157,6 +157,11 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 Something longer in Japanese only: two people talking, each line in its speaker's own voice, or one person telling a story. They are on the Listen page above "Japanese only", and in the menu under the title ("Conversations & stories"). An episode with one speaker is a story: the app then says "story" and leaves the names out of the text.
 
 - Each one says whether you are ready for it: "Ready" once every word in it has a plant, else "12 words to go". It is never locked.
+- Each one has a level, 1 to 3, as rising bars at the right of its row: a rough idea of how hard it is by ear before you play it. In the open episode it stands with the two counts it comes from ("Level 2 of 3 · 53 words · about 22 kana a line"). The row shows the minutes and no longer the number of lines, to make room.
+  - It is counted, not judged: how many different words of the app the episode uses (up to 50: no point, up to 70: one, more: two) and how many kana a line has on average (up to 16: no point, up to 20: one, more: two). 0 to 1 points is level 1, 2 to 3 is level 2, 4 is level 3.
+  - It doesn't know grammar or numbers: a story in the past tense or a shop full of prices gets no extra point. The voices speak at the same pace in all episodes, so pace isn't counted.
+  - "Words to go" is your side of it (how many of its words you haven't met), the level is the episode's side (the same for everyone).
+  - The cuts are set by the six episodes that exist. They are `LEVEL_WORDS` and `LEVEL_LINE` in `Tools/build_content.py` (`episode_level`): move them, or add a fourth step (`Episode.levels` in `Content.swift`), when harder episodes come. The bars are `LevelBars` in `ListenView.swift`.
 - The player shows who speaks and the line in kana, "Meaning" uncovers the English. The round arrow says the line again. Below are the words still to meet (a tap says one) and the whole conversation (a tap on a line says it again and carries on from there).
 - "Practise these words" opens the All words page with only the words of the conversation, on the ones not started. A swipe plants a word, and with the last one the conversation is ready.
 - Speed: as spoken, 0.85× or 0.75×, at the same pitch. "Repeat" starts it again at the end instead of stopping. "Text" off hides the lines, to listen by ear: the eye uncovers one line.
@@ -164,14 +169,14 @@ Something longer in Japanese only: two people talking, each line in its speaker'
 - Copying, to paste a line into a translator or give it to an AI: the two-pages button on the line card copies that line, holding a line in the text below shows it with its meaning and copies it, "Copy all" above the text copies the whole episode. Each time there are three forms: "Japanese, as written" (with kanji, what a translator reads best), "Kana only", and "With English" (written, kana and English under each other, with the speakers' names in a conversation). "Share…" hands the same text to another app. The "Japanese only" sentence card has the same button. The text is made by `Episode.copyText` and `Example.copyText` in `Content.swift`.
 - The episodes use round 1 words only, and each one is ready a bit later on the way through the lists:
 
-| Episode | Kind | Lines | Length | Words | Ready after the first |
-|---|---|---|---|---|---|
-| 1 Breakfast (あさごはん) | conversation | 24 | 1½ min | 45 | 85 words (7 lists) |
-| 2 Luca's day (ルカの あさと よる) | story, Taku | 17 | 1 min | 53 | 109 words (10 lists) |
-| 3 Luca's room (ルカの へや) | conversation | 30 | 1½ min | 54 | 137 words (12 lists) |
-| 4 At the shop (みせで) | conversation | 33 | 2 min | 55 | 194 words (17 lists) |
-| 5 Sunday in town (にちようび) | story, Lily, past tense | 22 | 1½ min | 77 | 230 words (22 lists) |
-| 6 Japanese class (べんきょう) | conversation | 30 | 2 min | 77 | 285 words (all 28 lists) |
+| Episode | Kind | Lines | Length | Words | Kana a line | Level | Ready after the first |
+|---|---|---|---|---|---|---|---|
+| 1 Breakfast (あさごはん) | conversation | 24 | 1½ min | 45 | 17 | 1 | 85 words (7 lists) |
+| 2 Luca's day (ルカの あさと よる) | story, Taku | 17 | 1 min | 53 | 22 | 2 | 109 words (10 lists) |
+| 3 Luca's room (ルカの へや) | conversation | 30 | 1½ min | 54 | 15 | 1 | 137 words (12 lists) |
+| 4 At the shop (みせで) | conversation | 33 | 2 min | 55 | 16 | 1 | 194 words (17 lists) |
+| 5 Sunday in town (にちようび) | story, Lily, past tense | 22 | 1½ min | 77 | 22 | 3 | 230 words (22 lists) |
+| 6 Japanese class (べんきょう) | conversation | 30 | 2 min | 77 | 21 | 3 | 285 words (all 28 lists) |
 
 - The rules are `Content.words(of:met:)` and `wordsToGo`, the playing is `PodcastPlayer` (`Style.episode`), the page is in `ListenView`.
 
@@ -180,7 +185,7 @@ Adding one:
 1. Write `Data/episodes/07_name.tsv` like the others. Kana only in the `kana` column. One `# speaker` line makes it a story. Keep the title and its kana short: they share one line on the Listen page. Write a word in kana in the `text` column when the voice could read its kanji another way (うち, あした).
 2. Run `.venv/bin/python Tools/sentence_words.py`. It prints how many words of the app the episode uses and any word that is in no list. A word that is in a list but not in round 1 makes the episode ready much later: check `needs` in `Data/episode_words.json` against the round of each word.
 3. Run `python3 Tools/generate_audio.py --episodes --dry-run` for the price, then without `--dry-run`.
-4. Run `python3 Tools/build_content.py` once more: it reads the length of the episode from the new files.
+4. Run `python3 Tools/build_content.py` once more: it reads the length of the episode from the new files, and prints its words, kana a line and level.
 
 ## Finishing by a date
 

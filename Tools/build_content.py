@@ -21,6 +21,8 @@ Data/episodes/*.tsv   longer listening conversations, one file each, in file-nam
 Data/episodes/voices.tsv    voice key -> ElevenLabs voice id, for Tools/generate_audio.py
 Data/episode_words.json     the words of the app each episode uses, written by Tools/sentence_words.py.
                       An episode is "ready" in the app once every one of them has been met
+                      Each episode also gets a level, 1 to 3, worked out here (episode_level):
+                      from how many different words it uses and how long its lines are
 
 Run from the project folder:  python3 Tools/build_content.py
 """
@@ -123,6 +125,22 @@ def word_id(kana, kanji):
 EPISODES = DATA / "episodes"
 # Seconds between two lines of an episode, as PodcastPlayer.lineGap in the app.
 LINE_GAP = 0.6
+
+
+KANA_LETTER = re.compile(r"[ぁ-ゖァ-ヺー]")
+# Up to this many different words, and up to this many kana in a line on average, an episode gets
+# no point, one point, and above the second number two points.
+LEVEL_WORDS = (50, 70)
+LEVEL_LINE = (16, 20)
+
+
+def episode_level(words, line_kana):
+    """How hard an episode is to follow by ear, 1 to 3. A rough mark, from the two things that can be
+    counted: how many different words of the app it uses, and how long its lines are. The voices speak
+    at the same pace in all of them, so pace says nothing. The cuts are set by the episodes that exist:
+    move them, or add a step, when harder ones come."""
+    points = sum((n > low) + (n > high) for n, (low, high) in ((words, LEVEL_WORDS), (line_kana, LEVEL_LINE)))
+    return 1 if points <= 1 else 2 if points <= 3 else 3
 
 
 def line_audio(voice, text):
@@ -487,6 +505,10 @@ def build():
         ep["needs"] = [a for a in needs if a]
         if outside:
             ep["outside"] = outside
+        # The level, with the length of a line it comes from: letters of kana, without spaces and marks.
+        line_kana = sum(len(KANA_LETTER.findall(line["kana"])) for line in ep["lines"]) / len(ep["lines"])
+        ep["lineKana"] = round(line_kana)
+        ep["level"] = episode_level(len(ep["needs"]), line_kana)
     for ep in episodes:
         # How long it plays, once every line is recorded: the files are 128 kbit/s, so size tells length.
         clips = [OUT.parent / "Audio" / f"{line['audio']}.mp3" for line in ep["lines"]]
@@ -541,7 +563,8 @@ def build():
         print("  Run Tools/sentence_words.py (see the top of that file).")
     for ep in episodes:
         made = sum(1 for line in ep["lines"] if (OUT.parent / "Audio" / f"{line['audio']}.mp3").exists())
-        ready = f"{len(ep['needs'])} words" if "needs" in ep else "words not worked out"
+        ready = (f"{len(ep['needs'])} words, about {ep['lineKana']} kana a line, level {ep['level']}"
+                 if "needs" in ep else "words not worked out, so no level")
         print(f"Episode {ep['id']}: {len(ep['lines'])} lines, {ready}, {made} of {len(ep['lines'])} lines recorded")
     if unmapped_episodes:
         print(f"! Episodes without their word list ({', '.join(unmapped_episodes)}): the app can't say when you are ready for them.")

@@ -84,6 +84,15 @@ struct Episode: Codable, Identifiable, Hashable {
     var outside: Int?
     /// How long it plays at the speakers' own pace. Nil until every line is recorded.
     var seconds: Int?
+    /// How hard it is to follow by ear, 1 to `Episode.levels`: a rough mark the build works out from
+    /// how many different words it uses and how long its lines are (Tools/build_content.py,
+    /// episode_level). Nil when its words haven't been worked out.
+    var level: Int?
+    /// The kana in one of its lines, on average: the second thing the level comes from.
+    var lineKana: Int?
+
+    /// The highest level there is.
+    static let levels = 3
 
     func speaker(_ id: String) -> EpisodeSpeaker? { speakers.first { $0.id == id } }
 

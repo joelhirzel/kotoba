@@ -1,0 +1,42 @@
+# Luca goes shopping. Only round 1 words up to "Counting things" (the first seventeen lists).
+# title	At the shop
+# kana	みせで
+# about	Luca buys bread and meat, loses his wallet for a moment and asks the way to the bank.
+# emoji	🛒
+# color	matcha
+# speaker	A	さとう	Sato, who works in the shop	lily
+# speaker	B	ルカ	Luca	taku
+who	text	kana	en
+A	いらっしゃいませ。	いらっしゃいませ。	Welcome.
+B	こんにちは。すみません、パンはどこにありますか。	こんにちは。すみません、パンは どこに ありますか。	Hello. Excuse me, where is the bread?
+A	パンはあそこです。卵の隣にあります。	パンは あそこです。たまごの となりに あります。	The bread is over there. It's next to the eggs.
+B	ありがとうございます。このパンはいくらですか。	ありがとう ございます。この パンは いくらですか。	Thank you. How much is this bread?
+A	一つ二百円です。	ひとつ にひゃくえんです。	200 yen each.
+B	安いですね。二つください。	やすいですね。ふたつ ください。	That's cheap. Two, please.
+A	はい。二つで四百円です。	はい。ふたつで よんひゃくえんです。	Certainly. Two is 400 yen.
+B	魚はありますか。	さかなは ありますか。	Do you have fish?
+A	すみません、今日は魚がありません。月曜日はあります。	すみません、きょうは さかなが ありません。げつようびは あります。	Sorry, there's no fish today. There will be on Monday.
+B	そうですか。肉はどこですか。	そうですか。にくは どこですか。	I see. Where is the meat?
+A	肉は右にあります。野菜は左にあります。	にくは みぎに あります。やさいは ひだりに あります。	The meat is on the right. The vegetables are on the left.
+B	この肉はいくらですか。	この にくは いくらですか。	How much is this meat?
+A	七百円です。	ななひゃくえんです。	700 yen.
+B	高いですね。あれはいくらですか。	たかいですね。あれは いくらですか。	That's expensive. How much is that one over there?
+A	あれは五百円です。	あれは ごひゃくえんです。	That one is 500 yen.
+B	あれを一つください。	あれを ひとつ ください。	One of those, please.
+A	はい。パンを二つと肉を一つで、九百円です。	はい。パンを ふたつと にくを ひとつで、きゅうひゃくえんです。	Certainly. Two breads and one meat: 900 yen.
+B	すみません、財布がありません。	すみません、さいふが ありません。	Sorry, my wallet isn't here.
+A	かばんの中はどうですか。	かばんの なかは どうですか。	How about inside your bag?
+B	ありました。かばんの中にありました。千円でお願いします。	ありました。かばんの なかに ありました。せんえんで おねがいします。	Found it. It was in my bag. Here's 1,000 yen.
+A	はい、百円です。どうぞ。	はい、ひゃくえんです。どうぞ。	Here's 100 yen back.
+B	ありがとうございます。すみません、この近くに銀行はありますか。	ありがとう ございます。すみません、この ちかくに ぎんこうは ありますか。	Thank you. Excuse me, is there a bank near here?
+A	はい、あります。駅の前です。	はい、あります。えきの まえです。	Yes. It's in front of the station.
+B	駅は遠いですか。	えきは とおいですか。	Is the station far?
+A	いいえ、近いです。この道を右に行きます。駅は左にあります。	いいえ、ちかいです。この みちを みぎに いきます。えきは ひだりに あります。	No, it's close. Go right along this street. The station is on the left.
+B	バスに乗りますか。	バスに のりますか。	Do I take the bus?
+A	いいえ、歩いて行きます。近いですから。	いいえ、あるいて いきます。ちかいですから。	No, you walk. It's close.
+B	そうですか。今日、銀行は何時までですか。	そうですか。きょう、ぎんこうは なんじまでですか。	I see. Until what time is the bank open today?
+A	今日は土曜日ですから、十二時までです。	きょうは どようびですから、じゅうにじまでです。	Today is Saturday, so until twelve.
+B	今、何時ですか。	いま、なんじですか。	What time is it now?
+A	十一時です。	じゅういちじです。	It's eleven.
+B	ありがとうございます。さようなら。	ありがとう ございます。さようなら。	Thank you. Goodbye.
+A	ありがとうございます。	ありがとう ございます。	Thank you.

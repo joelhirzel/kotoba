@@ -1,0 +1,39 @@
+# Tanaka visits Luca at home. Only round 1 words up to "Coming & going" (the first twelve lists).
+# title	Luca's room
+# kana	ルカの へや
+# about	Tanaka visits Luca at home for the first time.
+# emoji	🏠
+# color	persimmon
+# speaker	A	たなか	Tanaka, the visitor	lily
+# speaker	B	ルカ	Luca	taku
+who	text	kana	en
+A	こんにちは。	こんにちは。	Hello.
+B	こんにちは、田中さん。どうぞ。	こんにちは、たなかさん。どうぞ。	Hello, Tanaka-san. Come in.
+A	ありがとうございます。ここがルカさんの部屋ですか。	ありがとう ございます。ここが ルカさんの へやですか。	Thank you. Is this your room, Luca?
+B	はい。小さい部屋です。	はい。ちいさい へやです。	Yes. It's a small room.
+A	いいえ、大きいですよ。アパートは新しいですか。	いいえ、おおきいですよ。アパートは あたらしいですか。	No, it's big. Is the apartment new?
+B	いいえ、古いです。	いいえ、ふるいです。	No, it's old.
+A	この人は誰ですか。	この ひとは だれですか。	Who is this person?
+B	父です。その人は母です。両親はスイスにいます。	ちちです。その ひとは ははです。りょうしんは スイスに います。	That's my father. That one is my mother. My parents are in Switzerland.
+A	そうですか。兄弟はいますか。	そうですか。きょうだいは いますか。	I see. Do you have brothers or sisters?
+B	いいえ、いません。田中さんは兄弟がいますか。	いいえ、いません。たなかさんは きょうだいが いますか。	No, I don't. Do you, Tanaka-san?
+A	はい、います。両親と住んでいます。	はい、います。りょうしんと すんで います。	Yes, I do. They live with my parents.
+B	そうですか。田中さん、飲み物はどうですか。お茶とコーヒーがあります。	そうですか。たなかさん、のみものは どうですか。おちゃと コーヒーが あります。	I see. Tanaka-san, how about a drink? There's tea and coffee.
+A	お茶をお願いします。	おちゃを おねがいします。	Tea, please.
+B	はい、どうぞ。	はい、どうぞ。	Here you are.
+A	ありがとうございます。それは何ですか。	ありがとう ございます。それは なんですか。	Thank you. What is that?
+B	これですか。これはスイスの食べ物です。どうぞ。	これですか。これは スイスの たべものです。どうぞ。	This? This is food from Switzerland. Have some.
+A	いただきます。ルカさん、いつスイスに帰りますか。	いただきます。ルカさん、いつ スイスに かえりますか。	Thank you, I will. Luca, when are you going back to Switzerland?
+B	今は帰りません。	いまは かえりません。	Not now.
+A	どうしてですか。	どうしてですか。	Why is that?
+B	ここで働きますから。友達もここにいます。	ここで はたらきますから。ともだちも ここに います。	Because I work here. My friend is here too.
+A	そうですか。すみません、トイレはどこですか。	そうですか。すみません、トイレは どこですか。	I see. Excuse me, where is the toilet?
+B	あそこです。あのドアです。	あそこです。あの ドアです。	Over there. That door.
+A	ありがとうございます。	ありがとう ございます。	Thank you.
+A	ルカさん、今、何時ですか。	ルカさん、いま、なんじですか。	Luca, what time is it now?
+B	五時です。	ごじです。	It's five.
+A	そうですか。うちに帰ります。	そうですか。うちに かえります。	I see. I'm going home.
+B	歩いて帰りますか。	あるいて かえりますか。	Are you walking home?
+A	はい。うちは近いです。お茶、ありがとうございます。	はい。うちは ちかいです。おちゃ、ありがとう ございます。	Yes. My place is close. Thank you for the tea.
+B	いいえ。じゃあ、また。	いいえ。じゃあ、また。	Not at all. See you.
+A	じゃあ、また。さようなら。	じゃあ、また。さようなら。	See you. Goodbye.

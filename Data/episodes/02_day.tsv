@@ -1,0 +1,25 @@
+# Luca tells his day, as a story in one voice. Only round 1 words of the first ten lists.
+# title	Luca's day
+# kana	ルカの あさと よる
+# about	A story: Luca tells what his day in Japan looks like, from morning to night.
+# emoji	🌙
+# color	sky
+# speaker	A	ルカ	Luca	taku
+who	text	kana	en
+A	こんにちは。私の名前はルカです。	こんにちは。わたしの なまえは ルカです。	Hello. My name is Luca.
+A	私は外国人です。家族はスイスに住んでいます。	わたしは がいこくじんです。かぞくは スイスに すんで います。	I'm a foreigner. My family lives in Switzerland.
+A	アパートに、友達と住んでいます。友達は日本人です。	アパートに、ともだちと すんで います。ともだちは にほんじんです。	I live in an apartment with a friend. My friend is Japanese.
+A	アパートは古いです。私の部屋は小さいです。お風呂も小さいです。	アパートは ふるいです。わたしの へやは ちいさいです。おふろも ちいさいです。	The apartment is old. My room is small. The bath is small too.
+A	朝は六時に起きます。朝は寒いです。	あさは ろくじに おきます。あさは さむいです。	I get up at six. Mornings are cold.
+A	朝ご飯はパンと卵です。コーヒーを飲みます。	あさごはんは パンと たまごです。コーヒーを のみます。	Breakfast is bread and eggs. I drink coffee.
+A	友達は朝ご飯を食べません。お茶を飲みます。	ともだちは あさごはんを たべません。おちゃを のみます。	My friend doesn't eat breakfast. He drinks tea.
+A	午前八時から午後五時まで働きます。	ごぜん はちじから ごご ごじまで はたらきます。	I work from 8 a.m. to 5 p.m.
+A	昼は暑いです。水を飲みます。	ひるは あついです。みずを のみます。	It's hot at midday. I drink water.
+A	昼ご飯は一時に食べます。肉と野菜です。	ひるごはんは いちじに たべます。にくと やさいです。	I eat lunch at one. Meat and vegetables.
+A	魚と野菜は安いです。スイスの食べ物は高いです。	さかなと やさいは やすいです。スイスの たべものは たかいです。	Fish and vegetables are cheap. Food in Switzerland is expensive.
+A	私のスマホは古いです。新しいスマホは高いです。	わたしの スマホは ふるいです。あたらしい スマホは たかいです。	My phone is old. A new phone is expensive.
+A	晩ご飯は友達と食べます。ご飯と魚です。	ばんごはんは ともだちと たべます。ごはんと さかなです。	I eat dinner with my friend. Rice and fish.
+A	友達は肉を食べません。魚と野菜を食べます。	ともだちは にくを たべません。さかなと やさいを たべます。	My friend doesn't eat meat. He eats fish and vegetables.
+A	夜は休みます。	よるは やすみます。	At night I rest.
+A	両親の家は大きいです。スイスは遠いです。	りょうしんの いえは おおきいです。スイスは とおいです。	My parents' house is big. Switzerland is far away.
+A	十一時に寝ます。おやすみなさい。	じゅういちじに ねます。おやすみなさい。	I go to bed at eleven. Good night.

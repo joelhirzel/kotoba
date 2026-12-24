@@ -39,9 +39,9 @@ struct TodayView: View {
 
     private func greeting(_ part: Daypart) -> (kana: String, en: String) {
         switch part {
-        case .morning: ("おはよう", "Good morning, Joel")
-        case .day: ("こんにちは", "Hello, Joel")
-        case .evening: ("こんばんは", "Good evening, Joel")
+        case .morning: ("おはよう", "Good morning")
+        case .day: ("こんにちは", "Hello")
+        case .evening: ("こんばんは", "Good evening")
         }
     }
 

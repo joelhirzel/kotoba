@@ -3,6 +3,8 @@
 
 Data/lists.tsv        the N5 lists (id, title, kana, writer)
 Data/n5/*.tsv         N5 words: list_id kana kanji english pos example_kana example_kanji example_en
+Data/extra*        words of my own for personal use. Optional and not in the repository: without
+                      them the app has the N5 words, the kanji and the episodes
 Data/extra/*.tsv   extra word lists (Japanese, English with the reading in brackets)
 Data/extra_readings.tsv  readings for extra kanji words exported without one
 Data/extra_topics.tsv    topic list for each extra word that isn't N5 (id, topic)
@@ -296,9 +298,11 @@ def build():
     # Progress is saved per word id ("kana|kanji"). Data/renamed.tsv maps an old id to the one that
     # replaces it, so the app moves the progress over. Two uses: a corrected kana or kanji, and a
     # Extra word that is an N5 word in another spelling (子ども and 子供), which then counts as that word.
+    # Lines about extra words are in a file of their own, which stays out of the repository.
     renamed = {}
-    renamed_path = DATA / "renamed.tsv"
-    if renamed_path.exists():
+    for renamed_path in (DATA / "renamed.tsv", DATA / "extra_renamed.tsv"):
+        if not renamed_path.exists():
+            continue
         for r in read_tsv(renamed_path)[1:]:
             if len(r) >= 2 and r[0].strip():
                 renamed[r[0].strip()] = r[1].strip()
@@ -446,7 +450,9 @@ def build():
             for form in forms.split():
                 found = by_form.get(form)
                 if not found or char not in form:
-                    problems.append(f"kanji_n5.tsv:{n} example {form} for {char} is not a word in the app")
+                    # Some examples are extra words: without those the kanji simply has fewer examples.
+                    if files or char not in form:
+                        problems.append(f"kanji_n5.tsv:{n} example {form} for {char} is not a word in the app")
                     continue
                 w = found[0]
                 uses.append({"kanji": form, "kana": w["kana"], "en": w["en"], "say": w.get("say") or w["kanji"] or w["kana"]})
@@ -474,7 +480,10 @@ def build():
 
     # Which words each example sentence uses (Tools/sentence_words.py). A sentence that has changed
     # since that tool ran gets nothing, and "Japanese only" leaves it out until the tool runs again.
-    sentence_path = DATA / "sentence_words.json"
+    # With extra words in the app, the file that knows them too.
+    sentence_path = DATA / "extra_sentence_words.json"
+    if not files or not sentence_path.exists():
+        sentence_path = DATA / "sentence_words.json"
     sentence_words = json.loads(sentence_path.read_text(encoding="utf-8")) if sentence_path.exists() else {}
     unmapped = 0
     for w in out_words:

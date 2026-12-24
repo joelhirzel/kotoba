@@ -41,7 +41,7 @@ CONTENT = ROOT / "Kotoba" / "Resources" / "content.json"
 OUT = ROOT / "Kotoba" / "Resources" / "Audio"
 MANIFEST = ROOT / "Data" / "audio.json"
 
-# Lily - Warm, Friendly, Clear: the voice Joel picked on 11 Dec 2026.
+# Lily - Warm, Friendly, Clear: the voice of the words and sentences since 11 Dec 2026.
 VOICE = "H7OsgnLXrI3SazKbLfLC"
 MODEL = "eleven_v4"
 FORMAT = "mp3_44100_128"

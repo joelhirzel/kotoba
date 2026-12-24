@@ -37,6 +37,8 @@ except ImportError:
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "Kotoba" / "Resources" / "content.json"
 OUT = ROOT / "Data" / "sentence_words.json"
+# With the extra words, when the app has them. Stays out of the repository.
+OUT_EXTRA = ROOT / "Data" / "extra_sentence_words.json"
 EPISODES_OUT = ROOT / "Data" / "episode_words.json"
 
 # Word classes that carry meaning. Everything else (particles, endings, punctuation) is grammar.
@@ -181,6 +183,31 @@ def checker(content):
     return check
 
 
+def without_extra(result):
+    """The same for the app without the extra words, which are not in the repository: their sentences
+    are left out, and a word that only they have counts as outside the lists."""
+    out = {}
+    for wid, entry in result.items():
+        if wid.startswith("mm:"):
+            continue
+        needs, outside = [], list(entry["outside"])
+        for alternatives in entry["needs"]:
+            own = [i for i in alternatives if not i.startswith("mm:")]
+            if own:
+                needs.append(own)
+            else:
+                outside.append(alternatives[0].split("|")[1])
+        out[wid] = dict(entry, needs=needs, outside=outside)
+    return out
+
+
+def write(path, result):
+    """One sentence a line, so a change shows up as one line in a diff."""
+    lines = [json.dumps(k, ensure_ascii=False) + ": " + json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+             for k, v in result.items()]
+    path.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8")
+
+
 def main():
     content = json.loads(CONTENT.read_text(encoding="utf-8"))
     check = checker(content)
@@ -193,10 +220,9 @@ def main():
         outside_count.update(outside)
         result[w["id"]] = {"text": ex["kanji"], "needs": needs, "outside": outside}
 
-    # One sentence a line, so a change shows up as one line in a diff.
-    lines = [json.dumps(k, ensure_ascii=False) + ": " + json.dumps(v, ensure_ascii=False, separators=(",", ":"))
-             for k, v in result.items()]
-    OUT.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8")
+    write(OUT, without_extra(result))
+    if any(k.startswith("mm:") for k in result):
+        write(OUT_EXTRA, result)
 
     with_outside = sum(1 for v in result.values() if v["outside"])
     print(f"{len(result)} sentences, {len(result) - with_outside} made of words of the app only")

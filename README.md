@@ -1,12 +1,50 @@
 # Kotoba
 
-A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bottom lists, with spaced review inside the lists, example sentences on demand, one page of all words to sort by what is hard, and a podcast mode for chores, falling asleep and Japanese-only listening.
+An iPhone app for learning the words of the JLPT N5, the first level of the Japanese language test. Built with SwiftUI for my own daily use.
 
-## Install on the iPhone
+Flashcard apps show a queue that is different every day. Kotoba (ことば, "words") keeps fixed lists where every word has its place, and puts the spaced review inside them.
 
-1. Plug the iPhone in and open `Kotoba.xcodeproj` in Xcode.
-2. Pick the iPhone as the run destination and press Run (⌘R). Signing uses your personal team.
-3. With a free Apple ID the app stops opening after 7 days: plug in and press Run again. Progress stays on the phone, but save a backup first (Settings › Save a backup…) to be safe.
+| Today | Session | Garden | Listen |
+|---|---|---|---|
+| ![Today with the day's session](docs/today.png) | ![A chunk of the session with the answers covered](docs/session.png) | ![The garden, one bed per list](docs/garden.png) | ![Conversations and stories with their level](docs/listen.png) |
+
+*Pictures with sample progress.*
+
+## What it does
+
+- **Today's session:** the words due for review and the new ones, in chunks of at most ten. Each chunk is drilled in both directions until it is free of mistakes.
+- **Lists:** 814 N5 words in 28 topics, learned in three rounds with the most useful words first, plus 103 kanji. A swipe marks a word.
+- **Spaced review:** reading a word and saying it are remembered separately, with 1, 3, 7, 14 and 30 days between reviews.
+- **Goal date:** the app works out how many new words a day it takes, and never stops you from doing more.
+- **Listen:** a podcast mode that keeps going with the screen locked, conversations and stories, and example sentences made only of words you have met.
+- **Garden:** every list is a bed on a hillside, and every word grows from seed to flower.
+
+## How it is built
+
+- Swift and SwiftUI with Observation, no third-party packages. iOS 26.1 or later, iPhone only.
+- The garden, the sky and the mascot are drawn in code (`Canvas` and shapes), without image files.
+- Audio runs through `AVAudioEngine`, with recordings where there are some and the iPhone's own Japanese voice where there are none. A recording can be slowed down at the same pitch.
+- Words, sentences and conversations are plain TSV files. A Python script checks them and builds the JSON the app reads.
+- A Japanese morphological analyser works out which words each sentence uses, so the app knows what can already be followed by ear.
+- The session rules are checked outside the app, together with a simulated learner who uses it for 100 days (see [Checking the rules](#checking-the-rules)).
+- Progress is a JSON file on the phone, with daily copies. There is no account and no server.
+
+## Run it
+
+1. Build the word data once. It needs Python 3 and nothing else:
+
+   ```bash
+   python3 Tools/build_content.py
+   ```
+
+2. Open `Kotoba.xcodeproj` in Xcode and run it in the iPhone simulator.
+3. For your own iPhone, plug it in, pick your team under Signing & Capabilities and press Run (⌘R).
+4. With a free Apple ID the app stops opening after 7 days: plug in and press Run again. Progress stays on the phone, but save a backup first (Settings › Save a backup…) to be safe.
+
+### Not in this repository
+
+- **Recordings:** the voices I use were made with ElevenLabs. Without them the iPhone's own voice speaks. You can make your own, see [Voices](#voices).
+- **Extra words:** I add words of my own, which are for personal use. Without them the app has the N5 words, the kanji and all conversations. The files named `Data/extra…` below belong to this part.
 
 ## What's where
 
@@ -17,19 +55,20 @@ A personal iPhone app for learning the JLPT N5 vocabulary from fixed, top-to-bot
 | `Kotoba/Audio` | Voices, tap-to-play (`Speaker`), the podcast loop (`PodcastPlayer`, `AudioEngine`) |
 | `Kotoba/Design` | Colours, fonts, the onigiri, small components, the garden picture (`GardenScene.swift`) |
 | `Kotoba/Views` | Today, Today's session, Lists, a list, All words, Review ahead, Garden, Listen, Settings |
-| `Kotoba/Resources/content.json` | Generated word data. Don't edit by hand |
+| `Kotoba/Resources/content.json` | Generated word data, made by `Tools/build_content.py`. Not in the repository |
 | `Data/lists.tsv` | The 28 N5 lists |
 | `Data/n5/*.tsv` | N5 words with example sentences |
 | `Data/stages.tsv` | The round of each N5 word: 1 essentials, 2 everyday, 3 the rest. Change the number to move a word |
 | `Data/kanji_n5.tsv` | The N5 kanji list: kanji, readings, meaning, example words. Its order is the order in the app |
-| `Data/extra/` | Extra word lists |
+| `Data/extra/` | Extra word lists (not in the repository, like all `extra` files) |
 | `Data/extra_readings.tsv` | Readings for extra words exported without one |
 | `Data/extra_examples_*.tsv` | Example sentences for extra words that aren't N5 |
 | `Data/extra_topics.tsv` | The list each extra word that isn't N5 belongs to. Change the topic to move a word |
 | `Data/more_topics.tsv` | The extra topic lists ("More topics") for words that fit no N5 list |
 | `Data/extra_meanings.tsv` | Better English meanings where the extra word list is cut off or misleading |
-| `Data/renamed.tsv` | Old word id → new id, so corrected words keep their progress. Also merges an extra word into the N5 word it repeats in another spelling |
-| `Data/sentence_words.json` | Generated: the words each example sentence uses. Don't edit by hand |
+| `Data/renamed.tsv` | Old word id → new id, so corrected words keep their progress |
+| `Data/extra_renamed.tsv` | The same for extra words: merges one into the N5 word it repeats in another spelling |
+| `Data/sentence_words.json` | Generated: the words each example sentence uses. Don't edit by hand. `extra_sentence_words.json` is the same with the extra words, and is used when it is there |
 | `Data/episodes/` | Longer listening conversations and stories, one file each (`01_breakfast.tsv` to `06_study.tsv`). Header lines for title, kana, picture, colour and the speakers with their voice, then a line each: who speaks, the text for the voice, kana, English. `voices.tsv` gives the ElevenLabs voice of each voice name |
 | `Data/episode_words.json` | Generated: the words each episode uses. Don't edit by hand |
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
@@ -277,6 +316,10 @@ Tools/checks/run.sh learner
 - Every day it checks that the chunks hold exactly the due words and the pace's new words, that only a first answer moves a plant, that both sides of every answered word exist, and that Today's count for tomorrow is right. It prints the swipes a day.
 - How well the two learners remember is an assumption, set in `Tools/checks/learner/main.swift`. The swipe counts show how the load grows over the weeks, not what a real day will be.
 
-## Sources
+## Sources and licence
 
-N5 lists follow the JLPT N5 vocabulary as collected by Jonathan Waller (tanos.co.uk, CC BY). Example sentences were written for this app. Extra word data is from personal exports and for personal use only. The JLPT has published no kanji list since 2010. The 103 kanji are the set most unofficial N5 lists share (checked against nihongomaster.com, 12 Dec 2026). Readings are limited to the ones N5 words use.
+- The code is under the [MIT licence](LICENSE).
+- The N5 lists follow the JLPT N5 vocabulary as collected by Jonathan Waller ([tanos.co.uk](http://www.tanos.co.uk/jlpt/), CC BY), sorted into topics and rounds for this app.
+- Example sentences, conversations and stories were written for this app.
+- The JLPT has published no kanji list since 2010. The 103 kanji are the set most unofficial N5 lists share (checked against nihongomaster.com, 12 Dec 2026). Readings are limited to the ones N5 words use.
+- Extra word data comes from personal exports, is for personal use only and is not in this repository.

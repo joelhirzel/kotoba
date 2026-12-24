@@ -17,7 +17,13 @@ build() {
 }
 
 build session_rules
-(cd $work/session_rules && TZ=UTC CFFIXED_USER_HOME=$work/session_rules/home ./run > out.txt 2>&1 || true; grep FAIL out.txt || true; tail -1 out.txt)
+cd $work/session_rules
+code=0
+TZ=UTC CFFIXED_USER_HOME=$work/session_rules/home ./run > out.txt 2>&1 || code=$?
+grep FAIL out.txt || true
+tail -1 out.txt
+(( code <= 1 )) || print "STOPPED EARLY (exit code $code), full output: $work/session_rules/out.txt"
+(( code == 0 )) || exit $code
 [[ $1 == learner ]] || exit 0
 
 build learner

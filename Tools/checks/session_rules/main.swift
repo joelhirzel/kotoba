@@ -1,5 +1,7 @@
 import Foundation
 
+setvbuf(stdout, nil, _IOLBF, 0) // Line by line, so a crash still shows how far it got.
+
 var failures = 0
 var total = 0
 func check(_ ok: Bool, _ what: String) {
@@ -27,7 +29,9 @@ func dueIn(_ s: ProgressStore, _ id: String, _ way: Way) -> Int? {
 
 let content = Content()
 let order = content.learningOrder
-check(order.count == 1369 && Set(order).count == 1369, "the learning order holds every word once: \(order.count)")
+// The extra words are optional, so nothing here counts on a fixed number of words.
+let kanjiIDs = Set(content.kanjiLists.flatMap(\.words))
+check(order.count >= 814 && Set(order).count == order.count && Set(order) == Set(content.wordIDs).subtracting(kanjiIDs), "the learning order holds every word once: \(order.count)")
 check(Array(order.prefix(10)) == Array(content.path[0].ids.prefix(10)), "it starts with round 1 of the first list")
 // Real words for the tests: one list's first words, and a few kanji.
 let food = content.list("food")!.words
@@ -226,14 +230,14 @@ if let copy = try? JSONSerialization.jsonObject(with: Data(contentsOf: s.backupD
     check((d?[key(-1)]?["practice"] as? [String: Bool])?.count == 2, "the backup still has the practice marks")
 }
 check(s.streak == 3, "the streak counts the past days as before: \(s.streak)")
-for i in 8..<40 { s.mark(food[i], knew: i % 2 == 0, way: .understand) }
+for (i, id) in order.filter({ !s.isStarted($0) }).prefix(32).enumerated() { s.mark(id, knew: i % 2 == 0, way: .understand) }
 s.flush()
 let reread = ProgressStore()
 check(reread.startedCount == 8 + 32 && reread.todayLog.practised == 33, "many quick swipes are all on disk after leaving the app: \(reread.startedCount)")
 
 print("K. polite forms")
 let verbs = content.wordIDs.compactMap { content.wordsByID[$0] }.filter { ($0.pos ?? "").hasPrefix("verb") }
-check(verbs.count == 123 && verbs.allSatisfy { $0.polite?.hasSuffix("ます") == true && $0.politeSpeech?.hasSuffix("ます") == true }, "every verb has one: \(verbs.filter { $0.polite == nil }.map(\.kana))")
+check(!verbs.isEmpty && verbs.allSatisfy { $0.polite?.hasSuffix("ます") == true && $0.politeSpeech?.hasSuffix("ます") == true }, "every verb has one: \(verbs.filter { $0.polite == nil }.map(\.kana))")
 func polite(_ kana: String) -> String? { verbs.first { $0.kana == kana }?.polite }
 let expected = ["たべる": "たべます", "みる": "みます", "おきる": "おきます", "のむ": "のみます", "いく": "いきます", "かう": "かいます", "はなす": "はなします", "まつ": "まちます",
                 "あそぶ": "あそびます", "およぐ": "およぎます", "かえる": "かえります", "はいる": "はいります", "しる": "しります", "ある": "あります", "する": "します", "くる": "きます",
@@ -242,7 +246,7 @@ let wrong = expected.filter { polite($0.key) != $0.value }
 check(wrong.isEmpty, "the forms are right: \(wrong.map { "\($0.key) → \(polite($0.key) ?? "nil")" })")
 check(verbs.first { $0.kana == "くる" }?.politeSpeech == "来ます" && verbs.first { $0.kana == "たべる" }?.politeSpeech == "食べます", "the voice gets the written form")
 check(content.wordsByID[food[0]]?.pos?.hasPrefix("verb") == true || content.wordsByID[food[0]]?.polite == nil, "other words have none")
-check(content.wordIDs.compactMap { content.wordsByID[$0] }.filter { $0.polite != nil }.count == 123, "only verbs have one")
+check(content.wordIDs.compactMap { content.wordsByID[$0] }.filter { $0.polite != nil }.count == verbs.count, "only verbs have one")
 print(verbs.map { "\($0.kana)→\($0.polite ?? "?")" }.joined(separator: " "))
 
 print(failures == 0 ? "ALL \(total) PASSED" : "\(failures) of \(total) FAILED")

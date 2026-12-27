@@ -5,65 +5,71 @@ Every screen and rule in detail. For a short introduction see the [README](../RE
 ## How learning works
 
 - A list is just there: nothing has to be added first. Japanese is on the left, English on the right, and every row keeps its height and place.
-- Lists are learned side by side, in three rounds. Each N5 list starts with its essentials (round 1), then its everyday words (round 2), then the rest of N5 (round 3), then the words beyond N5. Today's "Next" card and the Lists tab follow round 1 through every list before round 2 starts.
+- Lists are learned side by side, in three rounds. Each N5 list starts with its essentials (round 1), then its everyday words (round 2), then the rest of N5 (round 3), then the words beyond N5. New words follow round 1 through every list before round 2 starts. The bar on the Lists page has a piece for each round.
 - Practice and review are two things:
-  - A list is practice. Swipe as often as you like: it plants new words and never grows or shrinks a plant.
-  - Today's session is the review. Only there does a plant grow (knew it) or fall back to seed (missed it).
-  - Session first, then practise: a word practised in a list a few minutes before its review is easy to know.
-- A list is cut into groups of about ten. Under each group the dots show how this go went, and two buttons hide words for another go:
-  - "Missed" hides only the words just missed. Repeat until every dot is green.
-  - "All" hides the whole group and brings it back to the top of the screen.
-- The top bar stays in place while scrolling:
-  - Direction: hide the English (あ → A), hide the Japanese (A → あ) or Mix (each word the way that needs it: the side that is due, otherwise the side that has grown less).
-  - Shuffle: mixes the words inside each group. Words never leave their group.
-  - Eye: hide everything again, or show everything when all is hidden.
-  - More (…): say words aloud, listen to the list, mark the rest as already known.
-- Tap a hidden word to peek. Swipe the row right if you knew it, left if you missed it, also without peeking. A swipe the other way changes the answer, the same way again takes it back.
-- On an open word, tap the Japanese side to hear it. The word takes the list's colour while it is said.
-- Tap the English side for its card: example sentence, kanji, for a verb its casual and polite form (たべる and たべます, a tap says it), and for each direction the level, the next review, how often it was reviewed and missed, and when it was last seen.
-- Each word is learned in two ways, and each way has its own level and due date:
+  - A list is practice. Swipe as often as you like: it plants new words and never grows a plant.
+  - Today's session is the review. Only there does a plant grow.
+- Each word is learned in two ways, and each way has its own level and date:
   - あ → A (see the Japanese, guess the English) is the left side of the word's plant.
-  - A → あ (see the English, guess the Japanese) is the right side.
-  - An answer only counts for the side that was asked. The flower is whole once both sides have one.
-- Levels per side: seed, sprout, young plant, bud, flower, full bloom.
-- Practice (a swipe in a list):
-  - First swipe in a direction: that side is planted as a seed and has its first review tomorrow, known or missed.
-  - Knew it: nothing changes.
-  - Missed it: the plant keeps its level. A side that would only come back later is in tomorrow's session instead.
-  - A word that is due stays due until it is answered in Today's session.
-- Today's session is the one place to go each day. Today says how many words it holds ("24 to review · 10 new") and has one button. Leaving it with every round done means the day's words are learned:
-  - It holds every word that is due, in list order, and as many new words as the pace asks for (ten a day without a goal date): the next ones on the way through the lists. A word first met in a list that day joins it.
-  - The words are cut into chunks of at most ten, in equal parts (twelve are six and six), so a round fits on one screen. Words and kanji have chunks of their own. A chunk never changes during the day.
-  - Each chunk is two rounds, one あ → A and one A → あ. New words are shown open first, then covered. Due words start with the way more of them are due, and with A → あ when it is even: that is the way asked cold.
-  - A round is passes through its chunk. The first pass is in list order, every later one in a new order. A miss means another pass through the whole chunk ("Again"), so the missed word comes back with other words in between. A pass without a miss ends the round. "Move on" leaves a round with its misses, and the chunk shows that.
-  - Only the first answer of the day to a side that is due is its review. Knew it: one level up, then a wait of 1, 3, 7, 14, then 30 days. Missed it: back to seed, due tomorrow. Every later answer is practice and moves nothing, so drilling a chunk five times costs nothing.
-  - Each side answers for itself. A word with only one side gets the other one in the session, as a seed that is due tomorrow. So both directions of a word come up on the same days.
-  - The session can be left and continued. When it is done it offers ten more new words and Review ahead.
-  - The plan is `Session` (`Kotoba/Model/Session.swift`), the page is `SessionView`.
-- Review ahead, for days with time left. Once the session is done, Today and the end of the session offer it:
-  - It brings up ten words at a time, the ones that would come up soonest, list by list. "Ten more" adds the next ten below.
-  - An answer counts like a review: one level up or back to seed, and the next wait starts today.
-  - Here a word is asked once. When both of its sides have opened up it is asked A → あ, and that answer counts for both.
-  - A word opens up once at least half of its wait is over (a 3-day wait a day early, a week after 4 days, a month after 15), and never on a day it was already answered or practised. So an early answer still says something about memory.
-  - The rule is `earlySides` in `ProgressStore`. The page is `ReviewAheadView`.
-- Under the "Next" card, Today says how many words are in tomorrow's session so far: new words and misses of today, waits that end tomorrow, and seeds due today. That is what more new words cost.
-- After the last N5 word the "Next" card goes on with the words beyond N5.
-- The day's practice answers are saved (`practice` and `sayPractice` in the day's log), so a list shows where you stopped. They are dropped when the next day starts, after that day's backup: only today's are ever read, and the file stays small. Reviews are in `results` and `sayResults` and stay. Files from before this split open as they are and keep every level.
-- "I already know these" starts both sides as buds.
+  - A → あ (see the English, guess the Japanese) is the right side. The flower is whole once both sides have one.
+- Levels per side: seed, sprout, young plant, bud, flower, full bloom. **A plant never shrinks.** What a miss changes is how soon the word comes back.
 - Kanji appear next to the kana once either side is a flower.
-- The plant is drawn in `WordPlant` (`Kotoba/Design/Components.swift`). The rules are in `ProgressStore.mark`.
+
+### Today
+
+- Today is the garden, with the day's words on one card. The words are chosen when the app is first opened that day, and the number doesn't grow by itself.
+- A day has 20 words at most (10, 20, 30 or 40 in Settings). Due words come first, a quarter of the day may be new ones. While more is due than fits, there are no new words.
+- What doesn't fit waits. After a week off the day still has 20 words.
+- With more due than fits, the words missed at their last review go first, then those that have waited longest for the wait they have. Between equals the day decides, so it isn't always the first list.
+- "Keep going" adds about ten more, as often as you like: words still due, then up to five new ones, then words of the coming days that are far enough along.
+
+### The session
+
+- One page of up to ten words after the other, in the order of the lists. Words and kanji have pages of their own. The line at the top has a piece for each page, and a tap on one opens it.
+- Swipe right if you knew the word, left if you missed it. Tap a cover to peek first. A swipe the other way changes the answer, the same way again takes it back.
+- **Reviews** are asked one way:
+  - The side that is due. With both sides due it is A → あ, the harder one, and knowing that settles both.
+  - When A → あ was missed the last time, あ → A comes first the next day, and A → あ after it.
+  - After a miss, "Again" covers only the missed words, in their places. "Next" moves on at any time.
+- **New words** are shown open first. A swipe to the right there says "I know this one": it becomes a bud on both sides, comes back in a week and isn't asked today. The others are asked as a whole group, both ways, in a new order after each miss.
+- Only the first answer of the day counts. Going over a word again never changes its plant or its date.
+- The session can be left and continued.
+
+### When a word comes back
+
+| Answer | Plant | Next time |
+|---|---|---|
+| Known | one level up | after about 2.5 times the last wait: 1, 3, 8, 20, 50, 125 days and so on, a year at most |
+| Known, though overdue | one level up | a little later than that |
+| Missed | stays | tomorrow, and then after half of its last wait, a month at most |
+| Missed twice in a row | stays | tomorrow, and then after a week at most |
+
+- A word known early earns only its share: half of the wait must be over for the plant to grow.
+- A miss in a list brings the word back tomorrow. Nothing else changes.
+- The rules are `WordProgress.grade`, `ProgressStore.mark` and `Session.prepare`.
+
+### In a list
+
+- A list is cut into groups of about ten. Under each group the dots show how this go went. "Missed" hides only the words just missed, "All" hides the whole group for another go.
+- The top bar: direction (あ → A, A → あ, or Mix, which asks each word the way that needs it), shuffle inside each group, hide or show everything, and More (…) for the voice, Listen, and marking the rest as already known.
+- On an open word, tap the Japanese side to hear it. Tap the English side for its card: example sentence, kanji, for a verb its casual and polite form, and for each direction the level, the next review and what was counted.
+- Someone who has never swiped sees the first covered row move once to each side.
+- The day's practice answers are saved, so a list shows where you stopped. They are dropped when the next day starts.
+
+### Finding a word
+
+- The magnifier on the Lists page finds words by English, kana, kanji or Latin letters (taberu), and lists by name.
 
 ## All words
 
 - Lists › All words is one page with every word of every list, to find what doesn't stick and practise only that.
 - Filters, each with its count: All, Hard, Seeds & sprouts, Buds & flowers, Not started. A second menu narrows the page to one list.
-- Hard: missed twice or more in review in one direction, and that direction is not a bud again yet. A word leaves Hard by growing back to a bud.
+- Hard: missed at least twice in the last three reviews of one direction. Known twice in a row, a word isn't hard any more.
 - Orders: List order, Most missed, Longest not seen, Due soonest. Words that aren't started always come last, in list order.
 - A small note under the plant says why a word is where it is: 3× (missed three times), 12d (not seen for 12 days), due or 3d (days until the next review).
-- Rows work as in a list: tap to peek, swipe right or left, groups of ten with "Missed" and "All". It is practice, so it plants seeds and never grows or shrinks a plant.
+- Rows work as in a list, and it is practice too.
 - The words on the page are picked when it opens and when a filter, list or order changes. During practice no row moves or disappears.
 - "Listen to these" plays the words on the page in Listen.
-- Nothing new is saved for this: the counts are the `reviews`, `lapses` and `last` that `progress.json` already holds for each word and direction. Only reviews count, so numbers start from the reviews already done.
 - The rules are in `WordBook` and `ProgressStore.records`, the page is `AllWordsView`.
 
 ## Listen
@@ -116,26 +122,25 @@ Adding one:
 
 ## Finishing by a date
 
-- Settings › Goal: a date, and which words count (the 814 N5 words, or all 1,369 words of the word lists; kanji aren't counted).
-- New words end three weeks before the date (`Goal.reviewDays`). A word needs reviews 1, 2, 5 and 12 days after its first meeting before it flowers, and a missed one starts again, so the last weeks are for review only.
-- Today shows the pace under the "Next" card: new words a day until that last day, and how many of them are done today. It is worked out again every morning from the words that are left, so a slow week raises it and a fast one lowers it.
-- It is only a pace. Nothing limits how many new words or reviews fit in a day.
-- The date is a setting on the phone (`goal.on`, `goal.day`, `goal.scope`), not part of `progress.json`, so a backup doesn't carry it.
-- Not every word flowers on the same day: a miss sends a word back to seed. With about 85% right, roughly 95% of the words are a bud or better three weeks after the last new word (a calculation with the app's waits, not a measurement).
+- Settings › Pace: the words a day, and if you like a date, for the 814 N5 words or all 1,369 words of the word lists. Kanji aren't counted.
+- Settings then says how many new words a day the date needs, and how many a day has room for. New words are counted until three weeks before the date (`Goal.reviewDays`), so the last ones still get a few reviews.
+- A date never makes a day longer and never limits one. To go faster, choose more words a day or keep going.
+- The date is a setting on the phone, not part of `progress.json`, so a backup doesn't carry it.
 
 ## Garden
 
-- The Garden tab is one picture of everything learned: a hillside with a bed for each list and a cherry tree for the kanji list. The 28 N5 lists have the large beds, first lists at the front. The 14 extra topic lists ("More topics") have two rows of small beds behind them, at the top of the hill. It only shows progress. Nothing is marked there.
-- Every started word is one plant in its list's bed, drawn at the level of its further side: seed, sprout, young plant, bud, flower, full bloom. Flowers have the list's colour (white for the green lists). A bed fills from its front row in list order.
-- A plot nobody has touched is meadow. Soil shows only for the rows that have been started, and the ground turns green under each plant as it grows, so the garden gets greener, not browner.
-- Each kanji that has been started is one blossom on the tree. Butterflies come once more than 60 words flower.
-- Tap a bed or the tree for the list's name and its numbers, then tap that card to open the list. Tap anywhere else to put it away.
-- Plants sway and clouds drift. Nothing moves while another tab is open or when the phone is set to Reduce Motion.
-- `Hillside` (in `Kotoba/Design/GardenScene.swift`) places the beds: `bedCounts` per band of hill, back to front, with the first `extraBands` bands (14 beds) for the extra lists and the rest (28 beds) for the N5 lists. A 29th N5 list or a 15th extra list would get no bed until that changes. `Garden` turns lists and progress into plants, and the picture is drawn in layers so that only plants and clouds are redrawn for each frame. The screen is `Kotoba/Views/GardenView.swift`.
+- Today is one picture of everything learned: a hillside with a bed for each list and a cherry tree for the kanji list. The 28 N5 lists have the large beds, first lists at the front. The 14 extra topic lists have two rows of small beds behind them, at the top of the hill.
+- Every started word is one plant in its list's bed, drawn at the level of its further side. Flowers have the list's colour (white for the green lists). A bed fills from its front row in list order.
+- A plot nobody has touched is meadow. Soil shows only for the rows that have been started, and the ground turns green under each plant as it grows.
+- Each kanji that has been started is one blossom on the tree. Butterflies come once more than 60 words flower, and sleep in the evening.
+- The sky follows the greeting: a low sun in the morning, blue by day, the moon and a few stars in the evening.
+- Tap a bed or the tree for the list's name, then tap that to open the list. Tap anywhere else to put it away.
+- Plants sway and clouds drift. Nothing moves while another page is open or when the phone is set to Reduce Motion.
+- `Hillside` (in `Kotoba/Design/GardenScene.swift`) places the beds: `bedCounts` per band of hill, back to front, with the first `extraBands` bands (14 beds) for the extra lists and the rest (28 beds) for the N5 lists. A 29th N5 list or a 15th extra list would get no bed until that changes. `Garden` turns lists and progress into plants, and the picture is drawn in layers so that only plants and clouds are redrawn for each frame. The screen is `Kotoba/Views/TodayView.swift`.
 
 ## Kanji
 
-- Lists › Kanji › N5 kanji holds the 103 kanji usually given for N5, in fixed groups of ten: numbers, money and weekdays, time, position, directions and people, body and nature, describing words, study, verbs, town.
+- Lists › N5 kanji holds the 103 kanji usually given for N5, in fixed groups of ten: numbers, money and weekdays, time, position, directions and people, body and nature, describing words, study, verbs, town.
 - A row shows the character on the left, its readings and meaning on the right. Readings are in hiragana, with the ending that follows the kanji in brackets: た(べる).
 - Directions: 字 → A (see the kanji, guess reading and meaning) is the left side of the plant, A → 字 (see reading and meaning, recall the kanji) the right side. Practice, levels, due dates and Today work as for words.
 - On an open row, tap the kanji to hear it, and the reading side for up to three words that use it. They are words from the word lists, so a tap plays their recording.

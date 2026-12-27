@@ -16,10 +16,11 @@ Flashcard apps show you a queue that's different every day. Kotoba (*"words"*) u
 
 ## Features
 
-- **A session for each day:** reviews and new words in groups of up to ten, asked in both directions until you know them all.
+- **A small session each day:** 20 words, chosen by what you're about to forget. Keep going whenever you like.
+- **Kind to mistakes:** a missed word comes back sooner, but never loses what it has grown.
 - **814 N5 words in 28 topics:** the most useful ones come first, and 103 kanji have their own list.
 - **Listening:** word drills, short conversations and stories, also with the screen locked.
-- **A garden:** each word you learn grows from a seed to a flower.
+- **A garden:** each word grows from a seed to a flower, on one hillside that greets you every day.
 - **Private:** no account and no server. Your progress stays on your iPhone.
 
 ## Run it

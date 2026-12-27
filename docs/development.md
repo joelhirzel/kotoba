@@ -19,7 +19,7 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 | `Kotoba/Model` | Word lists (`Content`), progress and spaced review (`ProgressStore`), the day's session (`Session`), the goal date (`Goal`), filters and orders of All words (`WordBook`) |
 | `Kotoba/Audio` | Voices, tap-to-play (`Speaker`), the podcast loop (`PodcastPlayer`, `AudioEngine`), what can be played (`ListenSources`) |
 | `Kotoba/Design` | Colours, fonts, the onigiri, small components, the garden picture (`GardenScene.swift`) |
-| `Kotoba/Views` | Today, Today's session, Lists, a list, All words, Review ahead, Garden, Listen, the player, Settings |
+| `Kotoba/Views` | Today with the garden, Today's session, Lists, a list, search, All words, Listen, the player, Settings |
 | `Kotoba/Resources/content.json` | Generated word data, made by `Tools/build_content.py`. Not in the repository |
 | `Data/lists.tsv` | The 28 N5 lists |
 | `Data/n5/*.tsv` | N5 words with example sentences |
@@ -34,11 +34,11 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 | `Data/renamed.tsv` | Old word id → new id, so corrected words keep their progress |
 | `Data/extra_renamed.tsv` | The same for extra words: merges one into the N5 word it repeats in another spelling |
 | `Data/sentence_words.json` | Generated: the words each example sentence uses. Don't edit by hand. `extra_sentence_words.json` is the same with the extra words, and is used when it is there |
-| `Data/episodes/` | Longer listening conversations and stories, one file each (`01_breakfast.tsv` to `06_study.tsv`). Header lines for title, kana, picture, colour and the speakers with their voice, then a line each: who speaks, the text for the voice, kana, English. `voices.tsv` gives the ElevenLabs voice of each voice name |
+| `Data/episodes/` | Longer listening conversations and stories, one file each (`01_breakfast.tsv` to `06_study.tsv`). Header lines for title, kana, symbol, colour and the speakers with their voice, then a line each: who speaks, the text for the voice, kana, English. `voices.tsv` gives the ElevenLabs voice of each voice name |
 | `Data/episode_words.json` | Generated: the words each episode uses. Don't edit by hand |
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
 | `Tools/sentence_words.py` | Works out `Data/sentence_words.json` and `Data/episode_words.json`, then runs the build |
-| `Tools/checks/` | Checks of Today's session on the app's own rules, and a learner simulated over 100 days. See "Checking the rules" |
+| `Tools/checks/` | Checks of Today's session on the app's own rules, and a learner simulated over 120 days. See "Checking the rules" |
 
 ## Changing words
 
@@ -62,9 +62,11 @@ python3 -m venv .venv && .venv/bin/pip install fugashi unidic-lite
 
 The build says when a sentence has no word list yet. Until the tool has run, that sentence is left out of Japanese only and everything else works.
 
-The picture and colour of each list are set at the top of `Tools/build_content.py` (`EMOJI`, `N5_ORDER`, `MORE_STYLE`).
+The picture of a list is an SF Symbol. Symbol and colour are set at the top of `Tools/build_content.py` (`N5_ORDER`, `MORE_STYLE`), those of an episode in its file.
 
-The background is plain cream everywhere. The coloured top of Today is drawn in `Kotoba/Design/Sky.swift`: a sky that follows the greeting (morning, day, evening) with the sun or moon behind the mascot, ending in a soft hill of the page's cream. Lists has the quiet version: the same sky and hill, nothing in the sky, a smaller mascot. Colours and shapes are at the top of that file.
+A → あ shows only the English, so two words must not share it: write what tells them apart ("good morning (polite)", "red (adjective)"). The build names the words when they do.
+
+The background is plain cream everywhere. Only Today is a picture: the garden, with a sky that follows the greeting (`GardenSky`, `Daypart`).
 
 Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words and under a "More words · beyond N5" line, or in one of the extra topic lists.
 
@@ -75,6 +77,7 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 - When a word's kana or kanji changes, its id changes. The build script then warns that the id disappeared: add `old_id<TAB>new_id` to `Data/renamed.tsv` and the app moves the progress over at launch. Keep those lines for good.
 - A kanji of the kanji list has the id `kanji:` plus the character, so its readings, meaning and example words can be changed freely. Removing a kanji from `Data/kanji_n5.tsv` drops its progress.
 - `progress.json` holds two maps of word id → level and due date: `words` for あ → A and `say` for A → あ. Files from before the two ways were told apart (version 1) only have `words`. They load as they are, with A → あ not started.
+- Version 3 keeps the plant and changes the wait: each side also has `wait` (days between two reviews), `recovering` (missed at its last review), `reviewed` and `recent` (its last three answers). In older files a miss took a plant back to seed. When one is read, the answers in `days` give each side back the furthest it had grown, with half of the wait that belongs to it. Dates stay. The old file is kept in Backups as "before the new learning rules", and an old backup is brought up to date the same way.
 - Every field is optional when the app reads `progress.json`, so new fields can be added without breaking old files. If a file still can't be read, the app says so at launch, copies it to Backups as "unreadable" and moves it out of the way instead of overwriting it.
 - Before the first change of each day the app copies `progress.json` to Backups (On My iPhone › Kotoba › Backups in the Files app, last 30 days). Settings › Restore from a backup… reads these files as well as backups saved to iCloud Drive.
 - Restore shows how many words the backup holds and asks first. Restore and Reset both save what was there to Backups ("before restore", "before reset"). A file without words is refused.
@@ -133,15 +136,15 @@ To make one clip again with the same text, delete its MP3 and run the script. Th
 Tools/checks/run.sh
 ```
 
-- The rules of Today's session, one case each: what is due, which side an answer moves, the second side being planted, the session file, chunk sizes, polite forms.
+- The rules, one case each: how plants and waits move, which side an answer counts for, what a day holds, keeping going, a new day, a file from before version 3, polite forms.
 
 ```bash
 Tools/checks/run.sh learner
 ```
 
-- Also a learner who does the session every day for 100 days, used four ways (from nothing, after two weeks of lists only, with weekends off, without a goal date), each as a shaky and as a sure learner.
-- Every day it checks that the chunks hold exactly the due words and the pace's new words, that only a first answer moves a plant, that both sides of every answered word exist, and that Today's count for tomorrow is right. It prints the swipes a day.
-- How well the two learners remember is an assumption, set in `Tools/checks/learner/main.swift`. The swipe counts show how the load grows over the weeks, not what a real day will be.
+- Also a learner who does the session for 120 days, used four ways (every day, with "Keep going" once a day, with weekends off, with a week's break), each with two kinds of memory. `Tools/checks/run.sh learner 365` does the same for a year.
+- Every day it checks that no day has more than 20 words, that due words come before new ones, that no plant shrinks and that a miss leaves the other side alone. It prints the swipes a day.
+- How the learner remembers and forgets is an assumption, set in `Tools/checks/learner/main.swift`. The numbers show how the load develops, not what a real day will be.
 
 ## Sources
 

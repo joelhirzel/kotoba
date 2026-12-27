@@ -8,7 +8,6 @@ struct WordListView: View {
     @Environment(ProgressStore.self) private var progress
     @Environment(PodcastPlayer.self) private var player
     @Environment(Speaker.self) private var speaker
-    @Environment(Router.self) private var router
 
     let listID: String
     /// A group to open at, when coming from "Next" on Today.
@@ -192,8 +191,7 @@ struct WordListView: View {
     }
 
     private func listen(_ list: WordList, words: [Word]) {
-        player.load(.init(title: list.title, kana: list.kana, color: list.color, wordIDs: list.words), words: words)
-        router.tab = .listen
+        player.start(.init(list), words: words)
     }
 
     /// Where a round begins: its name and how many of its words are started.

@@ -14,7 +14,6 @@ struct AllWordsView: View {
     @Environment(ProgressStore.self) private var progress
     @Environment(PodcastPlayer.self) private var player
     @Environment(Speaker.self) private var speaker
-    @Environment(Router.self) private var router
 
     /// The listening episode whose words are shown. Nil for every word.
     private let episodeID: String?
@@ -446,9 +445,7 @@ struct AllWordsView: View {
         guard !words.isEmpty else { return }
         let place = episode?.title ?? list?.title
         let title = filter == .all ? (place ?? "All words") : "\(filter.title) · \(place ?? "all lists")"
-        player.load(.init(title: title, kana: filter.kana, color: episode?.color ?? "lavender", wordIDs: ids), words: words)
-        // Opened from the Listen tab, this page lies on top of the player: go back to it.
-        router.listenPath = []
-        router.tab = .listen
+        player.start(.init(title: title, kana: filter.kana, color: episode?.color ?? "lavender", wordIDs: ids,
+                           key: "book", picture: episode?.emoji ?? "🗂️"), words: words)
     }
 }

@@ -32,13 +32,21 @@ final class PodcastPlayer {
         var color: String
         var wordIDs: [String]
         var style: Style = .drill
+        /// What it was started from, so its row on the Listen page can show that it is playing.
+        var key = ""
+        /// Its picture, an emoji.
+        var picture = "🎧"
     }
 
     private(set) var source: Source?
     private(set) var queue: [Word] = []
     /// The conversation that is loaded instead of words. `index` is then the line.
     private(set) var episode: Episode?
-    private(set) var index = 0
+    private(set) var index = 0 {
+        didSet { answerHeard = false }
+    }
+    /// The Japanese of the word at `index` has been said.
+    private var answerHeard = false
     private(set) var isPlaying = false
     private(set) var step: Step = .rest
     private(set) var sleepEnd: Date?
@@ -136,18 +144,23 @@ final class PodcastPlayer {
         guard let episode, episode.lines.indices.contains(index) else { return nil }
         return episode.lines[index]
     }
+    /// What next and previous step through.
+    var unit: String { episode != nil ? "line" : (sentencesOnly ? "sentence" : "word") }
     /// Words, sentences or lines in what is loaded.
     var count: Int { episode?.lines.count ?? queue.count }
 
+    /// Chores is a quiz: the answer stays covered everywhere until it is spoken, or the player is paused.
+    var hidesAnswer: Bool { isDrill && mode == .chores && isPlaying && !answerHeard }
+
     /// What is being said, for the bar above the tabs and the lock screen: the word and its meaning,
-    /// or the sentence with the name of the mix. Japanese only never shows English by itself.
-    var line: (ja: String, en: String)? {
-        if let episode, let line = currentLine { return (line.kana, Self.credit(line, in: episode)) }
+    /// the sentence or the line. Japanese only never shows English by itself.
+    var line: String? {
+        if let line = currentLine { return line.kana }
         guard let word = current else { return nil }
-        if sentencesOnly, let ex = word.ex { return (ex.kana, source?.title ?? "") }
-        return (word.kana, word.en)
+        if sentencesOnly { return word.ex?.kana ?? word.kana }
+        return hidesAnswer ? word.en : "\(word.kana) · \(word.en)"
     }
-    var upNext: Word? { queue.isEmpty ? nil : queue[(index + 1) % queue.count] }
+    private var upNext: Word? { queue.isEmpty ? nil : queue[(index + 1) % queue.count] }
     var hasQueue: Bool { count > 0 }
 
     /// Who says a line and where it is from: "ルカ · Breakfast".
@@ -160,7 +173,7 @@ final class PodcastPlayer {
     /// A conversation instead of words. It plays from the line it is given to the end.
     func load(_ episode: Episode, startAt: Int = 0, autoplay: Bool = true) {
         stopLoop()
-        source = Source(title: episode.title, kana: episode.kana, color: episode.color ?? "yuzu", wordIDs: [], style: .episode)
+        source = Source(title: episode.title, kana: episode.kana, color: episode.color ?? "yuzu", wordIDs: [], style: .episode, key: "episode:\(episode.id)", picture: episode.emoji ?? "💬")
         queue = []
         self.episode = episode
         index = min(max(startAt, 0), max(episode.lines.count - 1, 0))
@@ -182,6 +195,8 @@ final class PodcastPlayer {
 
     func play() {
         guard hasQueue else { return }
+        // A timer that ran out during a pause has nothing left to stop.
+        if let end = sleepEnd, Date.now >= end { sleepEnd = nil }
         idle?.cancel()
         idle = nil
         // The engine was let go while paused, or the output changed: this word starts again.
@@ -196,6 +211,7 @@ final class PodcastPlayer {
         engine.setVolume(1)
         if loop == nil {
             step = .rest
+            answerHeard = false
             startLoop()
         }
         updateNowPlaying()
@@ -354,6 +370,11 @@ final class PodcastPlayer {
                 let prefetch = Task { upcoming == nil ? nil : await self.parts(for: upcoming!) }
                 for (step, buffer) in parts {
                     self.step = step
+                    if step == .japanese(1), !self.answerHeard {
+                        self.answerHeard = true
+                        // The lock screen gets the answer now, not before.
+                        self.updateNowPlaying()
+                    }
                     let heard = await self.engine.play(buffer)
                     if !heard || Task.isCancelled {
                         prefetch.cancel()
@@ -444,15 +465,10 @@ final class PodcastPlayer {
     }
 
     private func updateNowPlaying() {
-        let title: String
+        guard let title = line else { return }
         var artist = source?.title ?? "Kotoba"
         if let episode, let line = currentLine {
-            title = line.kana
             artist = Self.credit(line, in: episode)
-        } else if let word = current {
-            title = sentencesOnly ? (word.ex?.kana ?? word.kana) : "\(word.kana) · \(word.en)"
-        } else {
-            return
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: title,

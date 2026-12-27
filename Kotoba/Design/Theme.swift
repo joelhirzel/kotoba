@@ -70,6 +70,16 @@ extension Font {
         // Fixed, like the SF Rounded sizes next to it: rows have a set height.
         .custom("HiraMaruProN-W4", fixedSize: size)
     }
+
+    // On pages without fixed rows the text follows the iPhone's text size.
+
+    static func roundedText(_ style: Font.TextStyle, _ weight: Font.Weight = .regular) -> Font {
+        .system(style, design: .rounded, weight: weight)
+    }
+
+    static func kanaText(_ size: CGFloat, _ style: Font.TextStyle = .body) -> Font {
+        .custom("HiraMaruProN-W4", size: size, relativeTo: style)
+    }
 }
 
 extension WordList {

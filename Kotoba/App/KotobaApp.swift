@@ -54,6 +54,8 @@ enum Route: Hashable {
     case reviewAhead
     /// Every word on one page, to filter, sort and practise.
     case allWords
+    /// The topics to choose from for the word loop.
+    case listenTopics
     /// The same page with only the words of one listening episode.
     case episodeWords(String)
     case settings
@@ -66,6 +68,8 @@ final class Router {
     var listsPath: [Route] = []
     var gardenPath: [Route] = []
     var listenPath: [Route] = []
+    /// The player, over whatever page is open.
+    var playerOpen = false
 
     func open(_ route: Route) {
         switch tab {
@@ -110,9 +114,10 @@ struct RootView: View {
                 }
             }
         }
-        .tabViewBottomAccessory(isEnabled: player.hasQueue && router.tab != .listen) {
+        .tabViewBottomAccessory(isEnabled: player.hasQueue) {
             MiniPlayer()
         }
+        .sheet(isPresented: $router.playerOpen) { PlayerView() }
         // Back in the app, or past midnight: "today" may be a new day, and a new voice may be installed.
         .onChange(of: scenePhase) { _, phase in
             // Leaving the screen: everything answered so far is on disk before the app can be closed.
@@ -140,6 +145,7 @@ extension View {
             case .session: SessionView()
             case .reviewAhead: ReviewAheadView()
             case .allWords: AllWordsView()
+            case .listenTopics: ListenTopicsView()
             case .episodeWords(let id): AllWordsView(episodeID: id)
             case .settings: SettingsView()
             }
@@ -147,39 +153,52 @@ extension View {
     }
 }
 
-/// The now-playing bar above the tab bar.
+/// The now-playing bar above the tab bar, on every tab. A tap opens the player.
 struct MiniPlayer: View {
     @Environment(PodcastPlayer.self) private var player
     @Environment(Router.self) private var router
 
     var body: some View {
-        HStack(spacing: 12) {
-            Onigiri(size: 30, headphones: true, sleepy: player.mode == .sleep && player.isDrill)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(player.line?.ja ?? "").font(.kana(15)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(player.line?.en ?? "").font(.rounded(12)).foregroundStyle(Theme.ink2).lineLimit(1)
+        HStack(spacing: 4) {
+            Button {
+                router.playerOpen = true
+            } label: {
+                HStack(spacing: 10) {
+                    if let source = player.source {
+                        SourcePicture(source: source, size: 32)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(player.source?.title ?? "").font(.rounded(14, .bold)).foregroundStyle(Theme.ink)
+                        Text(player.line ?? "").font(.kana(12)).foregroundStyle(Theme.ink2)
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
-            Spacer()
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the player")
             Button {
                 player.toggle()
             } label: {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .frame(width: 36, height: 36)
+                    .font(.system(size: 19, weight: .bold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             Button {
                 player.next()
             } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .frame(width: 32, height: 36)
+                    .font(.system(size: 16, weight: .bold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .accessibilityLabel(player.episode != nil ? "Next line" : (player.sentencesOnly ? "Next sentence" : "Next word"))
+            .accessibilityLabel("Next \(player.unit)")
         }
         .foregroundStyle(Theme.ink)
-        .padding(.horizontal, 14)
-        .contentShape(Rectangle())
-        .onTapGesture { router.tab = .listen }
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
     }
 }

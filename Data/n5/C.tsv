@@ -19,13 +19,13 @@ clothes	ポケット	ポケット	pocket	noun	かぎは ポケットの なか�
 clothes	ボタン	ボタン	button	noun	シャツの ボタンが ひとつ ありません。	シャツのボタンが一つありません。	A button is missing from my shirt.
 clothes	ハンカチ	ハンカチ	handkerchief	noun	にほんでは いつも ハンカチを もって います。	日本ではいつもハンカチを持っています。	In Japan I always carry a handkerchief.
 clothes	いろ	色	colour	noun	すきな いろは なんですか。	好きな色は何ですか。	What's your favourite colour?
-clothes	あか	赤	red	noun	わたしの くるまは あかです。	私の車は赤です。	My car is red.
+clothes	あか	赤	red (noun)	noun	わたしの くるまは あかです。	私の車は赤です。	My car is red.
 clothes	あお	青	blue, green (traffic lights)	noun	うみの あおが きれいです。	海の青がきれいです。	The blue of the sea is beautiful.
-clothes	きいろ	黄色	yellow	noun	バナナは きいろです。	バナナは黄色です。	Bananas are yellow.
+clothes	きいろ	黄色	yellow (noun)	noun	バナナは きいろです。	バナナは黄色です。	Bananas are yellow.
 clothes	みどり	緑	green	noun	はるの やまは みどりが きれいです。	春の山は緑がきれいです。	The mountains are a lovely green in spring.
-clothes	しろ	白	white	noun	ゆきの いろは しろです。	雪の色は白です。	Snow is white.
-clothes	くろ	黒	black	noun	おまわりさんの くるまは しろと くろです。	おまわりさんの車は白と黒です。	Police cars are white and black.
-clothes	ちゃいろ	茶色	brown	noun	ちゃいろの くつを かいました。	茶色の靴を買いました。	I bought brown shoes.
+clothes	しろ	白	white (noun)	noun	ゆきの いろは しろです。	雪の色は白です。	Snow is white.
+clothes	くろ	黒	black (noun)	noun	おまわりさんの くるまは しろと くろです。	おまわりさんの車は白と黒です。	Police cars are white and black.
+clothes	ちゃいろ	茶色	brown (noun)	noun	ちゃいろの くつを かいました。	茶色の靴を買いました。	I bought brown shoes.
 nature	てんき	天気	weather	noun	きょうは いい てんきですね。	今日はいい天気ですね。	Nice weather today, isn't it?
 nature	はれ	晴れ	sunny weather, clear skies	noun	あしたは はれでしょう。	明日は晴れでしょう。	It will probably be sunny tomorrow.
 nature	くもり	曇り	cloudy weather	noun	けさは くもりでしたが、ひるから はれました。	今朝は曇りでしたが、昼から晴れました。	It was cloudy this morning, but it cleared up at noon.

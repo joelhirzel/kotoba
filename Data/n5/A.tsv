@@ -1,5 +1,5 @@
 list_id	kana	kanji	english	pos	example_kana	example_kanji	example_en
-greetings	おはよう ございます	おはようございます	good morning	expression	おはよう ございます、はやいですね。	おはようございます、早いですね。	Good morning, you're early!
+greetings	おはよう ございます	おはようございます	good morning (polite)	expression	おはよう ございます、はやいですね。	おはようございます、早いですね。	Good morning, you're early!
 greetings	こんにちは	こんにちは	hello, good afternoon	expression	こんにちは、いい てんきですね。	こんにちは、いい天気ですね。	Hello, nice weather, isn't it?
 greetings	こんばんは	こんばんは	good evening	expression	こんばんは、きょうは さむいですね。	こんばんは、今日は寒いですね。	Good evening, it's cold today, isn't it?
 greetings	おやすみなさい	おやすみなさい	good night	expression	おかあさん、おやすみなさい。	お母さん、おやすみなさい。	Good night, Mom.
@@ -8,7 +8,7 @@ greetings	じゃあ また	じゃあ、また	see you, bye (casual)	expression	�
 greetings	はじめまして	はじめまして	nice to meet you (first meeting)	expression	はじめまして、スイスから きました。	はじめまして、スイスから来ました。	Nice to meet you, I'm from Switzerland.
 greetings	どうぞ よろしく おねがいします	どうぞよろしくお願いします	nice to meet you, please be kind to me	expression	やまだです。どうぞ よろしく おねがいします。	山田です。どうぞよろしくお願いします。	I'm Yamada. Nice to meet you.
 greetings	おげんきですか	お元気ですか	how are you?	expression	おかあさんは おげんきですか。	お母さんはお元気ですか。	How is your mother?
-greetings	ありがとう ございます	ありがとうございます	thank you	expression	きれいな はなを ありがとう ございます。	きれいな花をありがとうございます。	Thank you for the beautiful flowers.
+greetings	ありがとう ございます	ありがとうございます	thank you (polite)	expression	きれいな はなを ありがとう ございます。	きれいな花をありがとうございます。	Thank you for the beautiful flowers.
 greetings	どうも	どうも	thanks, very (much)	expression	どうも ありがとう ございます。	どうもありがとうございます。	Thank you very much.
 greetings	どういたしまして	どういたしまして	you're welcome	expression	いいえ、どういたしまして。	いいえ、どういたしまして。	Not at all, you're welcome.
 greetings	すみません	すみません	excuse me, sorry	expression	すみません、えきは どこですか。	すみません、駅はどこですか。	Excuse me, where is the station?

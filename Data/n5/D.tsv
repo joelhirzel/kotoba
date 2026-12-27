@@ -33,7 +33,7 @@ verbs_move	あるく	歩く	to walk	verb-u	まいにち えきまで あるき�
 verbs_move	はしる	走る	to run	verb-u	あさ こうえんを はしります。	朝、公園を走ります。	I go running in the park in the morning.
 verbs_move	さんぽする	散歩する	to take a walk	verb-irr	ゆうがた いぬと さんぽします。	夕方、犬と散歩します。	In the evening I take the dog for a walk.
 verbs_move	わたる	渡る	to cross	verb-u	あの はしを わたって ください。	あの橋を渡ってください。	Please cross that bridge.
-verbs_move	まがる	曲がる	to turn	verb-u	つぎの かどを みぎに まがって ください。	次の角を右に曲がってください。	Please turn right at the next corner.
+verbs_move	まがる	曲がる	to turn (a corner)	verb-u	つぎの かどを みぎに まがって ください。	次の角を右に曲がってください。	Please turn right at the next corner.
 verbs_move	のる	乗る	to get on, to ride	verb-u	とうきょうえきで しんかんせんに のります。	東京駅で新幹線に乗ります。	I get on the shinkansen at Tokyo Station.
 verbs_move	おりる	降りる	to get off	verb-ru	わたしは しぶやで おります。	私は渋谷で降ります。	I get off at Shibuya.
 verbs_move	とまる	止まる	to stop	verb-u	この でんしゃは つぎの えきに とまりません。	この電車は次の駅に止まりません。	This train doesn't stop at the next station.
@@ -139,7 +139,7 @@ adj_things	とおい	遠い	far	adj-i	えきは ここから とおいですか�
 adj_things	ちかい	近い	near, close	adj-i	わたしの うちは えきから ちかいです。	私のうちは駅から近いです。	My home is close to the station.
 adj_things	はやい	速い	fast	adj-i	しんかんせんは とても はやいです。	新幹線はとても速いです。	The shinkansen is very fast.
 adj_things	おそい	遅い	slow; late	adj-i	この バスは とても おそいです。	このバスはとても遅いです。	This bus is very slow.
-adj_things	はやい	早い	early	adj-i	ちちは あさが はやいです。	父は朝が早いです。	My father is an early riser.
+adj_things	はやい	早い	early (adjective)	adj-i	ちちは あさが はやいです。	父は朝が早いです。	My father is an early riser.
 adj_things	あつい	暑い	hot (weather)	adj-i	とうきょうの なつは とても あついです。	東京の夏はとても暑いです。	Summer in Tokyo is very hot.
 adj_things	さむい	寒い	cold (weather)	adj-i	きょうは さむいですね。	今日は寒いですね。	It's cold today, isn't it?
 adj_things	あたたかい	暖かい	warm	adj-i	はるは あたたかいです。	春は暖かいです。	Spring is warm.
@@ -157,12 +157,12 @@ adj_things	ほそい	細い	thin, slender, narrow	adj-i	この みちは ほそ�
 adj_things	まるい	丸い	round	adj-i	まるい テーブルを かいました。	丸いテーブルを買いました。	I bought a round table.
 adj_things	つよい	強い	strong	adj-i	あの チームは とても つよいです。	あのチームはとても強いです。	That team is very strong.
 adj_things	よわい	弱い	weak	adj-i	わたしたちの チームは まだ よわいです。	私たちのチームはまだ弱いです。	Our team is still weak.
-adj_things	あかい	赤い	red	adj-i	あかい りんごを みっつ ください。	赤いりんごを三つください。	Three red apples, please.
+adj_things	あかい	赤い	red (adjective)	adj-i	あかい りんごを みっつ ください。	赤いりんごを三つください。	Three red apples, please.
 adj_things	あおい	青い	blue	adj-i	きょうは そらが あおいです。	今日は空が青いです。	The sky is blue today.
-adj_things	しろい	白い	white	adj-i	ふゆの ふじさんは しろいです。	冬の富士山は白いです。	Mt. Fuji is white in winter.
-adj_things	くろい	黒い	black	adj-i	くろい かばんを もって います。	黒いかばんを持っています。	I have a black bag.
-adj_things	きいろい	黄色い	yellow	adj-i	きいろい はなが さいて います。	黄色い花が咲いています。	Yellow flowers are blooming.
-adj_things	ちゃいろい	茶色い	brown	adj-i	ちゃいろい くつを はいて います。	茶色い靴を履いています。	I'm wearing brown shoes.
+adj_things	しろい	白い	white (adjective)	adj-i	ふゆの ふじさんは しろいです。	冬の富士山は白いです。	Mt. Fuji is white in winter.
+adj_things	くろい	黒い	black (adjective)	adj-i	くろい かばんを もって います。	黒いかばんを持っています。	I have a black bag.
+adj_things	きいろい	黄色い	yellow (adjective)	adj-i	きいろい はなが さいて います。	黄色い花が咲いています。	Yellow flowers are blooming.
+adj_things	ちゃいろい	茶色い	brown (adjective)	adj-i	ちゃいろい くつを はいて います。	茶色い靴を履いています。	I'm wearing brown shoes.
 adj_feel	いい	いい	good (also よい)	adj-i	きょうは いい てんきですね。	今日はいい天気ですね。	Nice weather today, isn't it?
 adj_feel	わるい	悪い	bad	adj-i	たばこは からだに わるいです。	たばこは体に悪いです。	Smoking is bad for your health.
 adj_feel	おいしい	おいしい	delicious, tasty	adj-i	コンビニの おにぎりは おいしいです。	コンビニのおにぎりはおいしいです。	Convenience store rice balls are tasty.

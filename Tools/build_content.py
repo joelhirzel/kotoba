@@ -526,6 +526,14 @@ def build():
         for line in ep["lines"]:
             del line["voice"]
 
+    # A → あ shows only the English: when two words share it, a right answer can look like a miss.
+    prompts = {}
+    for i in {i for l in lists if l["section"] != "kanji" for i in l["words"]}:
+        prompts.setdefault(words[i]["en"].lower(), []).append(words[i]["kana"])
+    for en, kana in sorted(prompts.items()):
+        if len(kana) > 1:
+            problems.append(f"same English for {', '.join(sorted(kana))}: {en}. Say what tells them apart")
+
     for old_id, new_id in renamed.items():
         if new_id not in new_ids:
             problems.append(f"renamed.tsv: {new_id} is not a word in the app")

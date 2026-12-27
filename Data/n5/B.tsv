@@ -129,7 +129,7 @@ travel	タクシー	タクシー	taxi	noun	おそいですから タクシーで
 travel	でんしゃ	電車	train	noun	でんしゃで とうきょうへ いきます。	電車で東京へ行きます。	I'm going to Tokyo by train.
 travel	ちかてつ	地下鉄	subway, underground	noun	ちかてつの えきは どこですか？	地下鉄の駅はどこですか？	Where is the subway station?
 travel	えき	駅	station	noun	つぎの えきで おります。	次の駅で降ります。	I get off at the next station.
-travel	きっぷ	切符	ticket	noun	きっぷを にまい かいました。	切符を2枚買いました。	I bought two tickets.
+travel	きっぷ	切符	ticket (train, bus)	noun	きっぷを にまい かいました。	切符を2枚買いました。	I bought two tickets.
 travel	ひこうき	飛行機	airplane	noun	ひこうきで スイスへ かえります。	飛行機でスイスへ帰ります。	I'm flying back to Switzerland.
 travel	ふね	船	ship, boat	noun	ふねで うみを わたりました。	船で海を渡りました。	We crossed the sea by boat.
 travel	みち	道	road, street, way	noun	えきまでの みちを おしえて ください。	駅までの道を教えてください。	Could you tell me the way to the station?
@@ -148,7 +148,7 @@ position	なか	中	inside, in, middle	noun	かばんの なかに なにが あ
 position	そと	外	outside	noun	そとは とても さむいです。	外はとても寒いです。	It's very cold outside.
 position	まえ	前	front, in front of	noun	いえの まえに おおきい きが あります。	家の前に大きい木があります。	There's a big tree in front of the house.
 position	うしろ	後ろ	back, behind	noun	ドアの うしろに だれか います。	ドアの後ろに誰かいます。	Someone is behind the door.
-position	みぎ	右	right	noun	ぎんこうは ゆうびんきょくの みぎです。	銀行は郵便局の右です。	The bank is to the right of the post office.
+position	みぎ	右	right (side)	noun	ぎんこうは ゆうびんきょくの みぎです。	銀行は郵便局の右です。	The bank is to the right of the post office.
 position	ひだり	左	left	noun	にほんでは くるまは ひだりを はしります。	日本では車は左を走ります。	In Japan, cars drive on the left.
 position	よこ	横	side, beside, horizontal	noun	テレビの よこに しゃしんが あります。	テレビの横に写真があります。	There's a photo beside the TV.
 position	たて	縦	vertical, length	noun	なまえは たてに かいて ください。	名前は縦に書いてください。	Please write your name vertically.

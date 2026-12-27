@@ -17,7 +17,7 @@ Data/sentence_words.json  for each example sentence the words of the app it uses
                       Tools/sentence_words.py. Listen's "Japanese only" plays a sentence only when
                       every one of them has been met
 Data/episodes/*.tsv   longer listening conversations, one file each, in file-name order. Header lines
-                      start with "#": title, kana, about, emoji, color, and one "speaker" line per voice
+                      start with "#": title, kana, about, symbol, color, and one "speaker" line per voice
                       (letter, name in kana, who it is, voice key). Then a line each:
                       who, the text for the voice, kana, English
 Data/episodes/voices.tsv    voice key -> ElevenLabs voice id, for Tools/generate_audio.py
@@ -71,18 +71,6 @@ N5_ORDER = [
     ("linking", "link", "teal"),
 ]
 MM_COLORS = ["lavender", "matcha", "sky", "persimmon", "yuzu", "sakura", "teal"]
-
-# The picture on each list's card.
-EMOJI = {
-    "greetings": "👋", "people": "🙋", "family": "👶", "numbers": "💯", "time": "⏰", "food": "🍙",
-    "verbs_daily": "🌅", "adj_things": "🎨", "home": "🏠", "things": "🎒", "questions": "❓",
-    "verbs_move": "🏃", "town": "🏪", "travel": "🚄", "position": "🧭", "calendar": "📅",
-    "counting": "🧮", "adj_feel": "😊", "adj_na": "✨", "body": "💪", "clothes": "👕", "nature": "🌸",
-    "school": "📚", "work": "💼", "verbs_do": "🛠️", "verbs_more": "🎁", "adverbs": "⏳", "linking": "🔗",
-    "dishes": "🍜", "shopping": "🛍️", "sports": "⚽", "fun": "🎮", "events": "🎉", "jobs": "🧑‍🍳",
-    "world": "🌏", "tech": "💻", "relations": "🤝", "feelings": "🎭", "language": "💬",
-    "verb_pairs": "🔄", "society": "🏛️", "ideas": "💡", "unsorted": "📦",
-}
 
 # SF Symbol and colour for the extra topic lists in Data/more_topics.tsv.
 MORE_STYLE = {
@@ -169,7 +157,7 @@ def read_episodes(notes=None):
                 continue
             if r[0].startswith("#"):
                 field = r[0].lstrip("#").strip()
-                if field in ("title", "kana", "about", "emoji", "color") and len(r) > 1:
+                if field in ("title", "kana", "about", "symbol", "color") and len(r) > 1:
                     ep[field] = r[1].strip()
                 elif field == "speaker" and len(r) >= 3:
                     speaker = {"id": r[1].strip(), "name": r[2].strip()}
@@ -277,7 +265,7 @@ def build():
             continue
         lists.append({
             "id": lid, "title": meta[1], "kana": meta[2], "section": "n5",
-            "symbol": symbol, "color": color, "emoji": EMOJI.get(lid), "words": list_words[lid],
+            "symbol": symbol, "color": color, "words": list_words[lid],
         })
 
     # Extra words
@@ -383,7 +371,7 @@ def build():
             lid = r[0].strip()
             symbol, color = MORE_STYLE.get(lid, ("square.stack.fill", MM_COLORS[j % len(MM_COLORS)]))
             by_id[lid] = {"id": lid, "title": r[1].strip(), "kana": r[2].strip(), "section": "more",
-                          "symbol": symbol, "color": color, "emoji": EMOJI.get(lid), "words": [], "extrasFrom": 0}
+                          "symbol": symbol, "color": color, "words": [], "extrasFrom": 0}
             lists.append(by_id[lid])
         unsorted = []
         for wid in extras:
@@ -395,7 +383,7 @@ def build():
         if unsorted:
             problems.append(f"{len(unsorted)} extra words have no topic in extra_topics.tsv; they're in 'Other words'")
             lists.append({"id": "unsorted", "title": "Other words", "kana": "そのほか", "section": "more",
-                          "symbol": "tray.fill", "color": "lavender", "emoji": EMOJI["unsorted"], "words": unsorted, "extrasFrom": 0})
+                          "symbol": "tray.fill", "color": "lavender", "words": unsorted, "extrasFrom": 0})
         lists = [l for l in lists if l["words"]]
     else:
         lists.extend(mm_lists)
@@ -466,7 +454,7 @@ def build():
             kanji_ids.append(wid)
         if kanji_ids:
             lists.append({"id": "kanji_n5", "title": "N5 kanji", "kana": "かんじ", "section": "kanji",
-                          "symbol": "book.closed.fill", "color": "teal", "emoji": "🖌️", "words": kanji_ids})
+                          "symbol": "book.closed.fill", "color": "teal", "words": kanji_ids})
 
     used = {wid for l in lists for wid in l["words"]}
     out_words = []

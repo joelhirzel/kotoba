@@ -8,13 +8,11 @@ struct DirectionMenu: View {
 
     var body: some View {
         Menu {
-            // A toggle per choice: its second line shows as the small print under the first.
-            ForEach(Facing.choices) { f in
-                Toggle(isOn: Binding(get: { facing == f }, set: { if $0 { facing = f } })) {
-                    Text(f.label(kanji: kanji))
-                    Text(f.explained(kanji: kanji))
+            Picker("Direction", selection: $facing) {
+                ForEach(Facing.choices) { f in
+                    Text(f.label(kanji: kanji)).tag(f)
+                        .accessibilityLabel(f.spoken(kanji: kanji))
                 }
-                .accessibilityLabel(f.spoken(kanji: kanji))
             }
         } label: {
             Text(facing.label(kanji: kanji))
@@ -52,8 +50,9 @@ struct GroupFooter: View {
             .accessibilityElement()
             .accessibilityLabel(summary)
             if allKnown {
-                Text("🎉")
-                    .font(.system(size: 17))
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Theme.knew)
                     .transition(.scale(scale: 0.2).combined(with: .opacity))
                     .accessibilityHidden(true)
             }

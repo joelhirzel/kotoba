@@ -15,6 +15,9 @@ nonisolated enum Way: String, Codable, CaseIterable, Sendable {
 }
 
 /// Where one word stands in one way. Levels: 0 seed (just started), 1 sprout, 2 young plant, 3 bud, 4 flower, 5 full bloom.
+///
+/// The level is what the word has reached and never goes back. How soon it comes up again is `wait`:
+/// that is what a miss shortens.
 nonisolated struct WordProgress: Codable, Hashable, Sendable {
     var level: Int
     /// Start of the day the word is due again.
@@ -23,6 +26,45 @@ nonisolated struct WordProgress: Codable, Hashable, Sendable {
     var lapses: Int = 0
     var reviews: Int = 0
     var last: Date?
+    /// Days between two reviews of this side, as far as it has come.
+    var wait: Int = 1
+    /// Missed at its last review. It is checked the next day, and once known it goes on with its `wait`.
+    var recovering = false
+    /// When it was last reviewed. Practice doesn't count, unlike in `last`.
+    var reviewed: Date?
+    /// The last three review answers, the newest at the end.
+    var recent: [Bool] = []
+
+    /// A word that is known well still comes back once a year.
+    static let longestWait = 365
+    /// The waits up to version 2 of the file, by level.
+    static let oldWaits = [1, 1, 3, 7, 14, 30]
+
+    /// One review answer, `elapsed` days after the last one.
+    ///
+    /// Known: the plant grows a level and the wait gets two and a half times as long, a little more when
+    /// the word was overdue. Asked before its time it earns only its share, and the plant grows from half
+    /// of the wait on. Missed: the plant stays, the wait is halved (to a month at most, to a week when it
+    /// was missed twice in a row) and the next check is tomorrow. The first time it is known again it
+    /// goes on with that wait.
+    mutating func grade(knew: Bool, elapsed: Int) {
+        reviews += 1
+        recent = Array((recent + [knew]).suffix(3))
+        guard knew else {
+            lapses += 1
+            wait = max(1, min(recovering ? 7 : 30, (wait + 1) / 2))
+            recovering = true
+            return
+        }
+        if recovering {
+            recovering = false
+            return
+        }
+        let share = min(Double(max(elapsed, 0)) / Double(wait), 1)
+        let late = min(max(elapsed - wait, 0), wait)
+        if share >= 0.5 { level = min(level + 1, 5) }
+        wait = min(Int((Double(wait) * (1 + 1.5 * share) + 0.5 * Double(late)).rounded(.up)), Self.longestWait)
+    }
 }
 
 /// What happened on one day.
@@ -45,7 +87,10 @@ nonisolated struct DayLog: Codable, Hashable, Sendable {
 }
 
 nonisolated private struct ProgressFile: Codable, Sendable {
-    var version = 2
+    static let current = 3
+
+    /// 1: one track for both ways. 2: a miss went back to seed. 3: the plant stays, `wait` carries the pace.
+    var version = Self.current
     /// あ → A. Version 1 only had this, for both ways together.
     var words: [String: WordProgress]
     /// A → あ, from version 2 on.
@@ -65,6 +110,10 @@ nonisolated extension WordProgress {
         lapses = try c.decodeIfPresent(Int.self, forKey: .lapses) ?? 0
         reviews = try c.decodeIfPresent(Int.self, forKey: .reviews) ?? 0
         last = try c.decodeIfPresent(Date.self, forKey: .last)
+        wait = min(max(try c.decodeIfPresent(Int.self, forKey: .wait) ?? Self.oldWaits[level], 1), Self.longestWait)
+        recovering = try c.decodeIfPresent(Bool.self, forKey: .recovering) ?? false
+        reviewed = try c.decodeIfPresent(Date.self, forKey: .reviewed)
+        recent = Array((try c.decodeIfPresent([Bool].self, forKey: .recent) ?? []).suffix(3))
     }
 }
 
@@ -87,6 +136,49 @@ nonisolated extension ProgressFile {
         words = try c.decodeIfPresent([String: WordProgress].self, forKey: .words) ?? [:]
         say = try c.decodeIfPresent([String: WordProgress].self, forKey: .say) ?? [:]
         days = try c.decodeIfPresent([String: DayLog].self, forKey: .days) ?? [:]
+        if version < 3 { upgrade() }
+    }
+
+    /// A file from before version 3, where a miss took a plant back to seed. The answers of every day are
+    /// in the file, so each side gets back the furthest it had grown, with the wait a miss leaves today:
+    /// half of what it had. Dates stay as they are, and a side that never fell keeps its level and its wait.
+    private mutating func upgrade() {
+        // `version` keeps saying what the file was written with. Saving always writes the current one.
+        let order = days.keys.sorted()
+        func lift(_ side: [String: WordProgress], _ answers: (DayLog) -> [String: Bool]) -> [String: WordProgress] {
+            var run: [String: Int] = [:], best: [String: Int] = [:], recent: [String: [Bool]] = [:], reviewed: [String: Date] = [:]
+            for key in order {
+                guard let log = days[key] else { continue }
+                for (id, knew) in answers(log) {
+                    let level = knew ? min((run[id] ?? 0) + 1, 5) : 0
+                    run[id] = level
+                    best[id] = max(best[id] ?? 0, level)
+                    recent[id, default: []].append(knew)
+                    reviewed[id] = Self.date(ofDay: key)
+                }
+            }
+            var out = side
+            for (id, var p) in side {
+                p.recent = Array((recent[id] ?? []).suffix(3))
+                p.reviewed = reviewed[id]
+                if let top = best[id], top > p.level {
+                    p.recovering = p.level == 0 && p.recent.last == false
+                    p.wait = max(p.wait, (WordProgress.oldWaits[top] + 1) / 2)
+                    p.level = top
+                }
+                out[id] = p
+            }
+            return out
+        }
+        words = lift(words) { $0.results }
+        say = lift(say) { $0.sayResults }
+    }
+
+    /// Noon of a day as `ProgressStore.dayKey` writes it.
+    private static func date(ofDay key: String) -> Date? {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
     }
 }
 
@@ -120,8 +212,6 @@ final class ProgressStore {
     private(set) var say: [String: WordProgress] = [:]
     private(set) var days: [String: DayLog] = [:]
 
-    /// Days until the next review after reaching each level.
-    static let intervals = [1, 1, 3, 7, 14, 30]
     static let levelNames = ["seed", "sprout", "young plant", "bud", "flower", "full bloom"]
     /// From this level on, kanji appear next to the kana.
     static let kanjiLevel = 4
@@ -159,7 +249,11 @@ final class ProgressStore {
 
         guard fm.fileExists(atPath: fileURL.path) else { return }
         do {
-            let file = try Self.decoder.decode(ProgressFile.self, from: Data(contentsOf: fileURL))
+            let data = try Data(contentsOf: fileURL)
+            let file = try Self.decoder.decode(ProgressFile.self, from: data)
+            // The file as it was before the plants stopped falling back. Kept for good.
+            let before = backupDir.appendingPathComponent("before the new learning rules.json")
+            if file.version < 3, !fm.fileExists(atPath: before.path) { try? data.write(to: before, options: .atomic) }
             words = file.words
             say = file.say
             days = file.days
@@ -239,11 +333,23 @@ final class ProgressStore {
     /// Due in at least one way.
     func isDue(_ id: String) -> Bool { isDue(id, .understand) || isDue(id, .say) }
 
-    /// The way a due word is asked first where only one way is asked at a time ("Mix" in a list):
-    /// A → あ, the harder one, when that side is due.
+    /// The way a due word is asked. With both sides due it is A → あ, the harder one: knowing that
+    /// settles both. When A → あ was missed the last time, あ → A comes first, so a hard word gets its
+    /// easier side in between.
     func dueWay(_ id: String) -> Way? {
-        if isDue(id, .say) { return .say }
-        return isDue(id, .understand) ? .understand : nil
+        guard isDue(id, .say), let s = say[id] else { return isDue(id, .understand) ? .understand : nil }
+        if s.recovering, isDue(id, .understand), let u = words[id], dueDay(u) < dueDay(s) { return .understand }
+        return .say
+    }
+
+    /// How urgent a due word is: first what was missed at its last review, then what has waited longest
+    /// for its wait. A word due today after three days has waited once, one that is three days late twice.
+    func urgency(_ id: String) -> Double {
+        let now = todayNumber
+        return Way.allCases.compactMap { way -> Double? in
+            guard let p = track(way)[id], isDue(id, way) else { return nil }
+            return p.recovering ? 1000 : Double(elapsed(p, now)) / Double(p.wait)
+        }.max() ?? 0
     }
 
     /// For "Mix": the way that is due, otherwise the side that has grown less. A new word starts あ → A.
@@ -291,7 +397,7 @@ final class ProgressStore {
 
     var startedCount: Int { startedIDs.count }
 
-    // MARK: Reviewing ahead
+    // MARK: More than today's words
 
     /// Where one side of a word stands today, in whole calendar days.
     private struct Standing {
@@ -322,6 +428,19 @@ final class ProgressStore {
         // Due dates are read at noon, as in `dueDay`.
         Standing(untilDue: Self.dayNumber(p.due.addingTimeInterval(12 * 3600), now.zone) - now.day,
                  sinceSeen: now.day - Self.dayNumber(p.last ?? p.started, now.zone))
+    }
+
+    /// Days since a side was last reviewed. A side from before that was saved counts from its date.
+    private func elapsed(_ p: WordProgress, _ now: (zone: TimeZone, day: Int)) -> Int {
+        if let reviewed = p.reviewed { return now.day - Self.dayNumber(reviewed, now.zone) }
+        return p.wait - standing(p, now).untilDue
+    }
+
+    /// The sides of a word that a review answer counts for today: those that are due, and with none due
+    /// those that are far enough along.
+    private func openSides(_ id: String) -> (understand: Bool, say: Bool) {
+        let due = (understand: isDue(id, .understand), say: isDue(id, .say))
+        return due.understand || due.say ? due : earlySides(id, todayNumber)
     }
 
     /// The sides of a word that can be reviewed ahead of their date. None when the word is due anyway, or
@@ -355,23 +474,6 @@ final class ProgressStore {
         return out
     }
 
-    /// Words that come up tomorrow as things stand: a side planted or missed today, a side whose wait
-    /// ends tomorrow, or a seed that is due today (it comes back tomorrow whatever the answer).
-    /// Other sides still due today are not counted: a known one moves further away.
-    var dueTomorrowCount: Int {
-        let now = todayNumber
-        var count = 0
-        for id in Set(words.keys).union(say.keys) where isKnown(id) {
-            let back = [words[id], say[id]].contains { side in
-                guard let side else { return false }
-                let days = standing(side, now).untilDue
-                return days == 1 || (days <= 0 && side.level == 0)
-            }
-            if back { count += 1 }
-        }
-        return count
-    }
-
     // MARK: Records
 
     private func record(_ id: String, _ now: (zone: TimeZone, day: Int)) -> WordRecord? {
@@ -384,7 +486,7 @@ final class ProgressStore {
             level: sides.map(\.level).min() ?? 0,
             daysSinceSeen: standings.map(\.sinceSeen).min() ?? 0,
             daysUntilDue: standings.map(\.untilDue).min() ?? 0,
-            isHard: sides.contains { $0.lapses >= WordRecord.hardMisses && $0.level < WordRecord.safeLevel })
+            isHard: sides.contains { side in side.recent.filter { !$0 }.count >= WordRecord.hardMisses })
     }
 
     /// What has been counted for one word, both ways together. Nil while it isn't started.
@@ -463,29 +565,21 @@ final class ProgressStore {
 
     /// One swipe on a word. Practice and review are told apart, and a plant only grows in review.
     ///
-    /// Practice is every swipe in a list (`review` false). It can be repeated as often as he likes:
+    /// Practice is every swipe in a list (`session` false). It can be repeated as often as he likes:
     /// - First meeting: the side is planted as a seed and comes back for its first review tomorrow,
     ///   whether he knew the word or not. There is no "add words first".
     /// - Knew it: nothing changes.
-    /// - Missed it: the plant stays as it is. A side that would only come back later is due tomorrow instead.
+    /// - Missed it: a side that would only come back later is checked tomorrow instead. Nothing is lost.
     ///
-    /// Review is Today's session (`review` true), and only for a side that is due: one level up and a
-    /// longer wait, or back to seed and due tomorrow. Each side answers for itself: a word with both
-    /// sides due is asked both ways. Once a side has had its answer it isn't due any more, so every
-    /// later swipe of the day on it is practice: going over a chunk again never moves a plant twice.
+    /// Review is Today's session (`session` true), for a side that is due, or far enough along when he
+    /// keeps going (`openSides`): see `WordProgress.grade`. A word is asked one way. When both sides are
+    /// open and he knew it A → あ, that settles あ → A too. Once a side has had its answer every later
+    /// swipe of the day on it is practice, so going over a word again never counts twice.
     ///
-    /// `session` marks an answer given in Today's session, where a chunk is gone through again and
-    /// again. A word that only has one side gets the other one there as a seed, due tomorrow, so both
-    /// ways are learned from the same day on. And only a side's first answer of the day can bring its
-    /// date forward: a miss in a later pass is part of the drill and says nothing new.
-    ///
-    /// Review ahead (`early` true as well) is the same review for a side that isn't due yet but has
-    /// waited at least half its time (`isEarly`). The next wait starts today, so the word moves forward.
-    /// There a word is asked one way only, A → あ when that side can be reviewed early, and when both
-    /// sides can be, that answer settles both. Known: あ → A goes up too. Missed: only A → あ goes
-    /// back to seed, and あ → A waits until tomorrow without losing its level.
+    /// In the session a word that only has one side gets the other one as a seed, due tomorrow, so both
+    /// ways are learned from the same day on.
     @discardableResult
-    func mark(_ id: String, knew: Bool, way: Way = .understand, review: Bool = false, early: Bool = false, session: Bool = false) -> Undo {
+    func mark(_ id: String, knew: Bool, way: Way = .understand, session: Bool = false) -> Undo {
         let now = Date.now
         let day = Self.dayKey(now)
         var log = days[day] ?? DayLog()
@@ -494,37 +588,16 @@ final class ProgressStore {
                         practice: log.practice[id], sayPractice: log.sayPractice[id])
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today)!
         let newWord = !isStarted(id)
+        let open = session ? openSides(id) : (understand: false, say: false)
 
-        // On the Review ahead page: the sides that count as an early review.
-        let aheadSides = early ? earlySides(id, todayNumber) : (understand: false, say: false)
-        let ahead = way == .say ? aheadSides.say : aheadSides.understand
-        if review, var p = track(way)[id], dueDay(p) <= today || ahead {
-            let settlesBoth = way == .say && ahead && aheadSides.understand
-            p.level = knew ? min(p.level + 1, 5) : 0
-            if !knew { p.lapses += 1 }
-            p.due = knew ? calendar.date(byAdding: .day, value: Self.intervals[p.level], to: today)! : tomorrow
-            p.reviews += 1
-            p.last = now
-            set(p, id, way)
-            if way == .understand { log.results[id] = knew } else { log.sayResults[id] = knew }
-
-            if settlesBoth, var u = words[id] {
-                if knew {
-                    u.level = min(u.level + 1, 5)
-                    u.due = calendar.date(byAdding: .day, value: Self.intervals[u.level], to: today)!
-                    u.reviews += 1
-                    u.last = now
-                    log.results[id] = true
-                } else {
-                    u.due = tomorrow
-                }
-                words[id] = u
-            }
+        if way == .say ? open.say : open.understand {
+            review(id, way, knew: knew, now, &log)
+            if knew, way == .say, open.understand { review(id, .understand, knew: true, now, &log) }
         } else {
             if var p = track(way)[id] {
-                // A miss asks for an earlier check, never for a smaller plant.
-                let drilled = session && (way == .understand ? log.results[id] ?? log.practice[id] : log.sayResults[id] ?? log.sayPractice[id]) != nil
-                if !knew, dueDay(p) > tomorrow, !drilled { p.due = tomorrow }
+                // A miss asks for an earlier check, never for a smaller plant. In the session every side
+                // that needed an answer has had it, so going over a word again asks for nothing.
+                if !knew, !session, dueDay(p) > tomorrow { p.due = tomorrow }
                 p.last = now
                 set(p, id, way)
             } else {
@@ -550,6 +623,17 @@ final class ProgressStore {
         return undo
     }
 
+    /// One review answer for one side.
+    private func review(_ id: String, _ way: Way, knew: Bool, _ now: Date, _ log: inout DayLog) {
+        guard var p = track(way)[id] else { return }
+        p.grade(knew: knew, elapsed: elapsed(p, todayNumber))
+        p.due = calendar.date(byAdding: .day, value: knew ? p.wait : 1, to: today)!
+        p.last = now
+        p.reviewed = now
+        set(p, id, way)
+        if way == .understand { log.results[id] = knew } else { log.sayResults[id] = knew }
+    }
+
     func undo(_ u: Undo) {
         words[u.id] = u.understand
         say[u.id] = u.say
@@ -571,7 +655,9 @@ final class ProgressStore {
             for way in Way.allCases {
                 var p = track(way)[id] ?? WordProgress(level: 0, due: today, started: now)
                 p.level = max(p.level, 3)
-                p.due = calendar.date(byAdding: .day, value: Self.intervals[p.level], to: today)!
+                p.wait = max(p.wait, 7)
+                p.reviewed = now
+                p.due = calendar.date(byAdding: .day, value: p.wait, to: today)!
                 set(p, id, way)
             }
         }

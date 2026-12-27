@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Every list as one calm row: its symbol, its name and how much of it is started.
 struct ListsView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
@@ -8,16 +9,24 @@ struct ListsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 header
-                allWords
-                // Kanji are their own way through N5, next to the rounds: first, so they are easy to reach.
-                if !content.kanjiLists.isEmpty {
-                    let ids = content.kanjiLists.flatMap(\.words)
-                    section("Kanji", detail: "\(ids.filter { progress.isStarted($0) }.count) of \(ids.count) started", lists: content.kanjiLists)
+                VStack(spacing: 0) {
+                    NavigationLink(value: Route.allWords) {
+                        ListRow(symbol: "rectangle.stack.fill", palette: .lavender, title: "All words", kana: "ぜんぶの ことば")
+                    }
+                    .buttonStyle(.plain)
+                    if !content.kanjiLists.isEmpty {
+                        ListRow.line
+                        rows(content.kanjiLists)
+                    }
                 }
-                RoundsCard()
-                section("N5 topics", detail: "\(content.n5Path.filter { progress.isStarted($0) }.count) of \(content.n5Path.count) N5 words started", lists: content.n5Lists)
+                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
+                section("N5", ids: content.n5Path, parts: Stage.all.map { stage in
+                    let ids = content.path.filter { $0.stage == stage }.flatMap(\.ids)
+                    return StageBar.Part(done: ids.filter { progress.isStarted($0) }.count, total: ids.count)
+                }, lists: content.n5Lists)
                 if !content.moreLists.isEmpty {
-                    section("More topics", detail: "words of your own", lists: content.moreLists)
+                    let ids = Array(Set(content.moreLists.flatMap(\.words)))
+                    section("More", ids: ids, parts: [], lists: content.moreLists)
                 }
             }
             .padding(.horizontal, 20)
@@ -29,252 +38,217 @@ struct ListsView: View {
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    /// The title on the same sky as Today, kept quiet: no sun, a smaller mascot.
     private var header: some View {
-        // Read again when the app comes back, so the sky follows the time of day.
-        _ = progress.clock
-        return HStack(alignment: .center) {
+        HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Lists")
-                    .font(.rounded(30, .heavy))
+                    .font(.rounded(32, .bold))
                     .foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
                 Text("リスト")
                     .font(.kana(15))
                     .foregroundStyle(Theme.ink2)
             }
             Spacer()
-            Onigiri(size: 60)
-                .rotationEffect(.degrees(-4))
-                .padding(.bottom, 6)
+            NavigationLink(value: Route.search) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(.white))
+            }
+            .accessibilityLabel("Search")
         }
-        .padding(.top, 12)
-        .padding(.bottom, Sky.ground)
-        .background {
-            Sky(part: .now, quiet: true)
-                .padding(.horizontal, -20)
-                .padding(.top, -Sky.rise)
-        }
-        .padding(.bottom, -4)
+        .padding(.top, 8)
     }
 
-    /// The way to every word on one page, with how many are hard right now.
-    private var allWords: some View {
-        let hard = progress.records.values.filter(\.isHard).count
-        return NavigationLink(value: Route.allWords) {
-            HStack(spacing: 14) {
-                Text("🗂️")
-                    .font(.system(size: 26))
-                    .frame(width: 48, height: 48)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Palette.lavender.tint))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("All words").font(.rounded(17, .bold)).foregroundStyle(Theme.ink)
-                    Text(hard == 0 ? "Sort, filter and practise" : "Sort, filter and practise · \(hard) hard")
-                        .font(.rounded(14, .medium))
-                        .foregroundStyle(Theme.ink2)
-                }
-                Spacer(minLength: 0)
+    /// The bar has a piece for each round, so it shows which round the words are in.
+    private func section(_ title: String, ids: [String], parts: [StageBar.Part], lists: [WordList]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Text(title).font(.rounded(22, .bold)).foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if parts.isEmpty { Spacer() } else { StageBar(parts: parts, color: Theme.ube, height: 6) }
+                Text("\(ids.filter { progress.isStarted($0) }.count)/\(ids.count)")
+                    .font(.rounded(14, .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.ink2)
+            }
+            .padding(.horizontal, 4)
+            VStack(spacing: 0) { rows(lists) }
+                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
+        }
+    }
+
+    private func rows(_ lists: [WordList]) -> some View {
+        ForEach(lists) { list in
+            NavigationLink(value: Route.list(list.id)) {
+                ListRow(symbol: list.symbol, palette: list.palette, title: list.title, kana: list.kana,
+                        share: Double(list.words.filter { progress.isStarted($0) }.count) / Double(max(list.words.count, 1)))
+            }
+            .buttonStyle(.plain)
+            if list.id != lists.last?.id { ListRow.line }
+        }
+    }
+}
+
+struct ListRow: View {
+    let symbol: String
+    let palette: Palette
+    let title: String
+    let kana: String
+    /// How much of it is started, 0 to 1. Nil for a page that isn't a list.
+    var share: Double?
+
+    var body: some View {
+        HStack(spacing: 14) {
+            SymbolTile(symbol: symbol, palette: palette, size: 46)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.rounded(17, .semibold)).foregroundStyle(Theme.ink)
+                Text(kana).font(.kana(13)).foregroundStyle(Theme.ink2)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            if let share {
+                ProgressRing(value: share, color: palette.fill)
+            } else {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Theme.ink3)
+                    .frame(width: 24)
             }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.line, lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 14)
+        .frame(height: 68)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
-    private func section(_ title: String, detail: String, lists: [WordList]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionTitle(title: title, detail: detail)
-            ListGrid(lists: lists)
-        }
+    /// The line between two rows, from the text on.
+    static var line: some View {
+        Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 74)
     }
 }
 
-/// Two cards per row, each row as tall as its tallest card. A single list gets the whole width.
-struct ListGrid: View {
-    let lists: [WordList]
+/// A symbol on its softly tinted tile: the picture of a list, an episode or anything that plays.
+struct SymbolTile: View {
+    let symbol: String
+    let palette: Palette
+    var size: CGFloat = 46
+    var fill: Color?
 
     var body: some View {
-        if lists.count == 1 {
-            cell(lists[0])
-        } else {
-            grid
-        }
-    }
-
-    private var grid: some View {
-        Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-            ForEach(Array(stride(from: 0, to: lists.count, by: 2)), id: \.self) { i in
-                GridRow {
-                    cell(lists[i])
-                    if i + 1 < lists.count {
-                        cell(lists[i + 1])
-                    } else {
-                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                    }
-                }
-            }
-        }
-    }
-
-    private func cell(_ list: WordList) -> some View {
-        NavigationLink(value: Route.list(list.id)) {
-            ListCard(list: list)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// The list's picture on a soft tile.
-struct ListIcon: View {
-    let list: WordList
-    var size: CGFloat = 44
-
-    var body: some View {
-        ListPicture(list: list, size: size * 0.58)
+        Image(systemName: symbol)
+            .symbolRenderingMode(.hierarchical)
+            .font(.system(size: size * 0.44, weight: .semibold))
+            .foregroundStyle(palette.deep)
             .frame(width: size, height: size)
-            .background(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous).fill(list.palette.tint))
+            .background(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(fill ?? palette.tint))
             .accessibilityHidden(true)
     }
 }
 
-/// The colourful picture of a list. Falls back to its symbol.
-struct ListPicture: View {
+struct ListIcon: View {
     let list: WordList
-    var size: CGFloat = 40
+    var size: CGFloat = 46
+
+    var body: some View { SymbolTile(symbol: list.symbol, palette: list.palette, size: size) }
+}
+
+struct ProgressRing: View {
+    let value: Double
+    let color: Color
 
     var body: some View {
-        if let emoji = list.emoji {
-            Text(emoji).font(.system(size: size))
-        } else {
-            Image(systemName: list.symbol)
-                .font(.system(size: size * 0.8, weight: .semibold))
-                .foregroundStyle(list.palette.deep)
+        ZStack {
+            Circle().stroke(Theme.line, lineWidth: 3.5)
+            Circle().trim(from: 0, to: value)
+                .stroke(color, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .opacity(value > 0 ? 1 : 0)
         }
+        .frame(width: 24, height: 24)
+        .accessibilityElement()
+        .accessibilityLabel("\(Int((value * 100).rounded())) percent started")
     }
 }
 
-extension Content {
-    /// How far a list is, round by round, and then the words beyond N5.
-    func stageParts(_ list: WordList, progress: ProgressStore) -> [StageBar.Part] {
-        var order: [Int?] = []
-        var ids: [Int?: [String]] = [:]
-        for group in groups[list.id] ?? [] {
-            if ids[group.stage] == nil { order.append(group.stage) }
-            ids[group.stage, default: []] += group.ids
-        }
-        return order.map { stage in
-            let all = ids[stage] ?? []
-            return StageBar.Part(done: all.filter { progress.isStarted($0) }.count, total: all.count)
-        }
-    }
-}
-
-struct ListCard: View {
+/// Finds a word by its English, its kana, its kanji or typed in Latin letters (taberu), and lists by name.
+struct SearchView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
-    let list: WordList
+    @State private var text = ""
+    @State private var typing = true
+    @State private var pass = Pass()
+    @State private var detail: Word?
 
     var body: some View {
-        let pal = list.palette
-        let started = list.words.filter { progress.isStarted($0) }.count
-        let due = list.words.filter { progress.isDue($0) }.count
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                if due > 0 {
-                    HStack(spacing: 5) {
-                        Circle().fill(pal.fill).frame(width: 7, height: 7)
-                        Text("\(due) due")
-                    }
-                    .font(.rounded(12, .heavy))
-                    .foregroundStyle(pal.deep)
-                    .padding(.horizontal, 10)
-                    .frame(height: 24)
-                    .background(Capsule().fill(.white))
-                } else if started == list.words.count, started > 0 {
-                    Label("All started", systemImage: "checkmark")
-                        .font(.rounded(12, .heavy))
-                        .foregroundStyle(pal.deep)
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
-                        .background(Capsule().fill(.white))
-                }
-                Spacer(minLength: 0)
-                ListPicture(list: list, size: 40)
-                    .rotationEffect(.degrees(6))
-                    .shadow(color: pal.deep.opacity(0.18), radius: 5, y: 3)
-                    .accessibilityHidden(true)
-            }
-            .frame(height: 48, alignment: .top)
-            Spacer(minLength: 6)
-            Text(list.title)
-                .font(.rounded(16, .heavy))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(list.kana)
-                .font(.kana(13))
-                .foregroundStyle(pal.deep)
-                .lineLimit(1)
-                .padding(.top, 2)
-            HStack(spacing: 8) {
-                StageBar(parts: content.stageParts(list, progress: progress), color: pal.fill, track: .white.opacity(0.9))
-                Text("\(started)/\(list.words.count)")
-                    .font(.rounded(12, .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(pal.deep.opacity(0.75))
-            }
-            .padding(.top, 9)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 136, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(pal.tint))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The three rounds through N5 and how far each one is.
-struct RoundsCard: View {
-    @Environment(Content.self) private var content
-    @Environment(ProgressStore.self) private var progress
-
-    static let pictures = [1: "🌱", 2: "🌿", 3: "🌸"]
-
-    var body: some View {
-        let current = content.path.first { $0.ids.contains { !progress.isStarted($0) } }?.stage
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(Stage.all, id: \.self) { stage in
-                let ids = content.path.filter { $0.stage == stage }.flatMap(\.ids)
-                let started = ids.filter { progress.isStarted($0) }.count
-                HStack(spacing: 10) {
-                    Text(Self.pictures[stage] ?? "").font(.system(size: 20))
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(Stage.title(stage))
-                                .font(.rounded(15, stage == current ? .heavy : .semibold))
-                                .foregroundStyle(stage == current ? Theme.ink : Theme.ink2)
-                            Spacer()
-                            Text("\(started)/\(ids.count)")
-                                .font(.rounded(13, .bold))
-                                .monospacedDigit()
-                                .foregroundStyle(Theme.ink2)
+        let lists = foundLists
+        let words = foundWords
+        ScrollView {
+            VStack(spacing: 20) {
+                if !lists.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(lists) { list in
+                            NavigationLink(value: Route.list(list.id)) {
+                                ListRow(symbol: list.symbol, palette: list.palette, title: list.title, kana: list.kana,
+                                        share: Double(list.words.filter { progress.isStarted($0) }.count) / Double(max(list.words.count, 1)))
+                            }
+                            .buttonStyle(.plain)
+                            if list.id != lists.last?.id { ListRow.line }
                         }
-                        ThinBar(value: Double(started) / Double(max(ids.count, 1)), color: stage == current ? Theme.ube : Theme.ube.opacity(0.45))
                     }
+                    .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
                 }
-                .accessibilityElement(children: .combine)
+                if !words.isEmpty {
+                    LazyVStack(spacing: 0) {
+                        ForEach(words) { word in
+                            WordRow(word: word, palette: content.homeList[word.id]?.palette ?? .lavender, way: nil, pass: pass, onDetail: { detail = $0 })
+                            if word.id != words.last?.id { RowDivider() }
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
             }
-            Text("Every list starts with its most useful words. Round 1 goes through all lists once, then round 2 starts again at the top.")
-                .font(.rounded(13, .medium))
-                .foregroundStyle(Theme.ink3)
-                .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 12)
         }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.line, lineWidth: 1))
+        .background(Theme.cream)
+        .overlay {
+            if !query.isEmpty, lists.isEmpty, words.isEmpty { ContentUnavailableView.search(text: text) }
+        }
+        .navigationTitle("Search")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $text, isPresented: $typing, placement: .navigationBarDrawer(displayMode: .always))
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        .sheet(item: $detail) { WordDetail(word: $0, palette: content.homeList[$0.id]?.palette ?? .lavender) }
+    }
+
+    private var query: String { text.trimmingCharacters(in: .whitespaces).lowercased() }
+
+    private var foundLists: [WordList] {
+        let q = query
+        return q.isEmpty ? [] : content.lists.filter { $0.title.lowercased().contains(q) || $0.kana.contains(q) }
+    }
+
+    /// Words that begin with it come first.
+    private var foundWords: [Word] {
+        let q = query
+        guard !q.isEmpty else { return [] }
+        let kana = (q.applyingTransform(.latinToHiragana, reverse: false) ?? q).replacingOccurrences(of: " ", with: "")
+        func rank(_ w: Word) -> Int? {
+            let en = w.en.lowercased(), own = w.kana.replacingOccurrences(of: " ", with: "")
+            let hira = own.applyingTransform(.hiraganaToKatakana, reverse: true) ?? own
+            if own == kana || hira == kana || w.kanji == q || en == q || en == "to " + q { return 0 }
+            if en.hasPrefix(q) || en.hasPrefix("to " + q) || own.hasPrefix(kana) || hira.hasPrefix(kana) { return 1 }
+            if en.contains(q) || w.kanji?.contains(q) == true || (kana.count > 1 && hira.contains(kana)) { return 2 }
+            return nil
+        }
+        return content.wordIDs.compactMap { content.wordsByID[$0] }.enumerated()
+            .compactMap { place, word in rank(word).map { (rank: $0, place: place, word: word) } }
+            .sorted { ($0.rank, $0.place) < ($1.rank, $1.place) }
+            .prefix(60).map(\.word)
     }
 }

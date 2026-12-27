@@ -5,6 +5,7 @@ import SwiftUI
 struct ListenView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
+    @Environment(Session.self) private var session
     @Environment(PodcastPlayer.self) private var player
     @Environment(Router.self) private var router
 
@@ -12,39 +13,39 @@ struct ListenView: View {
     @AppStorage("listen.oneNew") private var oneNew = false
 
     var body: some View {
-        let sources = ListenSources(content: content, progress: progress)
+        let sources = ListenSources(content: content, progress: progress, session: session)
         let today = sources.today
         let learning = sources.learning
         let sentences = sources.sentences(oneNew: oneNew)
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 header
-                section("Your words", note: "English, a pause, then the Japanese twice") {
+                section("Your words") {
                     let todaySource = ListenSources.todaySource(today)
-                    row(todaySource, detail: today.isEmpty ? "Nothing due or answered yet today" : Self.count(today.count), enabled: !today.isEmpty) {
+                    row(todaySource, detail: today.isEmpty ? "None yet" : Self.count(today.count), enabled: !today.isEmpty) {
                         player.start(todaySource, words: today)
                     }
                     line
                     let learningSource = ListenSources.learningSource(learning)
-                    row(learningSource, detail: learning.isEmpty ? "No words started yet" : Self.count(learning.count), enabled: !learning.isEmpty) {
+                    row(learningSource, detail: learning.isEmpty ? "None yet" : Self.count(learning.count), enabled: !learning.isEmpty) {
                         player.start(learningSource, words: learning)
                     }
                     line
                     NavigationLink(value: Route.listenTopics) {
-                        ListenRow(picture: "🗂️", color: "lavender", title: "One topic", trailing: .chevron) {
-                            Text("Choose from your lists")
+                        ListenRow(symbol: "square.grid.2x2.fill", color: "lavender", title: "One topic", trailing: .chevron) {
+                            Text("\(content.n5Lists.count + content.moreLists.count) lists")
                         }
                     }
                     .buttonStyle(.plain)
                 }
-                section("Japanese only", note: "At normal speed") {
+                section("Japanese only") {
                     ForEach(content.episodes) { episode in
                         episodeRow(episode)
                         line
                     }
                     let source = ListenSources.sentenceSource(sentences)
                     row(source, title: "Sentences you can follow",
-                        detail: sentences.isEmpty ? "None yet, they need more words" : "\(sentences.count) \(sentences.count == 1 ? "sentence" : "sentences") · \(ListenSources.minutes(sentences.count)) min",
+                        detail: sentences.isEmpty ? "None yet" : "\(sentences.count) \(sentences.count == 1 ? "sentence" : "sentences") · \(ListenSources.minutes(sentences.count)) min",
                         enabled: !sentences.isEmpty) {
                         // In a new order every time: it should be listening, not remembering what comes next.
                         player.start(source, words: sentences.shuffled())
@@ -63,7 +64,7 @@ struct ListenView: View {
     private var header: some View {
         HStack(alignment: .center) {
             Text("Listen")
-                .font(.roundedText(.largeTitle, .heavy))
+                .font(.roundedText(.largeTitle, .bold))
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
@@ -72,13 +73,10 @@ struct ListenView: View {
         .padding(.top, 12)
     }
 
-    private func section(_ title: String, note: String, @ViewBuilder rows: () -> some View) -> some View {
+    private func section(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.roundedText(.title2, .heavy)).foregroundStyle(Theme.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Text(note).font(.roundedText(.subheadline, .medium)).foregroundStyle(Theme.ink2)
-            }
+            Text(title).font(.roundedText(.title2, .bold)).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
             VStack(spacing: 0, content: rows)
                 .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white))
         }
@@ -101,7 +99,7 @@ struct ListenView: View {
         Button {
             tap(source.key, play: play)
         } label: {
-            ListenRow(picture: source.picture, color: source.color, title: title ?? source.title, trailing: .play(source.key)) {
+            ListenRow(symbol: source.symbol, color: source.color, title: title ?? source.title, trailing: .play(source.key)) {
                 Text(detail)
             }
         }
@@ -116,7 +114,7 @@ struct ListenView: View {
         return Button {
             tap("episode:\(episode.id)") { player.start(episode) }
         } label: {
-            ListenRow(picture: episode.emoji ?? "💬", color: episode.color ?? "yuzu", title: episode.title, trailing: .play("episode:\(episode.id)")) {
+            ListenRow(symbol: episode.symbol ?? "quote.bubble.fill", color: episode.color ?? "yuzu", title: episode.title, trailing: .play("episode:\(episode.id)")) {
                 HStack(spacing: 6) {
                     Text(Episode.readiness(toGo))
                         .fontWeight(.bold)
@@ -144,8 +142,8 @@ struct ListenTopicsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                section("N5 topics", lists: content.n5Lists)
-                if !content.moreLists.isEmpty { section("More topics", lists: content.moreLists) }
+                section("N5", lists: content.n5Lists)
+                if !content.moreLists.isEmpty { section("More", lists: content.moreLists) }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
@@ -157,7 +155,7 @@ struct ListenTopicsView: View {
 
     private func section(_ title: String, lists: [WordList]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.roundedText(.title2, .heavy)).foregroundStyle(Theme.ink)
+            Text(title).font(.roundedText(.title2, .bold)).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             LazyVStack(spacing: 0) {
                 ForEach(lists) { list in
@@ -169,7 +167,7 @@ struct ListenTopicsView: View {
                             player.start(source, words: content.words(in: list))
                         }
                     } label: {
-                        ListenRow(picture: source.picture, color: list.color, title: list.title, trailing: .play(source.key)) {
+                        ListenRow(symbol: source.symbol, color: list.color, title: list.title, trailing: .play(source.key)) {
                             Text(ListenView.count(list.words.count))
                         }
                     }
@@ -191,7 +189,7 @@ struct ListenRow<Detail: View>: View {
     }
 
     @Environment(PodcastPlayer.self) private var player
-    let picture: String
+    let symbol: String
     let color: String
     let title: String
     let trailing: Trailing
@@ -201,11 +199,7 @@ struct ListenRow<Detail: View>: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Text(picture)
-                .font(.system(size: 26))
-                .frame(width: 48, height: 48)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.named(color).tint))
-                .accessibilityHidden(true)
+            SymbolTile(symbol: symbol, palette: .named(color), size: 46)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.roundedText(.body, .bold))
@@ -263,11 +257,7 @@ struct SourcePicture: View {
     var fill: Color?
 
     var body: some View {
-        Text(source.picture)
-            .font(.system(size: size * 0.55))
-            .frame(width: size, height: size)
-            .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(fill ?? Palette.named(source.color).tint))
-            .accessibilityHidden(true)
+        SymbolTile(symbol: source.symbol, palette: .named(source.color), size: size, fill: fill)
     }
 }
 

@@ -4,7 +4,7 @@ extension PodcastPlayer.Source {
     /// The word loop over one list.
     init(_ list: WordList) {
         self.init(title: list.title, kana: list.kana, color: list.color, wordIDs: list.words,
-                  key: "list:\(list.id)", picture: list.emoji ?? "📚")
+                  key: "list:\(list.id)", symbol: list.symbol)
     }
 }
 
@@ -32,9 +32,10 @@ extension PodcastPlayer {
 struct ListenSources {
     let content: Content
     let progress: ProgressStore
+    let session: Session
 
-    /// Answered or due today.
-    var today: [Word] { ordered(progress.dueIDs.union(progress.answeredTodayIDs)) }
+    /// The words of today's session and whatever else was answered today.
+    var today: [Word] { ordered(progress.answeredTodayIDs.union(session.ids)) }
     var learning: [Word] { ordered(progress.startedIDs) }
 
     /// The words whose sentence can be followed: every word in it has been met, or all but one.
@@ -43,15 +44,15 @@ struct ListenSources {
     }
 
     static func todaySource(_ words: [Word]) -> PodcastPlayer.Source {
-        .init(title: "Today's words", kana: "きょうの ことば", color: "yuzu", wordIDs: words.map(\.id), key: "today", picture: "☀️")
+        .init(title: "Today's words", kana: "きょうの ことば", color: "yuzu", wordIDs: words.map(\.id), key: "today", symbol: "sun.max.fill")
     }
 
     static func learningSource(_ words: [Word]) -> PodcastPlayer.Source {
-        .init(title: "Everything I'm learning", kana: "べんきょうちゅう", color: "matcha", wordIDs: words.map(\.id), key: "learning", picture: "🌱")
+        .init(title: "Everything I'm learning", kana: "べんきょうちゅう", color: "matcha", wordIDs: words.map(\.id), key: "learning", symbol: "leaf.fill")
     }
 
     static func sentenceSource(_ words: [Word]) -> PodcastPlayer.Source {
-        .init(title: "Japanese only", kana: "にほんごだけ", color: "sky", wordIDs: words.map(\.id), style: .sentences, key: "sentences", picture: "🎧")
+        .init(title: "Japanese only", kana: "にほんごだけ", color: "sky", wordIDs: words.map(\.id), style: .sentences, key: "sentences", symbol: "headphones")
     }
 
     /// About how long a round of that many sentences takes. A sentence is two and a half seconds on average.

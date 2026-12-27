@@ -16,16 +16,6 @@ enum Facing: String, CaseIterable, Identifiable {
     /// What the direction menu offers. `open` only remains for settings saved by older versions.
     static let choices: [Facing] = [.japanese, .english, .mixed]
 
-    /// What the menu says under the short label. In a kanji list the left side is the character.
-    func explained(kanji: Bool = false) -> String {
-        switch self {
-        case .japanese: kanji ? "Guess the reading and meaning. The left side of the plant." : "Guess the English. The left side of the plant."
-        case .english: kanji ? "Guess the kanji. The right side of the plant." : "Guess the Japanese. The right side of the plant."
-        case .mixed: kanji ? "Each kanji the way that needs it." : "Each word the way that needs it."
-        case .open: "Show both sides"
-        }
-    }
-
     func label(kanji: Bool = false) -> String {
         switch self {
         case .japanese: Way.understand.label(kanji: kanji)
@@ -82,19 +72,11 @@ extension Way {
 /// One pass through a list: what has been peeked at and marked. Nothing in here is saved.
 @Observable
 final class Pass {
-    /// True in Today's session and on the Review ahead page, where the first answer for a due side
-    /// moves its plant. Everywhere else swipes are practice.
-    let review: Bool
-    /// True on the Review ahead page: an answer also moves a word that isn't due yet but is at least
-    /// halfway to its date.
-    let early: Bool
-    /// True in Today's session: a word that only has one side gets the other one too, and going over
-    /// a chunk again never brings a date forward.
+    /// True in Today's session, where the first answer for a word counts for its plant. Everywhere else
+    /// swipes are practice.
     let session: Bool
 
-    init(review: Bool = false, early: Bool = false, session: Bool = false) {
-        self.review = review
-        self.early = early
+    init(session: Bool = false) {
         self.session = session
     }
 
@@ -144,7 +126,7 @@ final class Pass {
             marks[id] = nil
             if before == knew { return }
         }
-        undos[id] = progress.mark(id, knew: knew, way: way, review: review, early: early, session: session)
+        undos[id] = progress.mark(id, knew: knew, way: way, session: session)
         marks[id] = knew
         revealed.insert(id)
     }
@@ -172,6 +154,14 @@ struct WordRow: View {
     var note: String?
     /// The note is a warning (misses) rather than a plain number.
     var noteWarns = false
+    /// Stands back, so the rows that are still asked stand out.
+    var quiet = false
+    /// Shows the swipe once by itself: right for known, left for missed.
+    var showsSwipe = false
+    /// A tick that isn't an answer: a new word he knows already.
+    var ticked = false
+    /// Takes the swipe instead of an answer.
+    var onSwipe: ((Word, Bool) -> Void)?
     /// Called when the hidden side is uncovered, by a tap or by marking.
     var onReveal: (Word) -> Void = { _ in }
     /// Called when the English side of an uncovered word is tapped.
@@ -180,6 +170,8 @@ struct WordRow: View {
     static let height: CGFloat = 58
     /// The narrow left cell of a kanji row, so readings and meaning get the room.
     private static let kanjiWidth: CGFloat = 50
+    /// The swipe has been shown once (`showsSwipe`).
+    static let swipeShownKey = "swipe.shown"
     /// How far a swipe has to travel to count.
     private static let trigger: CGFloat = 56
 
@@ -194,12 +186,12 @@ struct WordRow: View {
         HStack(spacing: 10) {
             indicator
             if word.isKanji {
-                cell(covered: hidden == .japanese, length: 44, width: Self.kanjiWidth) {
+                cell(covered: hidden == .japanese, width: Self.kanjiWidth) {
                     Text(word.kanji ?? "")
                         .font(.kana(30))
                         .foregroundStyle(ink)
                 }
-                cell(covered: hidden == .english, length: max(word.kana.count * 13, word.en.count * 7)) {
+                cell(covered: hidden == .english) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(word.kana)
                             .font(.kana(15))
@@ -212,10 +204,10 @@ struct WordRow: View {
                     .minimumScaleFactor(0.7)
                 }
             } else {
-                cell(covered: hidden == .japanese, length: word.kana.count * 17) {
+                cell(covered: hidden == .japanese) {
                     japanese(level: progress.topLevel(word.id), ink: ink)
                 }
-                cell(covered: hidden == .english, length: word.en.count * 7) {
+                cell(covered: hidden == .english) {
                     Text(word.en)
                         .font(.rounded(15, .medium))
                         .foregroundStyle(Theme.ink2)
@@ -236,6 +228,7 @@ struct WordRow: View {
                     }
                 }
         }
+        .opacity(quiet ? 0.5 : 1)
         .padding(.leading, 10)
         .padding(.trailing, 14)
         .frame(height: Self.height)
@@ -267,6 +260,17 @@ struct WordRow: View {
                 withAnimation(.snappy(duration: 0.22)) { drag = 0 }
             }
         ))
+        .task(id: showsSwipe) {
+            guard showsSwipe else { return }
+            UserDefaults.standard.set(true, forKey: Self.swipeShownKey)
+            try? await Task.sleep(for: .milliseconds(700))
+            for x in [Self.trigger + 24, -Self.trigger - 24] {
+                withAnimation(.snappy(duration: 0.45)) { drag = x }
+                try? await Task.sleep(for: .milliseconds(900))
+                withAnimation(.snappy(duration: 0.35)) { drag = 0 }
+                try? await Task.sleep(for: .milliseconds(450))
+            }
+        }
         .sensoryFeedback(.selection, trigger: abs(drag) >= Self.trigger)
         .sensoryFeedback(.impact(weight: .light), trigger: pass.marks[word.id])
         .accessibilityElement(children: .combine)
@@ -295,6 +299,7 @@ struct WordRow: View {
 
     /// Swiping right says "knew it", left "missed it". The other way changes the answer, the same way again takes it back.
     private func mark(_ knew: Bool) {
+        if let onSwipe { return onSwipe(word, knew) }
         let wasHidden = !pass.isOpen(word.id)
         pass.toggle(word.id, knew: knew, way: way ?? .understand, progress: progress)
         if wasHidden { onReveal(word) }
@@ -316,7 +321,7 @@ struct WordRow: View {
         }
     }
 
-    /// Today's answer, or a dot when the word is due.
+    /// The answer of this go.
     private var indicator: some View {
         // A ZStack keeps its width when empty, so the words never shift sideways.
         ZStack {
@@ -325,11 +330,11 @@ struct WordRow: View {
                     .font(.system(size: 11, weight: .heavy))
                     .foregroundStyle(knew ? Theme.knew : Theme.missed)
                     .accessibilityLabel(knew ? "Knew it" : "Missed it")
-            } else if progress.isDue(word.id) {
-                Circle()
-                    .fill(palette.fill)
-                    .frame(width: 7, height: 7)
-                    .accessibilityLabel("Due")
+            } else if ticked {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 11, weight: .heavy))
+                    .foregroundStyle(Theme.knew)
+                    .accessibilityLabel("Known already")
             }
         }
         .frame(width: 14)
@@ -338,12 +343,14 @@ struct WordRow: View {
     // MARK: Cells
 
     /// One side of the row. Both sides share the width, unless one is given a fixed width.
-    private func cell(covered: Bool, length: Int, width: CGFloat? = nil, @ViewBuilder content: () -> some View) -> some View {
+    /// Every cover is as long as the next, so its length gives nothing away.
+    private func cell(covered: Bool, width: CGFloat? = nil, @ViewBuilder content: () -> some View) -> some View {
         ZStack(alignment: .leading) {
             if covered {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(palette.tint)
-                    .frame(width: CGFloat(min(max(length, 44), 140)), height: 20)
+                    .frame(maxWidth: width == nil ? 116 : 44)
+                    .frame(height: 24)
                     .accessibilityLabel("Hidden. Tap to peek.")
             } else {
                 content()
@@ -634,7 +641,7 @@ struct WordDetail: View {
                 side(.say)
             }
         } else {
-            Text("Not started yet. Your first swipe plants it.")
+            Text("Not started")
                 .font(.rounded(14, .medium))
                 .foregroundStyle(Theme.ink2)
         }
@@ -689,22 +696,9 @@ struct WordDetail: View {
     }
 }
 
-/// The dashed line between rows.
-struct DashedDivider: View {
+/// The line between two rows, from the words on.
+struct RowDivider: View {
     var body: some View {
-        Line()
-            .stroke(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            .frame(height: 1)
-            .padding(.leading, 34)
-            .padding(.trailing, 14)
-    }
-
-    private struct Line: Shape {
-        func path(in rect: CGRect) -> Path {
-            var p = Path()
-            p.move(to: CGPoint(x: rect.minX, y: rect.midY))
-            p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-            return p
-        }
+        Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 34)
     }
 }

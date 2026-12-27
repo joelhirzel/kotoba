@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(Goal.onKey) private var goalOn = false
     @AppStorage(Goal.dayKey) private var goalDay = 0.0
     @AppStorage(Goal.scopeKey) private var goalScope = Goal.Scope.n5.rawValue
+    @AppStorage(Session.dayKey) private var dayWords = Session.usualDay
     @AppStorage(Voices.jaKey) private var jaVoice = ""
     @AppStorage(Voices.enKey) private var enVoice = ""
     @State private var backupURL: URL?
@@ -22,6 +23,9 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
+                Picker("Words a day", selection: $dayWords) {
+                    ForEach(Session.daySizes, id: \.self) { Text("\($0)").tag($0) }
+                }
                 Toggle("Finish by a date", isOn: $goalOn)
                 if goalOn {
                     DatePicker("Date", selection: goalDate, in: progress.today..., displayedComponents: .date)
@@ -31,9 +35,9 @@ struct SettingsView: View {
                     }
                 }
             } header: {
-                Text("Goal")
+                Text("Pace")
             } footer: {
-                Text(goalNote)
+                if let goalNote { Text(goalNote) }
             }
             .onChange(of: goalOn) { _, on in
                 // Three months is a first suggestion: about ten new words a day for N5 from zero.
@@ -139,21 +143,14 @@ struct SettingsView: View {
         )
     }
 
-    /// What the chosen date asks for, so the cost of a date shows while it is picked.
-    private var goalNote: String {
-        guard let goal = Goal(on: goalOn, noon: goalDay, scope: goalScope) else {
-            return "Pick a date, and Today shows how many new words a day get you there."
-        }
+    /// What the chosen date asks for, next to what a day has room for.
+    private var goalNote: String? {
+        guard let goal = Goal(on: goalOn, noon: goalDay, scope: goalScope) else { return nil }
         let plan = goal.plan(for: goal.scope == .n5 ? content.n5Path : content.wordIDs, in: progress)
-        let day = Goal.label(plan.day)
-        let why = "The three weeks before \(day) are for review only: a word needs at least 12 days of reviews to flower, and a missed one starts again."
-        if plan.left == 0 {
-            return "Every one of these words is planted already. \(why)"
-        }
-        if plan.daysForNew == 0 {
-            return "\(plan.left) words are still new, and \(day) is less than three weeks away, so they may not flower in time. A later date fixes that. \(why)"
-        }
-        return "\(plan.perDay) new \(plan.perDay == 1 ? "word" : "words") a day until \(Goal.label(plan.lastNewDay)) (\(plan.left + plan.newToday) words in \(plan.daysForNew) days). \(why) The number is worked out again every day, and it never limits you."
+        if plan.left == 0 { return "Every word is started." }
+        if plan.daysForNew == 0 { return "Too close for the \(plan.left) words that are still new." }
+        let room = Session.freshLimit(dayWords)
+        return "\(Goal.label(plan.day)) needs \(plan.perDay) new \(plan.perDay == 1 ? "word" : "words") a day. \(dayWords) words a day have room for up to \(room)."
     }
 
     private func voicePicker(_ title: String, lang: SpeechLang, selection: Binding<String>, sample: String) -> some View {

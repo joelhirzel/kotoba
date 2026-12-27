@@ -5,6 +5,7 @@ import SwiftUI
 struct PlayerView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
+    @Environment(Session.self) private var session
     @Environment(PodcastPlayer.self) private var player
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
@@ -404,7 +405,7 @@ struct PlayerView: View {
     /// Without the extra word there may be no sentence left: then there is nothing to play.
     private func toggleOneNew() {
         oneNew.toggle()
-        let words = ListenSources(content: content, progress: progress).sentences(oneNew: oneNew).shuffled()
+        let words = ListenSources(content: content, progress: progress, session: session).sentences(oneNew: oneNew).shuffled()
         guard !words.isEmpty else { return player.close() }
         player.load(ListenSources.sentenceSource(words), words: words, autoplay: player.isPlaying)
     }

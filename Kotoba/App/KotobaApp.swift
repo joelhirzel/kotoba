@@ -42,20 +42,20 @@ struct KotobaApp: App {
 }
 
 enum AppTab: Hashable {
-    case today, lists, garden, listen
+    case today, lists, listen
 }
 
 enum Route: Hashable {
     /// A list, optionally scrolled to one of its groups.
     case list(String, focus: String? = nil)
-    /// Today's words in chunks of ten, each gone through both ways until a pass has no miss.
+    /// Today's words, a page of about ten after the other.
     case session
-    /// Words that aren't due yet, reviewed early.
-    case reviewAhead
     /// Every word on one page, to filter, sort and practise.
     case allWords
     /// The topics to choose from for the word loop.
     case listenTopics
+    /// Finds a word or a list.
+    case search
     /// The same page with only the words of one listening episode.
     case episodeWords(String)
     case settings
@@ -66,7 +66,6 @@ final class Router {
     var tab: AppTab = .today
     var todayPath: [Route] = []
     var listsPath: [Route] = []
-    var gardenPath: [Route] = []
     var listenPath: [Route] = []
     /// The player, over whatever page is open.
     var playerOpen = false
@@ -74,7 +73,6 @@ final class Router {
     func open(_ route: Route) {
         switch tab {
         case .lists: listsPath.append(route)
-        case .garden: gardenPath.append(route)
         case .listen: listenPath.append(route)
         default:
             tab = .today
@@ -103,18 +101,14 @@ struct RootView: View {
                     ListsView().withRoutes()
                 }
             }
-            Tab("Garden", systemImage: "leaf.fill", value: AppTab.garden) {
-                NavigationStack(path: $router.gardenPath) {
-                    GardenView().withRoutes()
-                }
-            }
             Tab("Listen", systemImage: "headphones", value: AppTab.listen) {
                 NavigationStack(path: $router.listenPath) {
                     ListenView().withRoutes()
                 }
             }
         }
-        .tabViewBottomAccessory(isEnabled: player.hasQueue) {
+        // Not over the session: it would cover its button.
+        .tabViewBottomAccessory(isEnabled: player.hasQueue && router.todayPath.last != .session) {
             MiniPlayer()
         }
         .sheet(isPresented: $router.playerOpen) { PlayerView() }
@@ -143,9 +137,9 @@ extension View {
             switch route {
             case .list(let id, let focus): WordListView(listID: id, focus: focus)
             case .session: SessionView()
-            case .reviewAhead: ReviewAheadView()
             case .allWords: AllWordsView()
             case .listenTopics: ListenTopicsView()
+            case .search: SearchView()
             case .episodeWords(let id): AllWordsView(episodeID: id)
             case .settings: SettingsView()
             }

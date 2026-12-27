@@ -2,9 +2,8 @@ import Foundation
 
 /// A date by which every word should be learned, and what that asks of each day.
 ///
-/// New words have to end three weeks before the date. A word is reviewed 1, 2, 5 and 12 days after its
-/// first meeting before it flowers, and a missed one starts over, so the last weeks are for review only.
-/// The goal only sets a pace: it never limits what can be learned on a day.
+/// New words have to end three weeks before the date, so that the last ones still get a few reviews.
+/// The goal only says what a date asks for (Settings). It never limits a day and never makes one longer.
 struct Goal: Equatable {
     enum Scope: String, CaseIterable, Identifiable {
         /// The N5 words: rounds 1 to 3 of the N5 lists.

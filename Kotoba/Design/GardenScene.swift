@@ -44,6 +44,8 @@ private func flowerHex(_ palette: String) -> UInt32 {
 enum Hillside {
     static let width: CGFloat = 402
     static let height: CGFloat = 874
+    /// The picture stands this much higher, so the front beds clear the card and the tabs on Today.
+    static let raised: CGFloat = 60
     /// Where each band starts, back to front. The two thin bands at the back hold the extra topic lists.
     static let tops: [CGFloat] = [250, 274, 302, 341.6, 386.6, 438.8, 498.2, 566.6, 645.8]
     /// Beds in each band, back to front: 14 for the extra topic lists, then 28 for the N5 lists.
@@ -51,8 +53,8 @@ enum Hillside {
     static let bedCounts = [7, 7, 5, 5, 4, 4, 4, 3, 3]
     /// The bands at the back that belong to the extra topic lists.
     static let extraBands = 2
-    /// Where the mascot stands: on the path, in front of the first beds.
-    static var mascot: CGPoint { CGPoint(x: pathX(tops.count) + 2, y: 772) }
+    /// Where the mascot stands: on the path, between the first beds.
+    static var mascot: CGPoint { CGPoint(x: lerp(pathX(tops.count), pathX(tops.count - 1), 0.16), y: 738) }
 
     /// How near a band is: 0 for the furthest N5 band, 1 at the front. The bands of the extra lists lie
     /// further back still, so theirs is below 0 and everything on them is drawn a little smaller and paler.
@@ -155,7 +157,7 @@ struct GardenFit {
 
     init(_ size: CGSize) {
         scale = max(size.width, 1) / Hillside.width
-        lift = size.height / scale - Hillside.height
+        lift = size.height / scale - Hillside.height - Hillside.raised
     }
 
     func apply(to ctx: inout GraphicsContext) {
@@ -316,8 +318,19 @@ struct Garden {
 
 // MARK: Drawing
 
-/// The sky and the sun, behind everything.
+/// The sky with the sun or the moon, behind everything. It follows the greeting.
 struct GardenSky: View {
+    let part: Daypart
+
+    private var colors: [Color] {
+        let horizon = Color(hex: 0xFCF2DF)
+        return switch part {
+        case .morning: [Color(hex: 0xFFD6A3), Color(hex: 0xFFECCB), horizon]
+        case .day: [Color(hex: 0xA6D2F6), Color(hex: 0xD6EAFA), horizon]
+        case .evening: [Color(hex: 0xB7A8F0), Color(hex: 0xF6D5E3), horizon]
+        }
+    }
+
     var body: some View {
         Canvas { ctx, size in
             let fit = GardenFit(size)
@@ -326,21 +339,35 @@ struct GardenSky: View {
             ctx.fill(
                 Path(CGRect(x: 0, y: top, width: Hillside.width, height: 340 - top)),
                 with: .linearGradient(
-                    Gradient(colors: [Color(hex: 0xA6D2F6), Color(hex: 0xD6EAFA), Color(hex: 0xFCF2DF)]),
-                    startPoint: .zero, endPoint: CGPoint(x: 0, y: 290)
+                    Gradient(colors: colors),
+                    startPoint: CGPoint(x: 0, y: Hillside.raised), endPoint: CGPoint(x: 0, y: 290)
                 )
             )
-            let sun = CGPoint(x: 322, y: 112)
+            if part == .evening {
+                for (x, y, r) in [(236.0, 176.0, 4.2), (190, 200, 3.0), (368, 196, 3.4)] {
+                    ctx.fill(Self.star(at: CGPoint(x: x, y: y), radius: r), with: .color(.white.opacity(0.9)))
+                }
+            }
+            // In the morning the sun is only just over the hills.
+            let sun = CGPoint(x: 300, y: part == .morning ? 214 : 190)
             ctx.fill(
                 Path(ellipseIn: CGRect(x: sun.x - 80, y: sun.y - 80, width: 160, height: 160)),
                 with: .radialGradient(
-                    Gradient(colors: [Color(hex: 0xFFE9A8, opacity: 0.75), Color(hex: 0xFFE9A8, opacity: 0)]),
+                    Gradient(colors: part == .evening ? [.white.opacity(0.4), .white.opacity(0)] : [Color(hex: 0xFFE9A8, opacity: 0.75), Color(hex: 0xFFE9A8, opacity: 0)]),
                     center: sun, startRadius: 20, endRadius: 80
                 )
             )
-            ctx.fill(Path(ellipseIn: CGRect(x: sun.x - 27, y: sun.y - 27, width: 54, height: 54)), with: .color(Color(hex: 0xFFD65C)))
+            ctx.fill(Path(ellipseIn: CGRect(x: sun.x - 27, y: sun.y - 27, width: 54, height: 54)), with: .color(Color(hex: part == .evening ? 0xFFF6D6 : 0xFFD65C)))
         }
         .accessibilityHidden(true)
+    }
+
+    private static func star(at p: CGPoint, radius r: CGFloat) -> Path {
+        var path = Path()
+        let tips = [CGPoint(x: p.x, y: p.y - r), CGPoint(x: p.x + r, y: p.y), CGPoint(x: p.x, y: p.y + r), CGPoint(x: p.x - r, y: p.y)]
+        path.move(to: tips[3])
+        for tip in tips { path.addQuadCurve(to: tip, control: p) }
+        return path
     }
 }
 
@@ -353,7 +380,7 @@ struct GardenClouds: View {
         Canvas { ctx, size in
             GardenFit(size).apply(to: &ctx)
             let span = Double(Hillside.width) + 110
-            for (x, y, scale, speed) in [(188.0, 150.0, 0.9, 2.0), (30, 196, 0.6, 1.3), (300, 196, 0.5, 0.9)] {
+            for (x, y, scale, speed) in [(150.0, 184.0, 0.8, 2.0), (30, 204, 0.5, 1.3), (330, 178, 0.55, 0.9)] {
                 let left = (x + 90 + speed * time).truncatingRemainder(dividingBy: span) - 90
                 ctx.fill(Self.cloud(CGFloat(left), CGFloat(y), CGFloat(scale)), with: .color(.white.opacity(0.92)))
             }
@@ -393,14 +420,15 @@ struct GardenGround: View {
 
     private static let width = Hillside.width
     private static let height = Hillside.height
+    private static let bottom = Hillside.height + Hillside.raised
 
     /// Everything from a wavy upper edge down to the bottom of the picture.
     private static func land(below edge: (CGFloat) -> CGFloat) -> Path {
         var p = Path()
-        p.move(to: CGPoint(x: 0, y: height))
+        p.move(to: CGPoint(x: 0, y: bottom))
         for x in stride(from: CGFloat(0), through: width, by: 6) { p.addLine(to: CGPoint(x: x, y: edge(x))) }
         p.addLine(to: CGPoint(x: width, y: edge(width)))
-        p.addLine(to: CGPoint(x: width, y: height))
+        p.addLine(to: CGPoint(x: width, y: bottom))
         p.closeSubpath()
         return p
     }
@@ -520,7 +548,7 @@ struct GardenGround: View {
         )
         let x = Hillside.pathX(last), y = Hillside.edge(last, x) - 1
         var lane = Path()
-        lane.addLines([CGPoint(x: x - 15, y: y), CGPoint(x: x + 15, y: y), CGPoint(x: x + 34, y: height), CGPoint(x: x - 34, y: height)])
+        lane.addLines([CGPoint(x: x - 15, y: y), CGPoint(x: x + 15, y: y), CGPoint(x: x + 45, y: bottom), CGPoint(x: x - 45, y: bottom)])
         lane.closeSubpath()
         ctx.fill(lane, with: .color(Color(hex: 0xF1DFBB)))
 
@@ -543,6 +571,8 @@ struct GardenPlants: View {
     let garden: Garden
     /// Seconds since the garden was opened.
     let time: Double
+    /// The butterflies sleep in the evening.
+    var butterflies = true
 
     /// How tall a plant stands at each level, as a share of its size.
     private static let heights: [CGFloat] = [0, 0.34, 0.56, 0.78, 0.92, 1.04]
@@ -553,7 +583,7 @@ struct GardenPlants: View {
         Canvas { ctx, size in
             GardenFit(size).apply(to: &ctx)
             for (band, beds) in garden.bands.enumerated() { Self.draw(ctx, beds, band, time) }
-            if garden.flowering > 60 { Self.butterflies(ctx, time) }
+            if butterflies, garden.flowering > 60 { Self.butterflies(ctx, time) }
         }
         .accessibilityHidden(true)
     }
@@ -668,7 +698,8 @@ struct GardenMarkers: View {
                 stake.addLine(to: CGPoint(x: foot.x, y: foot.y - r))
                 ctx.stroke(stake, with: .color(Color(hex: 0x9A7650)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
                 ctx.fill(Path(ellipseIn: CGRect(x: foot.x - r, y: foot.y - r * 2.4, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.96)))
-                ctx.draw(Text(bed.list.emoji ?? "").font(.system(size: r * 1.18)), at: CGPoint(x: foot.x, y: foot.y - r * 1.4))
+                ctx.draw(Text(Image(systemName: bed.list.symbol)).font(.system(size: r * 0.95, weight: .bold)).foregroundStyle(bed.list.palette.deep),
+                         at: CGPoint(x: foot.x, y: foot.y - r * 1.4))
             }
             if let kanji = garden.kanji, kanji.id == selected {
                 let crown = Hillside.treeCrown

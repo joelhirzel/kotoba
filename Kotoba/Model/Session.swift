@@ -1,8 +1,7 @@
 import Foundation
 import Observation
 
-/// About ten of today's words, learned as one piece: asked one way until a whole pass has no miss,
-/// then the other way.
+/// About ten of today's words, on one page. Reviews are asked the one way they need, new words both ways.
 struct SessionChunk: Codable, Identifiable, Hashable {
     enum Kind: String, Codable {
         /// Words with a side that is due.
@@ -18,7 +17,7 @@ struct SessionChunk: Codable, Identifiable, Hashable {
     /// The way it is asked first.
     let first: Way
 
-    var ways: [Way] { [first, first == .understand ? .say : .understand] }
+    var ways: [Way] { kind == .review ? [first] : [first, first == .understand ? .say : .understand] }
 }
 
 /// One chunk asked one way.
@@ -39,18 +38,25 @@ enum RoundEnd: String, Codable {
 }
 
 private struct SessionFile: Codable {
+    /// Counts up when the plan is made in a new way, so a day begun with the old rules is planned again.
+    static let current = 2
+
+    var rules: Int?
     var day: String
     var chunks: [SessionChunk]
     var ends: [String: RoundEnd]
+    var known: Set<String>?
 }
 
-/// Today's session: the words to know by tonight, in chunks of ten.
+/// Today's session: a small number of words, the same every day, and more whenever he likes.
 ///
-/// It holds every word with a side that is due and the new words the goal's pace asks for today
-/// (ten when no goal is set). Each chunk is asked both ways, and each way is gone through until one
-/// whole pass has no miss: the first pass in list order, every later one in a new order, so a missed
-/// word comes back among the others and never last. Only a side's first answer of the day moves its
-/// plant (`ProgressStore.mark`), everything after that is drilling.
+/// It takes the due words that need it most and fills up with new ones. Whatever doesn't fit waits, so
+/// a week off never comes back as one huge day. The plan is made once, when the day's first page opens,
+/// and doesn't grow by itself after that.
+///
+/// A review is asked one way. Whoever misses words goes over just those, in their places, with the
+/// others left open. New words are learned as a whole chunk, both ways, in a new order after each miss.
+/// Only a side's first answer of the day counts for its plant (`ProgressStore.mark`).
 ///
 /// What is kept here is only today's plan and how far it got, so the session can be left and picked
 /// up again. It is made again every morning from the progress file, which stays the one record.
@@ -61,9 +67,15 @@ final class Session {
     private(set) var chunks: [SessionChunk] = []
     /// How each finished round ended, by round id.
     private(set) var ends: [String: RoundEnd] = [:]
+    /// New words he knew at first sight. They aren't asked.
+    private(set) var known: Set<String> = []
 
-    /// New words a day when no goal sets a pace.
-    static let paceWithoutGoal = 10
+    /// Words a day, chosen in Settings.
+    static let dayKey = "day.words"
+    static let daySizes = [10, 20, 30, 40]
+    static let usualDay = 20
+    /// How many of them may be new.
+    static func freshLimit(_ words: Int) -> Int { max(words / 4, 1) }
     static let size = WordGroup.size
 
     private let fileURL: URL
@@ -73,10 +85,12 @@ final class Session {
         let dir = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appendingPathComponent("session.json")
-        if let data = try? Data(contentsOf: fileURL), let file = try? JSONDecoder().decode(SessionFile.self, from: data) {
+        if let data = try? Data(contentsOf: fileURL), let file = try? JSONDecoder().decode(SessionFile.self, from: data),
+           file.rules == SessionFile.current {
             day = file.day
             chunks = file.chunks
             ends = file.ends
+            known = file.known ?? []
         }
     }
 
@@ -103,75 +117,101 @@ final class Session {
     /// Every round has ended. False while there is nothing to do.
     var isDone: Bool { !chunks.isEmpty && next == nil }
 
-    func words(_ kind: SessionChunk.Kind) -> Int {
-        chunks.filter { $0.kind == kind }.reduce(0) { $0 + $1.ids.count }
-    }
+    /// Every word of today, in the order of the chunks.
+    var ids: [String] { chunks.flatMap(\.ids) }
+
+    /// How much of today is done, 0 to 1.
+    var share: Double { rounds.isEmpty ? 0 : Double(doneRounds) / Double(rounds.count) }
 
     func chunks(_ kind: SessionChunk.Kind) -> [SessionChunk] { chunks.filter { $0.kind == kind } }
 
+    /// The words of a chunk that are asked: all but the new ones he knew at first sight.
+    func asked(in chunk: SessionChunk) -> [String] { chunk.ids.filter { !known.contains($0) } }
+
     // MARK: Planning
 
-    /// Makes today's chunks, or adds to them. Chunks that exist never change, so the session looks
-    /// the same every time it is opened. Words are only ever added: one that became due meanwhile,
-    /// one met in a list today, or more new words when the pace went up.
-    func prepare(content: Content, progress: ProgressStore, goal: Goal?) {
+    /// Makes today's chunks, once a day: at most `words` words, the due ones first. New words fill what
+    /// is left, up to `freshLimit`, and wait while more is due than fits into the day.
+    func prepare(content: Content, progress: ProgressStore, goal: Goal?, words: Int) {
         let today = ProgressStore.dayKey(.now)
-        var changed = false
-        if day != today {
-            day = today
-            chunks = []
-            ends = [:]
-            changed = true
+        guard day != today else { return }
+        day = today
+        chunks = []
+        ends = [:]
+        known = []
+        let due = progress.dueIDs
+        let picked = Self.mostUrgent(due, words, day: today, progress)
+        addReviews(picked, content, progress) { progress.dueWay($0) }
+        if due.count <= words {
+            // What he met in a list today counts as new, too.
+            let metToday = progress.startedIDs.filter { progress.isNewToday($0) }.count
+            addFresh(min(words - picked.count, Self.freshLimit(words) - metToday), content, progress, goal)
         }
-        var included = Set(chunks.flatMap(\.ids))
+        save()
+    }
 
-        // Reviews: every word with a side that is due, in the order of the lists. Kanji get chunks of their own.
-        let due = content.inListOrder(progress.dueIDs.subtracting(included))
-        for part in [due.filter { content.wordsByID[$0]?.isKanji != true }, due.filter { content.wordsByID[$0]?.isKanji == true }] where !part.isEmpty {
-            add(.review, part, progress)
-            included.formUnion(part)
-            changed = true
+    /// "Keep going": about ten more. What is still due comes first, then a few new words, then words of
+    /// the coming days that are far enough along. Returns how many there were.
+    @discardableResult
+    func addMore(content: Content, progress: ProgressStore, goal: Goal?) -> Int {
+        let before = ids.count
+        let due = Self.mostUrgent(progress.dueIDs.subtracting(ids), Self.size, day: day, progress)
+        addReviews(due, content, progress) { progress.dueWay($0) }
+        addFresh(min(Self.size - due.count, Self.freshLimit(Self.usualDay)), content, progress, goal)
+        let room = Self.size - (ids.count - before)
+        if room > 0 {
+            let planned = Set(ids)
+            let soonest = progress.early.filter { !planned.contains($0.key) }.sorted { ($0.value, $0.key) < ($1.value, $1.key) }
+            addReviews(soonest.prefix(room).map(\.key), content, progress) { progress.earlyWay($0) }
         }
+        save()
+        return ids.count - before
+    }
 
-        // New words: the ones met today, and the next ones on the way through the lists up to today's pace.
-        let scope: Set<String>? = goal.map { Set($0.scope == .n5 ? content.n5Path : content.wordIDs) }
-        let pace = goal.map { $0.plan(for: $0.scope == .n5 ? content.n5Path : content.wordIDs, in: progress).perDay } ?? Self.paceWithoutGoal
-        let inScope: (String) -> Bool = { scope?.contains($0) ?? true }
-        let planned = Set(chunks(.fresh).flatMap(\.ids))
-        let metToday = content.learningOrder.filter { progress.isNewToday($0) }
-        let have = planned.union(metToday).filter(inScope).count
-        var picked = Set(metToday).subtracting(included)
-        var need = pace - have
-        if need > 0 {
-            for id in content.learningOrder where inScope(id) && !progress.isStarted(id) && !included.contains(id) {
-                picked.insert(id)
-                need -= 1
-                if need == 0 { break }
+    /// Whether "Keep going" would find anything.
+    func hasMore(content: Content, progress: ProgressStore) -> Bool {
+        let planned = Set(ids)
+        return content.learningOrder.contains { !progress.isStarted($0) && !planned.contains($0) }
+            || !progress.dueIDs.isSubset(of: planned)
+            || progress.early.keys.contains { !planned.contains($0) }
+    }
+
+    /// The due words that need it most (`ProgressStore.urgency`). Between equals the day decides, so it
+    /// isn't always the first list that gets the place.
+    private static func mostUrgent(_ ids: Set<String>, _ count: Int, day: String, _ progress: ProgressStore) -> [String] {
+        func turn(_ id: String) -> UInt64 {
+            (day + id).utf8.reduce(14_695_981_039_346_656_037) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }
+        }
+        return ids.map { (id: $0, urgency: progress.urgency($0), turn: turn($0)) }
+            .sorted { $0.urgency != $1.urgency ? $0.urgency > $1.urgency : $0.turn < $1.turn }
+            .prefix(count).map(\.id)
+    }
+
+    /// Reviews by the way they are asked, A → あ first, in the order of the lists. Kanji get chunks of their own.
+    private func addReviews(_ ids: [String], _ content: Content, _ progress: ProgressStore, way: (String) -> Way?) {
+        let ordered = content.inListOrder(Set(ids))
+        for kanji in [false, true] {
+            for side in [Way.say, .understand] {
+                add(.review, ordered.filter { (content.wordsByID[$0]?.isKanji == true) == kanji && way($0) == side }, side)
             }
         }
-        if !picked.isEmpty {
-            add(.fresh, content.learningOrder.filter(picked.contains), progress)
-            changed = true
-        }
-        if changed { save() }
     }
 
-    /// The next new words on the way through the lists, beyond today's pace. Returns how many were added.
-    @discardableResult
-    func addFresh(_ count: Int = Session.size, content: Content, progress: ProgressStore) -> Int {
-        let included = Set(chunks.flatMap(\.ids))
-        let ids = Array(content.learningOrder.lazy.filter { !progress.isStarted($0) && !included.contains($0) }.prefix(count))
-        guard !ids.isEmpty else { return 0 }
-        add(.fresh, ids, progress)
-        save()
-        return ids.count
+    /// The next words on the way through the lists. With a goal for N5 it stays with the N5 words while there are any.
+    private func addFresh(_ count: Int, _ content: Content, _ progress: ProgressStore, _ goal: Goal?) {
+        guard count > 0 else { return }
+        let planned = Set(ids)
+        let new = content.learningOrder.filter { !progress.isStarted($0) && !planned.contains($0) }
+        let n5 = goal?.scope == .n5 ? Set(content.n5Path) : []
+        let first = new.filter(n5.contains)
+        add(.fresh, Array((first.isEmpty ? new : first).prefix(count)), .understand)
     }
 
-    private func add(_ kind: SessionChunk.Kind, _ ids: [String], _ progress: ProgressStore) {
+    private func add(_ kind: SessionChunk.Kind, _ ids: [String], _ first: Way) {
         var number = chunks(kind).count
         for part in Self.parts(ids) {
             number += 1
-            chunks.append(SessionChunk(id: "\(kind.rawValue)-\(number)", kind: kind, ids: part, first: Self.firstWay(kind, part, progress)))
+            chunks.append(SessionChunk(id: "\(kind.rawValue)-\(number)", kind: kind, ids: part, first: first))
         }
     }
 
@@ -190,16 +230,6 @@ final class Session {
             at += n
         }
         return out
-    }
-
-    /// The way a chunk is asked first, which is the way it is asked cold. New words: あ → A, after
-    /// reading them. Due words: the way more of them are due, and A → あ when it is even. Saying a
-    /// word is the harder way, so it is the one to be tested before the word has been seen that day.
-    private static func firstWay(_ kind: SessionChunk.Kind, _ ids: [String], _ progress: ProgressStore) -> Way {
-        guard kind == .review else { return .understand }
-        let understand = ids.filter { progress.isDue($0, .understand) }.count
-        let say = ids.filter { progress.isDue($0, .say) }.count
-        return understand > say ? .understand : .say
     }
 
     /// The same words in an order that differs from the one on screen, and from list order when there
@@ -223,6 +253,19 @@ final class Session {
         day = ""
         chunks = []
         ends = [:]
+        known = []
+        save()
+    }
+
+    /// A new word he knows already, seen while reading through the new words. `progress` keeps it as a
+    /// bud, back in a week. The same again takes it back.
+    func toggleKnown(_ id: String, progress: ProgressStore) {
+        if known.remove(id) != nil {
+            progress.forget(id)
+        } else {
+            known.insert(id)
+            progress.markKnown([id])
+        }
         save()
     }
 
@@ -234,7 +277,7 @@ final class Session {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(SessionFile(day: day, chunks: chunks, ends: ends)) else { return }
+        guard let data = try? JSONEncoder().encode(SessionFile(rules: SessionFile.current, day: day, chunks: chunks, ends: ends, known: known)) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }
 }

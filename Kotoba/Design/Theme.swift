@@ -12,7 +12,7 @@ extension Color {
     }
 }
 
-/// The calm D2 look: warm cream paper, one confident purple, yellow for the rare highlight.
+/// Warm cream paper, one purple, yellow for the rare highlight.
 enum Theme {
     static let ink = Color(hex: 0x2B2440)
     static let ink2 = Color(hex: 0x6E6680)
@@ -45,6 +45,9 @@ struct Palette: Hashable {
     static let sakura = Palette(tint: Color(hex: 0xFDE6EE), deep: Color(hex: 0xA3355C), fill: Color(hex: 0xEC6A93))
     static let lavender = Palette(tint: Color(hex: 0xEEE9FE), deep: Color(hex: 0x5536C8), fill: Color(hex: 0x8B6CF0))
     static let teal = Palette(tint: Color(hex: 0xDDF3F1), deep: Color(hex: 0x16706A), fill: Color(hex: 0x2EAFA4))
+
+    /// The covers in the session, where words of many lists stand together.
+    static let cover = Palette(tint: Theme.ubeTint, deep: Theme.ubeDeep, fill: Theme.ube)
 
     static func named(_ name: String) -> Palette {
         switch name {

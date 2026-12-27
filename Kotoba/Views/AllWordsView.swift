@@ -39,6 +39,7 @@ struct AllWordsView: View {
 
     private var episode: Episode? { episodeID.flatMap { id in content.episodes.first { $0.id == id } } }
     private var palette: Palette { episode?.palette ?? .lavender }
+    private var symbol: String { episode?.symbol ?? "rectangle.stack.fill" }
 
     /// A run of words under one title: a list in list order, everything in the other orders.
     private struct Part: Identifiable {
@@ -59,7 +60,7 @@ struct AllWordsView: View {
                 VStack(spacing: 0) {
                     header(counts, ids: ids)
                     VStack(spacing: 0) {
-                        controls(counts, shown: ids.count)
+                        controls(counts)
                         if ids.isEmpty {
                             empty
                         } else {
@@ -73,7 +74,6 @@ struct AllWordsView: View {
                                     }
                                 }
                             }
-                            footer
                         }
                     }
                     .padding(.top, 16)
@@ -198,7 +198,6 @@ struct AllWordsView: View {
     private func header(_ counts: [WordFilter: Int], ids: [String]) -> some View {
         let total = counts[.all] ?? 0
         let started = total - (counts[.fresh] ?? 0)
-        let hard = counts[.hard] ?? 0
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(episode?.title ?? "All words")
@@ -207,9 +206,11 @@ struct AllWordsView: View {
                 Text(episode.map { "\($0.kana)の ことば" } ?? "ぜんぶの ことば")
                     .font(.kana(18))
                     .foregroundStyle(palette.deep)
-                Text("\(total) words · \(started) started · \(hard) hard")
+                Text("\(started)/\(total)")
                     .font(.rounded(14, .semibold))
+                    .monospacedDigit()
                     .foregroundStyle(Theme.ink2)
+                    .accessibilityLabel("\(started) of \(total) started")
                     .padding(.top, 2)
                 Button {
                     listen(ids)
@@ -222,12 +223,7 @@ struct AllWordsView: View {
                 .padding(.top, 8)
             }
             Spacer(minLength: 12)
-            Text(episode?.emoji ?? "🗂️")
-                .font(.system(size: 54))
-                .rotationEffect(.degrees(6))
-                .frame(width: 96, height: 96)
-                .background(Circle().fill(.white.opacity(0.6)))
-                .accessibilityHidden(true)
+            SymbolTile(symbol: symbol, palette: palette, size: 84, fill: .white.opacity(0.7))
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
@@ -236,7 +232,7 @@ struct AllWordsView: View {
 
     // MARK: Filter and order
 
-    private func controls(_ counts: [WordFilter: Int], shown: Int) -> some View {
+    private func controls(_ counts: [WordFilter: Int]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -266,11 +262,6 @@ struct AllWordsView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 16)
-            Text(caption(shown))
-                .font(.rounded(13, .medium))
-                .foregroundStyle(Theme.ink3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 18)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 8)
@@ -325,26 +316,14 @@ struct AllWordsView: View {
         .contentShape(Capsule())
     }
 
-    /// What is on the page, and for "Hard" what the word means here.
-    private func caption(_ shown: Int) -> String {
-        let words = shown == 1 ? "1 word" : "\(shown.formatted()) words"
-        switch filter {
-        case .hard: return "\(words) missed twice or more in review and not a bud again yet."
-        case .small: return "\(words): seeds, sprouts and young plants."
-        case .grown: return "\(words): buds, flowers and full blooms."
-        case .fresh: return episode == nil
-            ? "\(words) you haven't met. A swipe plants one."
-            : "\(words) of this \(episode?.kind ?? "conversation") you haven't met. A swipe plants one, and with the last one it is ready."
-        case .all: return words + "."
-        }
-    }
-
     // MARK: Rows
 
     /// The name of a list above its words, in list order.
     private func listTitle(_ list: WordList, count: Int) -> some View {
         HStack(spacing: 8) {
-            ListPicture(list: list, size: 14)
+            Image(systemName: list.symbol)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(list.palette.deep)
             Text(list.title.uppercased())
                 .font(.rounded(12, .heavy))
                 .tracking(1)
@@ -374,7 +353,7 @@ struct AllWordsView: View {
                 WordRow(word: word, palette: content.homeList[word.id]?.palette ?? palette,
                         way: facing.way(word.id, in: progress), pass: pass,
                         note: note?.text, noteWarns: note?.warns ?? false, onReveal: revealed) { detail = $0 }
-                if i < words.count - 1 { DashedDivider() }
+                if i < words.count - 1 { RowDivider() }
             }
             GroupFooter(ids: group.ids, pass: pass, palette: palette, retryMissed: {
                 pass.cover(group.ids.filter { pass.marks[$0] == false })
@@ -408,27 +387,11 @@ struct AllWordsView: View {
 
     private var emptyText: String {
         switch filter {
-        case .hard: "No hard words here. A word lands on this page when you miss it twice in review, and leaves when it is a bud again."
-        case .small: "No seeds or sprouts here."
-        case .grown: "No buds or flowers here yet. A word is a bud after three reviews in a row that you knew."
-        case .fresh: episode == nil ? "You have met every word here." : "You have met every word of this \(episode?.kind ?? "conversation"). It is ready to listen to."
-        case .all: "No words here."
-        }
-    }
-
-    @ViewBuilder private var footer: some View {
-        if !pass.marks.isEmpty {
-            VStack(spacing: 4) {
-                Text("Practice on this page: \(pass.knewCount) known, \(pass.missed.count) missed")
-                    .font(.rounded(15, .semibold))
-                    .foregroundStyle(Theme.ink2)
-                Text("Practice plants new words. Plants grow in Today's session.")
-                    .font(.rounded(13, .medium))
-                    .foregroundStyle(Theme.ink3)
-            }
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 20)
-            .padding(.top, 22)
+        case .hard: "No hard words"
+        case .small: "No seeds or sprouts"
+        case .grown: "No buds or flowers yet"
+        case .fresh: "All started"
+        case .all: "No words"
         }
     }
 
@@ -446,6 +409,6 @@ struct AllWordsView: View {
         let place = episode?.title ?? list?.title
         let title = filter == .all ? (place ?? "All words") : "\(filter.title) · \(place ?? "all lists")"
         player.start(.init(title: title, kana: filter.kana, color: episode?.color ?? "lavender", wordIDs: ids,
-                           key: "book", picture: episode?.emoji ?? "🗂️"), words: words)
+                           key: "book", symbol: symbol), words: words)
     }
 }

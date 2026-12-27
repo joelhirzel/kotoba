@@ -73,7 +73,8 @@ struct Episode: Codable, Identifiable, Hashable {
     let title: String
     let kana: String
     var about: String?
-    var emoji: String?
+    /// An SF Symbol.
+    var symbol: String?
     var color: String?
     let speakers: [EpisodeSpeaker]
     let lines: [EpisodeLine]
@@ -221,10 +222,9 @@ struct WordList: Codable, Identifiable, Hashable {
     let kana: String
     /// "n5" for the N5 topics, "more" for extra topics made from extra words, "kanji" for kanji lists.
     let section: String
+    /// An SF Symbol, the list's picture everywhere.
     let symbol: String
     let color: String
-    /// The picture on the list's card.
-    var emoji: String?
     /// N5 words in round order (essentials first), then the extra words.
     let words: [String]
     /// Where the extra words that aren't N5 start in `words`. Nil when there are none.

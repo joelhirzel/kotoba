@@ -34,8 +34,8 @@ final class PodcastPlayer {
         var style: Style = .drill
         /// What it was started from, so its row on the Listen page can show that it is playing.
         var key = ""
-        /// Its picture, an emoji.
-        var picture = "🎧"
+        /// Its picture, an SF Symbol.
+        var symbol = "headphones"
     }
 
     private(set) var source: Source?
@@ -173,7 +173,7 @@ final class PodcastPlayer {
     /// A conversation instead of words. It plays from the line it is given to the end.
     func load(_ episode: Episode, startAt: Int = 0, autoplay: Bool = true) {
         stopLoop()
-        source = Source(title: episode.title, kana: episode.kana, color: episode.color ?? "yuzu", wordIDs: [], style: .episode, key: "episode:\(episode.id)", picture: episode.emoji ?? "💬")
+        source = Source(title: episode.title, kana: episode.kana, color: episode.color ?? "yuzu", wordIDs: [], style: .episode, key: "episode:\(episode.id)", symbol: episode.symbol ?? "quote.bubble.fill")
         queue = []
         self.episode = episode
         index = min(max(startAt, 0), max(episode.lines.count - 1, 0))

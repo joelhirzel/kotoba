@@ -2,7 +2,8 @@
 # Checks Today's session on the app's own model files (Kotoba/Model), outside the app.
 #
 #   Tools/checks/run.sh            the rules of the session, one case each (under a minute)
-#   Tools/checks/run.sh learner    also a learner doing the session for 100 days, used four ways (a few minutes)
+#   Tools/checks/run.sh learner    also a learner doing the session for 120 days, used four ways (a few minutes)
+#   Tools/checks/run.sh learner 365   the same for a year
 #
 # Nothing here touches the app's data: every run has a folder of its own under the temp folder.
 set -e
@@ -28,9 +29,9 @@ tail -1 out.txt
 
 build learner
 cd $work/learner
-for use in fresh legacy weekend nogoal; do
-  for learner in shaky sure; do
-    (TZ=UTC CFFIXED_USER_HOME=$work/learner/home_${use}_$learner ./run $use 100 1 $learner > ${use}_$learner.txt 2>&1) &
+for use in daily more weekend break; do
+  for memory in curve half; do
+    (TZ=UTC CFFIXED_USER_HOME=$work/learner/home_${use}_$memory ./run $use ${2:-120} 1 $memory > ${use}_$memory.txt 2>&1) &
   done
 done
 wait

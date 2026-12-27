@@ -23,9 +23,8 @@ struct WordListView: View {
     @State private var begun = false
     @State private var rounds = 0
     @State private var focused = false
-    /// Whether the how-to line shows, decided when the list opens: it must not vanish
-    /// (and move every row up) while he is in the middle of a group.
-    @State private var hintAtOpen: Bool?
+    /// The row that shows the swipe, for someone who has never swiped.
+    @State private var lesson: String?
 
     var body: some View {
         if let list = content.list(listID) {
@@ -49,16 +48,6 @@ struct WordListView: View {
                 VStack(spacing: 0) {
                     header(list, words: all)
                     VStack(spacing: 0) {
-                        if hintAtOpen ?? (progress.startedCount < 30) {
-                            Text(kanji
-                                 ? "Tap a hidden side to peek. Swipe right if you knew it, left if you missed it. On an open row, tap the kanji to hear it and the right side for words that use it."
-                                 : "Tap a hidden word to peek. Swipe right if you knew it, left if you missed it. On an open word, tap the Japanese to hear it and the English for its example sentence.")
-                                .font(.rounded(13, .medium))
-                                .foregroundStyle(Theme.ink3)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 18)
-                                .padding(.bottom, 8)
-                        }
                         LazyVStack(spacing: 0) {
                             ForEach(Array(groups.enumerated()), id: \.element.id) { i, group in
                                 // N5 lists run in rounds: a title where each round begins.
@@ -68,7 +57,6 @@ struct WordListView: View {
                                 groupView(group, palette: pal, proxy: proxy)
                             }
                         }
-                        footer
                     }
                     .padding(.top, 14)
                     .padding(.bottom, 40)
@@ -80,7 +68,6 @@ struct WordListView: View {
                 }
             }
             .scrollEdgeEffectStyle(.hard, for: .top)
-            .onAppear { if hintAtOpen == nil { hintAtOpen = progress.startedCount < 30 } }
             .task {
                 guard let focus, !focused else { return }
                 focused = true
@@ -133,7 +120,7 @@ struct WordListView: View {
         .confirmationDialog("Mark the \(fresh.count) \(kanji ? "kanji" : "words") you haven't started as known?", isPresented: $confirmKnown, titleVisibility: .visible) {
             Button("Mark as known") { progress.markKnown(fresh.map(\.id)) }
         } message: {
-            Text("They start as buds and come back for a check in a week.")
+            Text("They come back in a week.")
         }
         .sheet(item: $detail) { word in
             WordDetail(word: word, palette: pal)
@@ -142,6 +129,7 @@ struct WordListView: View {
         .onAppear {
             guard !begun else { return }
             begun = true
+            if !UserDefaults.standard.bool(forKey: WordRow.swipeShownKey), progress.startedCount < 30 { lesson = list.words.first }
             if facing == .open { facing = .japanese }
             // Practice answers given this way earlier today stay visible, so it's clear where you stopped.
             let ids = Set(list.words)
@@ -162,8 +150,9 @@ struct WordListView: View {
         let words = content.words(ids)
         return VStack(spacing: 0) {
             ForEach(Array(words.enumerated()), id: \.element.id) { i, word in
-                WordRow(word: word, palette: palette, way: facing.way(word.id, in: progress), pass: pass, onReveal: revealed) { detail = $0 }
-                if i < words.count - 1 { DashedDivider() }
+                WordRow(word: word, palette: palette, way: facing.way(word.id, in: progress), pass: pass,
+                        showsSwipe: lesson == word.id, onReveal: revealed) { detail = $0 }
+                if i < words.count - 1 { RowDivider() }
             }
             GroupFooter(ids: ids, pass: pass, palette: palette, retryMissed: {
                 // Only the missed ones go under cover again, in the same places.
@@ -200,9 +189,6 @@ struct WordListView: View {
         let ids = groups.filter { $0.stage == stage }.flatMap(\.ids)
         let started = ids.filter { progress.isStarted($0) }.count
         return HStack(spacing: 8) {
-            if let stage {
-                Text(RoundsCard.pictures[stage] ?? "").font(.system(size: 13))
-            }
             Text(Stage.title(stage).uppercased())
                 .font(.rounded(12, .heavy))
                 .tracking(1)
@@ -225,7 +211,6 @@ struct WordListView: View {
 
     private func header(_ list: WordList, words: [Word]) -> some View {
         let pal = list.palette
-        let due = words.filter { progress.isDue($0.id) }.count
         let started = words.filter { progress.isStarted($0.id) }.count
         return HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 6) {
@@ -236,10 +221,12 @@ struct WordListView: View {
                 Text(list.kana)
                     .font(.kana(18))
                     .foregroundStyle(pal.deep)
-                Text(statLine(total: words.count, due: due, started: started, noun: list.section == "kanji" ? "kanji" : "words"))
+                Text("\(started)/\(words.count)")
                     .font(.rounded(14, .semibold))
+                    .monospacedDigit()
                     .foregroundStyle(Theme.ink2)
                     .padding(.top, 2)
+                    .accessibilityLabel("\(started) of \(words.count) started")
                 if list.section != "kanji" {
                     Button {
                         listen(list, words: words)
@@ -251,43 +238,10 @@ struct WordListView: View {
                 }
             }
             Spacer(minLength: 12)
-            ListPicture(list: list, size: 54)
-                .rotationEffect(.degrees(6))
-                .frame(width: 96, height: 96)
-                .background(Circle().fill(.white.opacity(0.6)))
-                .accessibilityHidden(true)
+            SymbolTile(symbol: list.symbol, palette: pal, size: 84, fill: .white.opacity(0.7))
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 48)
-    }
-
-    private func statLine(total: Int, due: Int, started: Int, noun: String) -> String {
-        var parts = ["\(total) \(noun)"]
-        if started == total && total > 0 {
-            parts.append("all started")
-        } else if started > 0 {
-            parts.append("\(started) started")
-        }
-        if due > 0 { parts.append("\(due) due") }
-        return parts.joined(separator: " · ")
-    }
-
-    // MARK: Footer
-
-    @ViewBuilder private var footer: some View {
-        if !pass.marks.isEmpty {
-            VStack(spacing: 4) {
-                Text("Practice in this list: \(pass.knewCount) known, \(pass.missed.count) missed")
-                    .font(.rounded(15, .semibold))
-                    .foregroundStyle(Theme.ink2)
-                Text("Practice plants new words. Plants grow in Today's session.")
-                    .font(.rounded(13, .medium))
-                    .foregroundStyle(Theme.ink3)
-            }
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 20)
-            .padding(.top, 22)
-        }
     }
 }

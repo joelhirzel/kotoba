@@ -17,32 +17,6 @@ struct Sticker: View {
     }
 }
 
-/// Today's progress as a row of little pills (or a bar when there are many words).
-struct ProgressPills: View {
-    let done: Int
-    let total: Int
-    var on: Color = Theme.sun
-    var off: Color = .white.opacity(0.25)
-
-    var body: some View {
-        if total <= 16 {
-            HStack(spacing: 4) {
-                ForEach(0..<max(total, 1), id: \.self) { i in
-                    Capsule().fill(i < done ? on : off).frame(height: 8)
-                }
-            }
-        } else {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(off)
-                    Capsule().fill(on).frame(width: geo.size.width * CGFloat(done) / CGFloat(max(total, 1)))
-                }
-            }
-            .frame(height: 8)
-        }
-    }
-}
-
 struct ThinBar: View {
     let value: Double
     let color: Color
@@ -190,36 +164,5 @@ struct PillButtonStyle: ButtonStyle {
             .background(Capsule().fill(fill))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
-    }
-}
-
-struct Chip: View {
-    let text: String
-    var color: Color = Theme.ink2
-    var fill: Color = .white
-
-    var body: some View {
-        Text(text)
-            .font(.rounded(13, .semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(fill))
-    }
-}
-
-/// Section titles on cream backgrounds.
-struct SectionTitle: View {
-    let title: String
-    var detail: String?
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.rounded(22, .heavy)).foregroundStyle(Theme.ink)
-            Spacer()
-            if let detail {
-                Text(detail).font(.rounded(14, .semibold)).foregroundStyle(Theme.ink2)
-            }
-        }
     }
 }

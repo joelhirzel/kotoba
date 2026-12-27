@@ -13,12 +13,13 @@ struct WordRecord: Equatable {
     let daysSinceSeen: Int
     /// Whole days until the next review, whichever side comes first. 0 or less: due.
     let daysUntilDue: Int
-    /// Missed at least `hardMisses` times in one way, and that way isn't back at `safeLevel` yet.
+    /// Missed at least `hardMisses` times in the last three reviews of one way. Known twice in a row it
+    /// isn't hard any more.
     let isHard: Bool
 
     static let hardMisses = 2
-    /// Bud: from here on a word that was hard counts as learned again.
-    static let safeLevel = 3
+    /// Bud: from here on a word counts as grown.
+    static let grownLevel = 3
 }
 
 /// Which words the All words page shows.
@@ -53,8 +54,8 @@ enum WordFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all: true
         case .hard: record?.isHard == true
-        case .small: record.map { $0.level < WordRecord.safeLevel } ?? false
-        case .grown: record.map { $0.level >= WordRecord.safeLevel } ?? false
+        case .small: record.map { $0.level < WordRecord.grownLevel } ?? false
+        case .grown: record.map { $0.level >= WordRecord.grownLevel } ?? false
         case .fresh: record == nil
         }
     }

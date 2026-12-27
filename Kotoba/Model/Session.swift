@@ -202,7 +202,29 @@ final class Session {
         return understand > say ? .understand : .say
     }
 
+    /// The same words in an order that differs from the one on screen, and from list order when there
+    /// are enough words for that. Two words only have two orders: they simply change places.
+    static func mixed(_ ids: [String], after shown: [String]) -> [String] {
+        guard ids.count > 1 else { return ids }
+        if ids.count == 2 {
+            let turned = Array(ids.reversed())
+            return shown == turned ? ids : turned
+        }
+        var next = ids.shuffled()
+        while next == ids || next == shown { next = ids.shuffled() }
+        return next
+    }
+
     // MARK: Changing
+
+    /// Forgets today's plan, after progress was reset or restored: the chunks belong to what was there
+    /// before. The next `prepare` makes them again.
+    func discard() {
+        day = ""
+        chunks = []
+        ends = [:]
+        save()
+    }
 
     /// Notes how a round ended. Nil takes the note back.
     func finish(_ round: SessionRound, _ end: RoundEnd?) {

@@ -16,7 +16,7 @@ extension Color {
 enum Theme {
     static let ink = Color(hex: 0x2B2440)
     static let ink2 = Color(hex: 0x6E6680)
-    static let ink3 = Color(hex: 0xA59DB2)
+    static let ink3 = Color(hex: 0x756D87)
     static let cream = Color(hex: 0xFFF8EE)
     static let line = Color(hex: 0xF0E6DA)
     static let badge = Color(hex: 0xF6F0E8)

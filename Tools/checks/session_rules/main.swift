@@ -249,5 +249,26 @@ check(content.wordsByID[food[0]]?.pos?.hasPrefix("verb") == true || content.word
 check(content.wordIDs.compactMap { content.wordsByID[$0] }.filter { $0.polite != nil }.count == verbs.count, "only verbs have one")
 print(verbs.map { "\($0.kana)→\($0.polite ?? "?")" }.joined(separator: " "))
 
+print("L. new orders and a fresh start")
+let (one, two) = (order[0], order[1])
+check(Session.mixed([one], after: [one]) == [one], "one word stays")
+check(Session.mixed([one, two], after: [one, two]) == [two, one] && Session.mixed([one, two], after: [two, one]) == [one, two], "two words change places every time")
+let three = Array(order.prefix(3))
+var shown = three
+check((0..<200).allSatisfy { _ in
+    let next = Session.mixed(three, after: shown)
+    defer { shown = next }
+    return next != shown && next != three && Set(next) == Set(three)
+}, "three words are never in the order on screen or in list order")
+let replaced = Session()
+replaced.prepare(content: content, progress: s, goal: goal)
+if let round = replaced.next { replaced.finish(round, .clean) }
+s.resetAll()
+replaced.discard()
+check(replaced.chunks.isEmpty && Session().chunks.isEmpty, "after a reset the old plan is gone, on disk too")
+replaced.prepare(content: content, progress: s, goal: goal)
+check(replaced.chunks(.review).isEmpty && !replaced.chunks(.fresh).isEmpty && replaced.doneRounds == 0, "the new plan starts with new words only")
+s.flush()
+
 print(failures == 0 ? "ALL \(total) PASSED" : "\(failures) of \(total) FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
+    @Environment(Session.self) private var session
     @Environment(Speaker.self) private var speaker
     @AppStorage(Goal.onKey) private var goalOn = false
     @AppStorage(Goal.dayKey) private var goalDay = 0.0
@@ -109,6 +110,7 @@ struct SettingsView: View {
                 guard let data = picked?.data else { return }
                 do {
                     try progress.importData(data)
+                    session.discard()
                     message = "Backup restored."
                 } catch {
                     message = "That backup couldn't be restored. Nothing was changed."
@@ -118,7 +120,10 @@ struct SettingsView: View {
             Text("The backup has \(picked?.words ?? 0) words started. You have \(progress.startedCount) now. What you have now is first saved to Backups as \u{201C}before restore\u{201D}.")
         }
         .confirmationDialog("Reset all progress?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Reset everything", role: .destructive) { progress.resetAll() }
+            Button("Reset everything", role: .destructive) {
+                progress.resetAll()
+                session.discard()
+            }
         } message: {
             Text("Every word goes back to not started, and the streak starts over. A copy of what you have now is first saved to Backups as \u{201C}before reset\u{201D}.")
         }

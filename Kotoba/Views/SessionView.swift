@@ -118,10 +118,7 @@ struct SessionView: View {
 
     /// The same words in an order that differs from the one on screen.
     private func mixed(_ ids: [String]) -> [String] {
-        guard ids.count > 1 else { return ids }
-        var next = ids.shuffled()
-        while next == ids || next == order { next = ids.shuffled() }
-        return next
+        Session.mixed(ids, after: order)
     }
 
     /// After reading the new words: cover them for the first pass.

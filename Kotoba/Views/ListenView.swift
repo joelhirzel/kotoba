@@ -55,7 +55,7 @@ struct ListenView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
-        .background(Theme.cream)
+        .background(PageBackground())
         // The title is in the header. This one names the back button of the topics.
         .navigationTitle("Listen")
         .toolbar(.hidden, for: .navigationBar)
@@ -68,7 +68,8 @@ struct ListenView: View {
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Onigiri(size: 56, headphones: true)
+            // With the sleep timer on it gets sleepy too.
+            Onigiri(size: 56, headphones: true, sleepy: player.sleepEnd != nil)
         }
         .padding(.top, 12)
     }
@@ -78,7 +79,7 @@ struct ListenView: View {
             Text(title).font(.roundedText(.title2, .bold)).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: 0, content: rows)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white))
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.card))
         }
     }
 
@@ -148,7 +149,7 @@ struct ListenTopicsView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
         }
-        .background(Theme.cream)
+        .background(PageBackground())
         .navigationTitle("One topic")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -175,7 +176,7 @@ struct ListenTopicsView: View {
                     if list.id != lists.last?.id { ListenRow<Text>.line }
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white))
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.card))
         }
     }
 }

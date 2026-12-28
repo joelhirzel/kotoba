@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage(Goal.dayKey) private var goalDay = 0.0
     @AppStorage(Goal.scopeKey) private var goalScope = Goal.Scope.n5.rawValue
     @AppStorage(Session.dayKey) private var dayWords = Session.usualDay
+    @AppStorage(Appearance.key) private var appearance = Appearance.automatic
     @AppStorage(Voices.jaKey) private var jaVoice = ""
     @AppStorage(Voices.enKey) private var enVoice = ""
     @State private var backupURL: URL?
@@ -22,76 +23,87 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                Picker("Words a day", selection: $dayWords) {
-                    ForEach(Session.daySizes, id: \.self) { Text("\($0)").tag($0) }
+            Group {
+                Section {
+                    Picker("Words a day", selection: $dayWords) {
+                        ForEach(Session.daySizes, id: \.self) { Text("\($0)").tag($0) }
+                    }
+                    Toggle("Finish by a date", isOn: $goalOn)
+                    if goalOn {
+                        DatePicker("Date", selection: goalDate, in: progress.today..., displayedComponents: .date)
+                        Picker("Words", selection: $goalScope) {
+                            Text("N5 words (\(content.n5Path.count.formatted()))").tag(Goal.Scope.n5.rawValue)
+                            Text("All word lists (\(content.wordIDs.count.formatted()))").tag(Goal.Scope.all.rawValue)
+                        }
+                    }
+                } header: {
+                    Text("Pace")
+                } footer: {
+                    if let goalNote { Text(goalNote) }
                 }
-                Toggle("Finish by a date", isOn: $goalOn)
-                if goalOn {
-                    DatePicker("Date", selection: goalDate, in: progress.today..., displayedComponents: .date)
-                    Picker("Words", selection: $goalScope) {
-                        Text("N5 words (\(content.n5Path.count.formatted()))").tag(Goal.Scope.n5.rawValue)
-                        Text("All word lists (\(content.wordIDs.count.formatted()))").tag(Goal.Scope.all.rawValue)
+                .onChange(of: goalOn) { _, on in
+                    // Three months is a first suggestion: about ten new words a day for N5 from zero.
+                    if on, goalDay == 0 { goalDay = Goal.noon(of: progress.today.addingTimeInterval(111 * 86400)) }
+                }
+
+                Section {
+                    Picker("Appearance", selection: $appearance) {
+                        ForEach(Appearance.allCases) { Text($0.rawValue).tag($0) }
                     }
                 }
-            } header: {
-                Text("Pace")
-            } footer: {
-                if let goalNote { Text(goalNote) }
-            }
-            .onChange(of: goalOn) { _, on in
-                // Three months is a first suggestion: about ten new words a day for N5 from zero.
-                if on, goalDay == 0 { goalDay = Goal.noon(of: progress.today.addingTimeInterval(111 * 86400)) }
-            }
 
-            Section {
-                voicePicker("Japanese voice", lang: .ja, selection: $jaVoice, sample: "おはよう ございます")
-                voicePicker("English voice", lang: .en, selection: $enVoice, sample: "Good morning")
-            } header: {
-                Text("Voices")
-            } footer: {
-                Text("Nicer voices are free: Settings › Accessibility › Read & Speak › Voices › Japanese, then download Kyoko or O-ren (Enhanced or Premium). They show up here afterwards.")
-            }
+                Section {
+                    voicePicker("Japanese voice", lang: .ja, selection: $jaVoice, sample: "おはよう ございます")
+                    voicePicker("English voice", lang: .en, selection: $enVoice, sample: "Good morning")
+                } header: {
+                    Text("Voices")
+                } footer: {
+                    Text("Nicer voices are free: Settings › Accessibility › Read & Speak › Voices › Japanese, then download Kyoko or O-ren (Enhanced or Premium). They show up here afterwards.")
+                }
 
-            Section {
-                if let backupURL {
-                    ShareLink(item: backupURL) {
-                        Label("Save a backup…", systemImage: "square.and.arrow.up")
+                Section {
+                    if let backupURL {
+                        ShareLink(item: backupURL) {
+                            Label("Save a backup…", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    Button {
+                        importing = true
+                    } label: {
+                        Label("Restore from a backup…", systemImage: "square.and.arrow.down")
+                    }
+                } header: {
+                    Text("Backup")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if progress.loadProblem {
+                            Text("Your saved progress couldn't be read. A copy is in Files › On My iPhone › Kotoba › Backups, named \u{201C}unreadable\u{201D}.")
+                                .foregroundStyle(.red)
+                        }
+                        Text("The app keeps a copy of each day's progress in Files › On My iPhone › Kotoba › Backups. Those disappear if the app is deleted, so save a backup to iCloud Drive now and then.")
                     }
                 }
-                Button {
-                    importing = true
-                } label: {
-                    Label("Restore from a backup…", systemImage: "square.and.arrow.down")
-                }
-            } header: {
-                Text("Backup")
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    if progress.loadProblem {
-                        Text("Your saved progress couldn't be read. A copy is in Files › On My iPhone › Kotoba › Backups, named \u{201C}unreadable\u{201D}.")
-                            .foregroundStyle(.red)
-                    }
-                    Text("The app keeps a copy of each day's progress in Files › On My iPhone › Kotoba › Backups. Those disappear if the app is deleted, so save a backup to iCloud Drive now and then.")
-                }
-            }
 
-            Section {
-                LabeledContent("Words started", value: "\(progress.startedCount)")
-                LabeledContent("Days in a row", value: "\(progress.streak)")
-                Button("Reset all progress", role: .destructive) { confirmReset = true }
-            } header: {
-                Text("Progress")
-            }
+                Section {
+                    LabeledContent("Words started", value: "\(progress.startedCount)")
+                    LabeledContent("Days in a row", value: "\(progress.streak)")
+                    Button("Reset all progress", role: .destructive) { confirmReset = true }
+                } header: {
+                    Text("Progress")
+                }
 
-            Section {
-                Text("N5 word lists follow the JLPT N5 vocabulary as collected by Jonathan Waller (tanos.co.uk, CC BY). Example sentences written for this app. Extra words, if there are any, come from your own exports.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } header: {
-                Text("About")
+                Section {
+                    Text("N5 word lists follow the JLPT N5 vocabulary as collected by Jonathan Waller (tanos.co.uk, CC BY). Example sentences written for this app. Extra words, if there are any, come from your own exports.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("About")
+                }
             }
+            .listRowBackground(Theme.card)
         }
+        .scrollContentBackground(.hidden)
+        .background(PageBackground())
         .navigationTitle("Settings")
         .onAppear { backupURL = progress.writeBackup() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in

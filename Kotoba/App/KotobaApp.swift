@@ -8,6 +8,7 @@ struct KotobaApp: App {
     @State private var player: PodcastPlayer
     @State private var speaker: Speaker
     @State private var router = Router()
+    @AppStorage(Appearance.key) private var appearance = Appearance.automatic
 
     init() {
         let content = Content()
@@ -35,7 +36,7 @@ struct KotobaApp: App {
                 .environment(player)
                 .environment(speaker)
                 .environment(router)
-                .preferredColorScheme(.light)
+                .preferredColorScheme(appearance.scheme)
                 .tint(Theme.ube)
         }
     }

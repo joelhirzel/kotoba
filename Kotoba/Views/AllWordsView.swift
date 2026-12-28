@@ -81,7 +81,7 @@ struct AllWordsView: View {
                     .frame(maxWidth: .infinity)
                     .background(
                         UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
-                            .fill(.white)
+                            .fill(Theme.card)
                     )
                     .padding(.top, -26)
                 }
@@ -91,7 +91,7 @@ struct AllWordsView: View {
         .background {
             VStack(spacing: 0) {
                 palette.tint
-                Color.white
+                Theme.card
             }
             .ignoresSafeArea()
         }
@@ -217,13 +217,13 @@ struct AllWordsView: View {
                 } label: {
                     Label("Listen to these", systemImage: "headphones")
                 }
-                .buttonStyle(PillButtonStyle(fill: .white, text: palette.deep))
+                .buttonStyle(PillButtonStyle(fill: Theme.card, text: palette.deep))
                 .disabled(ids.isEmpty)
                 .opacity(ids.isEmpty ? 0.5 : 1)
                 .padding(.top, 8)
             }
             Spacer(minLength: 12)
-            SymbolTile(symbol: symbol, palette: palette, size: 84, fill: .white.opacity(0.7))
+            SymbolTile(symbol: symbol, palette: palette, size: 84, fill: Theme.card.opacity(0.7))
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
@@ -295,7 +295,7 @@ struct AllWordsView: View {
                 .opacity(on ? 0.8 : 0.6)
         }
         .font(.rounded(14, .bold))
-        .foregroundStyle(on ? .white : palette.deep)
+        .foregroundStyle(on ? Theme.onFill : palette.deep)
         .padding(.horizontal, 13)
         .frame(height: 36)
         .background(Capsule().fill(on ? palette.fill : palette.tint))

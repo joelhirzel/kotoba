@@ -13,6 +13,7 @@ Every screen and rule in detail. For a short introduction see the [README](../RE
   - あ → A (see the Japanese, guess the English) is the left side of the word's plant.
   - A → あ (see the English, guess the Japanese) is the right side. The flower is whole once both sides have one.
 - Levels per side: seed, sprout, young plant, bud, flower, full bloom. **A plant never shrinks.** What a miss changes is how soon the word comes back.
+- The flower next to a word has the colour of its list, the same as in the garden.
 - Kanji appear next to the kana once either side is a flower.
 
 ### Today
@@ -75,7 +76,7 @@ Every screen and rule in detail. For a short introduction see the [README](../RE
 ## Listen
 
 - The Listen tab is a library that stays the same while something plays. A tap on a row plays it in the bar above the tabs, which is there on every tab. A tap on the bar, or on the row that is playing, opens the player. Pulling the player down leaves it playing.
-- The player shows what is being said, with the buttons at the bottom: previous, play and next, and the options of what is playing. The sleep timer is there for everything. "Stop and close" is under More (…).
+- The player shows what is being said, with the buttons at the bottom: previous, play and next, and the options of what is playing. The sleep timer is there for everything, and makes the onigiri on the Listen page sleepy. "Stop and close" is under More (…).
 - In Chores the answer is covered until it is spoken, also in the bar and on the lock screen. Pausing uncovers it.
 - The drill: English first, a moment to answer, then the Japanese twice, with the example sentence if "Examples" is on. Two modes, Chores and Sleep. Sources: today's words, everything started, one list, or the words of the All words page.
 - Japanese only: the recorded example sentences at the speaker's own speed, no English, shuffled, and shuffled again each time round. The player shows the sentence in kana, and "Meaning" uncovers the English.
@@ -135,6 +136,8 @@ Adding one:
 - Each kanji that has been started is one blossom on the tree. Butterflies come once more than 60 words flower, and sleep in the evening.
 - The sky follows the greeting: a low sun in the morning, blue by day, the moon and a few stars in the evening.
 - Tap a bed or the tree for the list's name, then tap that to open the list. Tap anywhere else to put it away.
+- The onigiri walks up the path with the day's words and stands at the top of the hill when they are done. "Keep going" never takes it back down.
+- In the dark look it is night, whatever the time: moon and stars, flowers that glow, fireflies instead of butterflies, and the onigiri carries a lantern.
 - Plants sway and clouds drift. Nothing moves while another page is open or when the phone is set to Reduce Motion.
 - `Hillside` (in `Kotoba/Design/GardenScene.swift`) places the beds: `bedCounts` per band of hill, back to front, with the first `extraBands` bands (14 beds) for the extra lists and the rest (28 beds) for the N5 lists. A 29th N5 list or a 15th extra list would get no bed until that changes. `Garden` turns lists and progress into plants, and the picture is drawn in layers so that only plants and clouds are redrawn for each frame. The screen is `Kotoba/Views/TodayView.swift`.
 

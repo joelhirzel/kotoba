@@ -48,7 +48,7 @@ struct SessionView: View {
                 done
             }
         }
-        .background(Theme.cream)
+        .background(PageBackground())
         .navigationTitle(active.map(title) ?? "")
         .navigationBarTitleDisplayMode(.inline)
         // The session has the whole screen: ten rows and their button fit without scrolling.
@@ -234,7 +234,7 @@ struct SessionView: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.card))
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
         }
@@ -303,7 +303,7 @@ struct WideButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.rounded(17, .bold))
-            .foregroundStyle(quiet ? Theme.ubeDeep : .white)
+            .foregroundStyle(quiet ? Theme.ubeDeep : Theme.onFill)
             .frame(maxWidth: .infinity)
             .frame(height: 52)
             .background(Capsule().fill(quiet ? Theme.ubeTint : Theme.ube))

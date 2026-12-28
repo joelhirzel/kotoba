@@ -17,6 +17,9 @@ struct TodayView: View {
     /// The list of the bed that was tapped.
     @State private var selected: String?
     @State private var opened = Date.now
+    /// Where the onigiri stands. It catches up with the day when the garden is in sight again.
+    @State private var walked: Double?
+    @Environment(\.colorScheme) private var scheme
 
     /// Nothing moves while the garden is out of sight, or when the phone is set to reduce motion.
     private var still: Bool {
@@ -44,31 +47,50 @@ struct TodayView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         // The day's words are chosen when the page shows, and again after midnight.
-        .onAppear(perform: prepare)
+        .onAppear {
+            prepare()
+            if walked == nil { walked = session.walked }
+        }
         .onChange(of: progress.clock, prepare)
+        .onChange(of: router.todayPath.isEmpty) { _, home in if home { walk() } }
+        .onChange(of: session.day) { walk() }
     }
 
     private func prepare() {
         session.prepare(content: content, progress: progress, goal: goal, words: dayWords)
     }
 
+    /// Once the page has slid back into place.
+    private func walk() {
+        let share = session.walked
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 2.2).delay(0.5)) { walked = share }
+    }
+
     // MARK: The garden
 
     private func picture(_ garden: Garden, _ part: Daypart) -> some View {
-        GeometryReader { geo in
+        let night = scheme == .dark
+        return GeometryReader { geo in
             let fit = GardenFit(geo.size)
             ZStack {
-                GardenSky(part: part)
+                GardenSky(part: part, night: night)
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { frame in
-                    GardenClouds(time: frame.date.timeIntervalSince(opened))
+                    GardenClouds(time: frame.date.timeIntervalSince(opened), night: night)
                 }
                 GardenGround(garden: garden)
+                    // Moonlight: the same hill, blue and dark.
+                    .colorMultiply(night ? Color(hex: 0x40588F) : .white)
+                if night { GardenGlow(garden: garden) }
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { frame in
-                    GardenPlants(garden: garden, time: frame.date.timeIntervalSince(opened), butterflies: part != .evening)
+                    let time = frame.date.timeIntervalSince(opened)
+                    ZStack {
+                        GardenPlants(garden: garden, time: time, butterflies: part != .evening && !night, night: night)
+                        if night { Fireflies(time: time) }
+                    }
                 }
                 GardenMarkers(garden: garden, selected: selected)
-                Onigiri(size: 48 * fit.scale)
-                    .position(fit.onScreen(Hillside.mascot))
+                    .colorMultiply(night ? Color(hex: 0xA9A6DC) : .white)
+                Walker(share: walked ?? session.walked, fit: fit, night: night)
             }
             .contentShape(Rectangle())
             .gesture(SpatialTapGesture().onEnded { tap in
@@ -132,7 +154,7 @@ struct TodayView: View {
                     .padding(.leading, 7)
                     .padding(.trailing, 14)
                     .frame(height: 46)
-                    .background(Capsule().fill(.white.opacity(0.94)))
+                    .background(Capsule().fill(Theme.card.opacity(0.94)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the list")
@@ -186,7 +208,7 @@ struct TodayView: View {
                 } label: {
                     Text(finished ? "Keep going" : (session.share > 0 ? "Continue" : "Start"))
                         .font(.rounded(17, .bold))
-                        .foregroundStyle(finished ? Theme.ubeDeep : .white)
+                        .foregroundStyle(finished ? Theme.ubeDeep : Theme.onFill)
                         .padding(.horizontal, 26)
                         .frame(height: 52)
                         .background(Capsule().fill(finished ? Theme.ubeTint : Theme.ube))
@@ -197,7 +219,7 @@ struct TodayView: View {
         .padding(.leading, 22)
         .padding(.trailing, 12)
         .frame(height: 76)
-        .background(Capsule().fill(.white.opacity(0.96)))
+        .background(Capsule().fill(Theme.card.opacity(0.96)))
         .shadow(color: Theme.ink.opacity(0.14), radius: 14, y: 4)
     }
 }

@@ -19,7 +19,7 @@ struct ListsView: View {
                         rows(content.kanjiLists)
                     }
                 }
-                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
+                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.card))
                 section("N5", ids: content.n5Path, parts: Stage.all.map { stage in
                     let ids = content.path.filter { $0.stage == stage }.flatMap(\.ids)
                     return StageBar.Part(done: ids.filter { progress.isStarted($0) }.count, total: ids.count)
@@ -32,7 +32,7 @@ struct ListsView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
         }
-        .background(Theme.cream)
+        .background(PageBackground())
         // The title is in the header. This one names the back button of a list.
         .navigationTitle("Lists")
         .toolbar(.hidden, for: .navigationBar)
@@ -55,7 +55,7 @@ struct ListsView: View {
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(Theme.ink)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(.white))
+                    .background(Circle().fill(Theme.card))
             }
             .accessibilityLabel("Search")
         }
@@ -76,7 +76,7 @@ struct ListsView: View {
             }
             .padding(.horizontal, 4)
             VStack(spacing: 0) { rows(lists) }
-                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
+                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.card))
         }
     }
 
@@ -199,7 +199,7 @@ struct SearchView: View {
                             if list.id != lists.last?.id { ListRow.line }
                         }
                     }
-                    .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white))
+                    .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.card))
                 }
                 if !words.isEmpty {
                     LazyVStack(spacing: 0) {
@@ -214,7 +214,7 @@ struct SearchView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 12)
         }
-        .background(Theme.cream)
+        .background(PageBackground())
         .overlay {
             if !query.isEmpty, lists.isEmpty, words.isEmpty { ContentUnavailableView.search(text: text) }
         }

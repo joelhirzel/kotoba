@@ -182,10 +182,11 @@ session.finish(r1, .left)
 let again = Session()
 check(again.chunks == session.chunks && again.end(of: r1) == .left && again.next == r2, "left and opened again: the same chunks, the same place")
 for round in again.rounds { again.finish(round, .clean) }
-check(again.isDone && again.next == nil && again.share == 1, "all rounds ended: done")
+check(again.isDone && again.next == nil && again.share == 1 && again.walked == 1, "all rounds ended: done")
 let count = again.ids.count
 check(again.hasMore(content: content, progress: s) && again.addMore(content: content, progress: s, goal: nil) == 5 && again.ids.count == count + 5 && !again.isDone, "keep going: with nothing due, five new words")
 check(Set(again.ids).count == again.ids.count, "and no word twice")
+check(again.share < 1 && again.walked == 1 && Session().walked == 1, "what the day began with stays done, also after leaving")
 write(words: many(45, from: n5))
 s = load(); session = Session()
 session.prepare(content: content, progress: s, goal: nil, words: 20)

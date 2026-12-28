@@ -15,7 +15,7 @@ struct Onigiri: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
-        .task {
+        .task(id: sleepy) {
             guard !sleepy else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(Double.random(in: 2.5...5.5)))
@@ -27,7 +27,8 @@ struct Onigiri: View {
     }
 
     private func draw(_ ctx: inout GraphicsContext) {
-        let ink = Theme.ink
+        // The same by day and by night: the rice stays white.
+        let ink = Color(hex: 0x2B2440)
         // Rice
         var rice = Path()
         rice.move(to: CGPoint(x: 60, y: 14))
@@ -94,5 +95,5 @@ struct Onigiri: View {
         Onigiri(size: 100, headphones: true, sleepy: true)
     }
     .padding()
-    .background(Theme.cream)
+    .background(Theme.page)
 }

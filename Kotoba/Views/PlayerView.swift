@@ -9,6 +9,7 @@ struct PlayerView: View {
     @Environment(PodcastPlayer.self) private var player
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
 
     @AppStorage("listen.oneNew") private var oneNew = false
     /// A conversation with its lines to read along. Off: by ear only, a line shows when it is asked for.
@@ -37,12 +38,24 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             controls
         }
-        .background(palette.tint.ignoresSafeArea())
+        // The colour of what is playing, fading into the page.
+        .background {
+            ZStack {
+                PageBackground()
+                if scheme == .dark {
+                    // A light in that colour. The tint itself would turn muddy on the blue.
+                    RadialGradient(colors: [palette.fill.opacity(0.42), palette.fill.opacity(0)], center: UnitPoint(x: 0.15, y: 0), startRadius: 0, endRadius: 520)
+                } else {
+                    LinearGradient(colors: [palette.tint, palette.tint.opacity(0)], startPoint: .top, endPoint: .bottom)
+                }
+            }
+            .ignoresSafeArea()
+        }
         .overlay(alignment: .top) {
             if let copied {
                 Label(copied, systemImage: "checkmark")
                     .font(.roundedText(.subheadline, .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.card)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 12)
                     .background(Capsule().fill(Theme.ink))
@@ -61,7 +74,7 @@ struct PlayerView: View {
     private var header: some View {
         HStack(spacing: 12) {
             if let source = player.source {
-                SourcePicture(source: source, size: 52, fill: .white)
+                SourcePicture(source: source, size: 52, fill: Theme.card)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(source.title).font(.roundedText(.title3, .heavy)).foregroundStyle(Theme.ink)
                     Text(source.kana).font(.kanaText(14, .subheadline)).foregroundStyle(palette.deep)
@@ -86,7 +99,7 @@ struct PlayerView: View {
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(palette.deep)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(.white))
+                    .background(Circle().fill(Theme.card))
             }
             .accessibilityLabel("More")
         }
@@ -128,7 +141,7 @@ struct PlayerView: View {
                     .minimumScaleFactor(0.5)
                     .foregroundStyle(player.hidesAnswer ? .clear : Theme.ink)
                     .overlay {
-                        if player.hidesAnswer { Capsule().fill(.white).padding(.vertical, 6) }
+                        if player.hidesAnswer { Capsule().fill(Theme.card).padding(.vertical, 6) }
                     }
                     // One element of its own: a see-through text alone would be skipped by VoiceOver.
                     .accessibilityElement(children: .ignore)
@@ -228,7 +241,7 @@ struct PlayerView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(now ? .white : .clear))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(now ? Theme.card : .clear))
     }
 
     /// The text is off: only the line that is being said, covered until it is asked for.
@@ -247,7 +260,7 @@ struct PlayerView: View {
                         meaningButton(key, line.en)
                     } else {
                         Button("Show this line", systemImage: "eye") { uncovered = key }
-                            .buttonStyle(PillButtonStyle(fill: .white, text: palette.deep))
+                            .buttonStyle(PillButtonStyle(fill: Theme.card, text: palette.deep))
                     }
                     Button("Say it again", systemImage: "arrow.counterclockwise") { player.hear(line: player.index) }
                         .font(.roundedText(.subheadline, .bold))
@@ -285,7 +298,7 @@ struct PlayerView: View {
                 } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 30, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onFill)
                         .frame(width: 76, height: 76)
                         .background(Circle().fill(Theme.ube))
                 }
@@ -389,7 +402,7 @@ struct PlayerView: View {
         VStack(spacing: 5) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(on ? .white : palette.deep)
+                .foregroundStyle(on ? Theme.onFill : palette.deep)
                 .frame(width: 44, height: 34)
                 .background(Capsule().fill(on ? palette.deep : .clear))
             Text(text)

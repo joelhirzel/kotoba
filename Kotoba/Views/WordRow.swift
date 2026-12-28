@@ -141,6 +141,7 @@ final class Pass {
 /// On an open row, a tap on the Japanese says the word and a tap on the English opens its sheet.
 /// Every row has the same height, whatever is hidden or shown, so words keep their place.
 struct WordRow: View {
+    @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
     @Environment(Speaker.self) private var speaker
 
@@ -215,7 +216,8 @@ struct WordRow: View {
                         .minimumScaleFactor(0.8)
                 }
             }
-            WordPlant(understand: progress.level(word.id, .understand), say: progress.level(word.id, .say), size: 24)
+            WordPlant(understand: progress.level(word.id, .understand), say: progress.level(word.id, .say), size: 24,
+                      color: content.homeList[word.id]?.color ?? "sakura")
                 // Below the plant, without taking any width or height from the row.
                 .overlay(alignment: .bottom) {
                     if let note {
@@ -232,7 +234,7 @@ struct WordRow: View {
         .padding(.leading, 10)
         .padding(.trailing, 14)
         .frame(height: Self.height)
-        .background(.white)
+        .background(Theme.card)
         .offset(x: drag)
         .background { swipeBackground }
         .clipped()
@@ -315,7 +317,7 @@ struct WordRow: View {
                 armed ? color : color.opacity(0.16)
                 Image(systemName: knew ? "checkmark" : "xmark")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(armed ? .white : color)
+                    .foregroundStyle(armed ? Theme.onFill : color)
                     .padding(.horizontal, 18)
             }
         }
@@ -431,6 +433,7 @@ struct RowSwipe: UIGestureRecognizerRepresentable {
 
 /// The word on its own, with its example sentence. Opens from the bottom, so the list doesn't move.
 struct WordDetail: View {
+    @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
     @Environment(Speaker.self) private var speaker
     @Environment(PodcastPlayer.self) private var player
@@ -481,7 +484,7 @@ struct WordDetail: View {
                 } label: {
                     Image(systemName: "play.fill")
                         .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onFill)
                         .frame(width: 52, height: 52)
                         .background(Circle().fill(palette.fill))
                 }
@@ -517,7 +520,7 @@ struct WordDetail: View {
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white))
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Example: \(ex.en). Plays the sentence.")
@@ -557,7 +560,7 @@ struct WordDetail: View {
             form("Polite", polite, says: word.politeSpeech ?? polite)
         }
         .frame(height: Self.formsHeight)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
     }
 
     private func form(_ name: String, _ kana: String, says text: String) -> some View {
@@ -631,7 +634,7 @@ struct WordDetail: View {
                 }
             }
         }
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
     }
 
     @ViewBuilder private var status: some View {
@@ -652,7 +655,8 @@ struct WordDetail: View {
         let p = progress.progress(word.id, way)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                WordPlant(understand: way == .understand ? p?.level : nil, say: way == .say ? p?.level : nil, size: 24)
+                WordPlant(understand: way == .understand ? p?.level : nil, say: way == .say ? p?.level : nil, size: 24,
+                          color: content.homeList[word.id]?.color ?? "sakura")
                 Text(way.label(kanji: word.isKanji))
                     .font(.rounded(13, .heavy))
                     .foregroundStyle(palette.deep)

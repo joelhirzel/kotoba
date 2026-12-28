@@ -66,7 +66,9 @@ The picture of a list is an SF Symbol. Symbol and colour are set at the top of `
 
 A → あ shows only the English, so two words must not share it: write what tells them apart ("good morning (polite)", "red (adjective)"). The build names the words when they do.
 
-The background is plain cream everywhere. Only Today is a picture: the garden, with a sky that follows the greeting (`GardenSky`, `Daypart`).
+Every colour has a light and a dark side (`Color(_:dark:)` in `Kotoba/Design/Theme.swift`). The app follows the iPhone, or the choice in Settings › Appearance. Pages stand on `PageBackground`, cards are `Theme.card`, and text on a filled button is `Theme.onFill`: no plain white in the views, or it glares at night.
+
+Only Today is a picture: the garden, with a sky that follows the greeting (`GardenSky`, `Daypart`). At night the hill is the same drawing in moonlight (`colorMultiply`), with `GardenGlow`, `Fireflies` and the lantern (`Walker`) on top.
 
 Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words and under a "More words · beyond N5" line, or in one of the extra topic lists.
 

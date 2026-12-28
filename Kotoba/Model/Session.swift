@@ -46,6 +46,7 @@ private struct SessionFile: Codable {
     var chunks: [SessionChunk]
     var ends: [String: RoundEnd]
     var known: Set<String>?
+    var planned: Int?
 }
 
 /// Today's session: a small number of words, the same every day, and more whenever he likes.
@@ -69,6 +70,8 @@ final class Session {
     private(set) var ends: [String: RoundEnd] = [:]
     /// New words he knew at first sight. They aren't asked.
     private(set) var known: Set<String> = []
+    /// How many chunks the day began with. The rest came with "Keep going".
+    private var planned = 0
 
     /// Words a day, chosen in Settings.
     static let dayKey = "day.words"
@@ -91,6 +94,7 @@ final class Session {
             chunks = file.chunks
             ends = file.ends
             known = file.known ?? []
+            planned = file.planned ?? chunks.count
         }
     }
 
@@ -123,6 +127,12 @@ final class Session {
     /// How much of today is done, 0 to 1.
     var share: Double { rounds.isEmpty ? 0 : Double(doneRounds) / Double(rounds.count) }
 
+    /// How much of the words the day began with is done, 0 to 1. Keeping going never takes any of it back.
+    var walked: Double {
+        let own = chunks.prefix(planned).flatMap { chunk in chunk.ways.map { SessionRound(chunk: chunk, way: $0) } }
+        return own.isEmpty ? 0 : Double(own.filter { ends[$0.id] != nil }.count) / Double(own.count)
+    }
+
     func chunks(_ kind: SessionChunk.Kind) -> [SessionChunk] { chunks.filter { $0.kind == kind } }
 
     /// The words of a chunk that are asked: all but the new ones he knew at first sight.
@@ -147,6 +157,7 @@ final class Session {
             let metToday = progress.startedIDs.filter { progress.isNewToday($0) }.count
             addFresh(min(words - picked.count, Self.freshLimit(words) - metToday), content, progress, goal)
         }
+        planned = chunks.count
         save()
     }
 
@@ -254,6 +265,7 @@ final class Session {
         chunks = []
         ends = [:]
         known = []
+        planned = 0
         save()
     }
 
@@ -277,7 +289,7 @@ final class Session {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(SessionFile(rules: SessionFile.current, day: day, chunks: chunks, ends: ends, known: known)) else { return }
+        guard let data = try? JSONEncoder().encode(SessionFile(rules: SessionFile.current, day: day, chunks: chunks, ends: ends, known: known, planned: planned)) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }
 }

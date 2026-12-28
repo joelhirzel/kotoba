@@ -4,7 +4,7 @@ import SwiftUI
 // `Hillside` is where things stand, `Garden` is what grows there today, and the views at the end draw it
 // in layers, so that only the plants and the clouds are drawn again for every frame.
 
-private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
+func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
 
 private func smooth(_ v: CGFloat) -> CGFloat { v * v * (3 - 2 * v) }
 
@@ -14,7 +14,7 @@ private func scatter(_ a: Int, _ b: Int) -> CGFloat {
     return CGFloat(v - floor(v))
 }
 
-private func blend(_ a: UInt32, _ b: UInt32, _ t: Double) -> Color {
+func blend(_ a: UInt32, _ b: UInt32, _ t: Double) -> Color {
     func parts(_ hex: UInt32) -> (Double, Double, Double) {
         (Double((hex >> 16) & 0xFF) / 255, Double((hex >> 8) & 0xFF) / 255, Double(hex & 0xFF) / 255)
     }
@@ -25,7 +25,7 @@ private func blend(_ a: UInt32, _ b: UInt32, _ t: Double) -> Color {
 }
 
 /// The colour a list's flowers have. Matcha lists flower white, so they stand out from the leaves.
-private func flowerHex(_ palette: String) -> UInt32 {
+func flowerHex(_ palette: String) -> UInt32 {
     switch palette {
     case "persimmon": 0xFF7A45
     case "matcha": 0xFFFFFF
@@ -53,8 +53,19 @@ enum Hillside {
     static let bedCounts = [7, 7, 5, 5, 4, 4, 4, 3, 3]
     /// The bands at the back that belong to the extra topic lists.
     static let extraBands = 2
-    /// Where the mascot stands: on the path, between the first beds.
-    static var mascot: CGPoint { CGPoint(x: lerp(pathX(tops.count), pathX(tops.count - 1), 0.16), y: 738) }
+
+    /// The onigiri on the path: at the front when the day begins, at the top of the hill when its words are done.
+    static func walk(_ share: Double) -> (at: CGPoint, size: CGFloat) {
+        let t = CGFloat(min(max(share, 0), 1)), y = lerp(738, 330, t), size = lerp(48, 24, t)
+        let foot = y + size * 0.45
+        for band in stride(from: tops.count - 1, through: 0, by: -1) {
+            let near = edge(band + 1, pathX(band + 1)), far = edge(band, pathX(band))
+            if foot <= near, foot > far {
+                return (CGPoint(x: lerp(pathX(band + 1), pathX(band), smooth((near - foot) / (near - far))), y: y), size)
+            }
+        }
+        return (CGPoint(x: pathX(tops.count), y: y), size)
+    }
 
     /// How near a band is: 0 for the furthest N5 band, 1 at the front. The bands of the extra lists lie
     /// further back still, so theirs is below 0 and everything on them is drawn a little smaller and paler.
@@ -321,9 +332,12 @@ struct Garden {
 /// The sky with the sun or the moon, behind everything. It follows the greeting.
 struct GardenSky: View {
     let part: Daypart
+    /// The dark look: night, whatever the time.
+    var night = false
 
     private var colors: [Color] {
         let horizon = Color(hex: 0xFCF2DF)
+        if night { return [Color(hex: 0x0B0D26), Color(hex: 0x2A2470), Color(hex: 0x7A4FA8)] }
         return switch part {
         case .morning: [Color(hex: 0xFFD6A3), Color(hex: 0xFFECCB), horizon]
         case .day: [Color(hex: 0xA6D2F6), Color(hex: 0xD6EAFA), horizon]
@@ -343,6 +357,7 @@ struct GardenSky: View {
                     startPoint: CGPoint(x: 0, y: Hillside.raised), endPoint: CGPoint(x: 0, y: 290)
                 )
             )
+            if night { return Self.drawNight(ctx, top: top) }
             if part == .evening {
                 for (x, y, r) in [(236.0, 176.0, 4.2), (190, 200, 3.0), (368, 196, 3.4)] {
                     ctx.fill(Self.star(at: CGPoint(x: x, y: y), radius: r), with: .color(.white.opacity(0.9)))
@@ -362,6 +377,30 @@ struct GardenSky: View {
         .accessibilityHidden(true)
     }
 
+    /// Stars over the whole sky, a shooting star, and a big moon with its light around it.
+    private static func drawNight(_ ctx: GraphicsContext, top: CGFloat) {
+        for k in 0..<70 {
+            let p = CGPoint(x: scatter(k, 61) * Hillside.width, y: lerp(top + 6, 226, scatter(k, 62)))
+            let r = 0.5 + scatter(k, 63) * 0.9
+            ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.35 + 0.55 * Double(scatter(k, 64)))))
+        }
+        for (x, y, r) in [(212.0, 88.0, 4.6), (246, 150, 3.4), (150, 128, 3.0), (376, 92, 3.8), (196, 196, 3.0)] {
+            ctx.fill(star(at: CGPoint(x: x, y: y), radius: r), with: .color(.white.opacity(0.95)))
+        }
+        var trail = Path()
+        trail.move(to: CGPoint(x: 176, y: 158))
+        trail.addLine(to: CGPoint(x: 222, y: 138))
+        ctx.stroke(trail, with: .linearGradient(Gradient(colors: [.white.opacity(0), .white.opacity(0.9)]), startPoint: CGPoint(x: 176, y: 158), endPoint: CGPoint(x: 222, y: 138)),
+                   style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+        let moon = CGPoint(x: 292, y: 166)
+        func disc(_ c: CGPoint, _ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)) }
+        ctx.fill(disc(moon, 120), with: .radialGradient(Gradient(colors: [Color(hex: 0xC9B8FF, opacity: 0.55), Color(hex: 0xC9B8FF, opacity: 0)]), center: moon, startRadius: 26, endRadius: 120))
+        ctx.fill(disc(moon, 30), with: .radialGradient(Gradient(colors: [Color(hex: 0xFFFBEA), Color(hex: 0xFFE9B0)]), center: CGPoint(x: moon.x - 8, y: moon.y - 8), startRadius: 0, endRadius: 46))
+        for (x, y, r) in [(-11.0, -7.0, 5.4), (9, 5, 7.0), (-5, 13, 3.6), (11, -13, 3.0)] {
+            ctx.fill(disc(CGPoint(x: moon.x + x, y: moon.y + y), r), with: .color(Color(hex: 0xE9CF94, opacity: 0.45)))
+        }
+    }
+
     private static func star(at p: CGPoint, radius r: CGFloat) -> Path {
         var path = Path()
         let tips = [CGPoint(x: p.x, y: p.y - r), CGPoint(x: p.x + r, y: p.y), CGPoint(x: p.x, y: p.y + r), CGPoint(x: p.x - r, y: p.y)]
@@ -375,6 +414,7 @@ struct GardenSky: View {
 struct GardenClouds: View {
     /// Seconds since the garden was opened.
     let time: Double
+    var night = false
 
     var body: some View {
         Canvas { ctx, size in
@@ -382,7 +422,7 @@ struct GardenClouds: View {
             let span = Double(Hillside.width) + 110
             for (x, y, scale, speed) in [(150.0, 184.0, 0.8, 2.0), (30, 204, 0.5, 1.3), (330, 178, 0.55, 0.9)] {
                 let left = (x + 90 + speed * time).truncatingRemainder(dividingBy: span) - 90
-                ctx.fill(Self.cloud(CGFloat(left), CGFloat(y), CGFloat(scale)), with: .color(.white.opacity(0.92)))
+                ctx.fill(Self.cloud(CGFloat(left), CGFloat(y), CGFloat(scale)), with: .color(night ? Color(hex: 0x8C7BD0, opacity: 0.35) : .white.opacity(0.92)))
             }
         }
         .accessibilityHidden(true)
@@ -573,6 +613,7 @@ struct GardenPlants: View {
     let time: Double
     /// The butterflies sleep in the evening.
     var butterflies = true
+    var night = false
 
     /// How tall a plant stands at each level, as a share of its size.
     private static let heights: [CGFloat] = [0, 0.34, 0.56, 0.78, 0.92, 1.04]
@@ -582,13 +623,13 @@ struct GardenPlants: View {
     var body: some View {
         Canvas { ctx, size in
             GardenFit(size).apply(to: &ctx)
-            for (band, beds) in garden.bands.enumerated() { Self.draw(ctx, beds, band, time) }
+            for (band, beds) in garden.bands.enumerated() { Self.draw(ctx, beds, band, time, night) }
             if butterflies, garden.flowering > 60 { Self.butterflies(ctx, time) }
         }
         .accessibilityHidden(true)
     }
 
-    private static func draw(_ ctx: GraphicsContext, _ beds: [Garden.Bed], _ band: Int, _ time: Double) {
+    private static func draw(_ ctx: GraphicsContext, _ beds: [Garden.Bed], _ band: Int, _ time: Double, _ night: Bool) {
         let d = Hillside.depth(band)
         var stems = Path(), leaves = Path(), yellow = Path(), orange = Path()
         var heads: [(bud: Path, flower: Path, bloom: Path, hex: UInt32)] = []
@@ -637,10 +678,10 @@ struct GardenPlants: View {
         }
 
         let stemWidth = max(0.7, lerp(7.2, 17, CGFloat(d)) * 0.93 * 0.09)
-        ctx.stroke(stems, with: .color(blend(0x62B06E, 0x3F9455, d)), style: StrokeStyle(lineWidth: stemWidth, lineCap: .round))
-        ctx.fill(leaves, with: .color(blend(0x7CC784, 0x4DAE64, d)))
+        ctx.stroke(stems, with: .color(night ? blend(0x2C6B78, 0x2F8A7C, d) : blend(0x62B06E, 0x3F9455, d)), style: StrokeStyle(lineWidth: stemWidth, lineCap: .round))
+        ctx.fill(leaves, with: .color(night ? blend(0x337B84, 0x3BA08C, d) : blend(0x7CC784, 0x4DAE64, d)))
         // Flowers further up the hill are a little paler.
-        let haze = (1 - d) * 0.16
+        let haze = night ? 0 : (1 - d) * 0.16
         for head in heads {
             ctx.fill(head.bud, with: .color(blend(head.hex, 0xFFFFFF, 0.2 + haze)))
             ctx.fill(head.flower, with: .color(blend(head.hex, 0xFFFFFF, 0.3 + haze)))
@@ -672,6 +713,113 @@ struct GardenPlants: View {
             }
             c.fill(Path(ellipseIn: CGRect(x: -0.7, y: -3, width: 1.4, height: 6)), with: .color(Color(hex: 0x5B4A3A)))
         }
+    }
+}
+
+/// The light of the flowers at night: a soft glow under every one that is open, and the kanji tree in bloom.
+/// It holds still, so the blur is worked out only once.
+struct GardenGlow: View {
+    let garden: Garden
+
+    var body: some View {
+        Canvas { ctx, size in
+            GardenFit(size).apply(to: &ctx)
+            for bed in garden.beds {
+                var light = Path()
+                for plant in bed.plants where plant.level >= 3 {
+                    let r = plant.size * (plant.level == 5 ? 0.62 : 0.46), y = plant.base.y - plant.size * 0.9
+                    light.addEllipse(in: CGRect(x: plant.base.x - r, y: y - r, width: r * 2, height: r * 2))
+                }
+                ctx.fill(light, with: .color(Color(hex: flowerHex(bed.list.color), opacity: 0.6)))
+            }
+            for b in garden.blossoms {
+                ctx.fill(Path(ellipseIn: CGRect(x: b.centre.x - 5, y: b.centre.y - 5, width: 10, height: 10)), with: .color(Color(hex: 0xFF8FC0, opacity: 0.7)))
+            }
+        }
+        .blur(radius: 6)
+        .blendMode(.plusLighter)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Fireflies over the beds at night, each on a slow round of its own, brighter and darker in turn.
+struct Fireflies: View {
+    let time: Double
+
+    var body: some View {
+        Canvas { ctx, size in
+            GardenFit(size).apply(to: &ctx)
+            for k in 0..<26 {
+                let n = Double(k), far = scatter(k, 71)
+                let p = CGPoint(
+                    x: 14 + scatter(k, 72) * (Hillside.width - 28) + 18 * sin(time * 0.17 + n * 1.3) + 6 * sin(time * 0.5 + n),
+                    y: lerp(720, 300, far) + 12 * sin(time * 0.23 + n * 2.1)
+                )
+                let light = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(time * 1.1 + n * 1.9), 2)
+                let r = lerp(9, 5, far)
+                ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)),
+                         with: .radialGradient(Gradient(colors: [Color(hex: 0xFFF3A0, opacity: light), Color(hex: 0xFFE066, opacity: light * 0.35), Color(hex: 0xFFE066, opacity: 0)]),
+                                               center: p, startRadius: 0, endRadius: r))
+            }
+        }
+        .blendMode(.plusLighter)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The onigiri at its place on the path, with a paper lantern at night. It follows the path when it moves.
+struct Walker: View, Animatable {
+    /// How far the day is, 0 to 1.
+    var share: Double
+    let fit: GardenFit
+    var night = false
+
+    nonisolated var animatableData: Double {
+        get { share }
+        set { share = newValue }
+    }
+
+    var body: some View {
+        let (at, size) = Hillside.walk(share)
+        let s = size * fit.scale
+        Onigiri(size: s)
+            .background {
+                if night {
+                    RadialGradient(colors: [Color(hex: 0xFFB84D, opacity: 0.6), .clear], center: .center, startRadius: 0, endRadius: s * 1.5)
+                        .frame(width: s * 3, height: s * 3)
+                        .offset(x: s * 0.45, y: s * 0.1)
+                        .blendMode(.plusLighter)
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if night { Lantern().frame(width: s * 0.42, height: s * 0.72).offset(x: s * 0.34, y: s * 0.06) }
+            }
+            .position(fit.onScreen(at))
+    }
+}
+
+/// A round paper lantern on a short stick.
+private struct Lantern: View {
+    var body: some View {
+        Canvas { ctx, size in
+            ctx.scaleBy(x: size.width / 42, y: size.height / 72)
+            let wood = StrokeStyle(lineWidth: 3.2, lineCap: .round)
+            var stick = Path()
+            stick.move(to: CGPoint(x: -4, y: 34))
+            stick.addLine(to: CGPoint(x: 21, y: 6))
+            stick.addLine(to: CGPoint(x: 21, y: 20))
+            ctx.stroke(stick, with: .color(Color(hex: 0x6B4A2E)), style: wood)
+            let paper = Path(ellipseIn: CGRect(x: 5, y: 22, width: 32, height: 38))
+            ctx.fill(paper, with: .radialGradient(Gradient(colors: [Color(hex: 0xFFF2B8), Color(hex: 0xFF9A3D)]), center: CGPoint(x: 21, y: 42), startRadius: 2, endRadius: 24))
+            for y in [34.0, 41, 48] {
+                var rib = Path()
+                rib.move(to: CGPoint(x: 7, y: y))
+                rib.addQuadCurve(to: CGPoint(x: 35, y: y), control: CGPoint(x: 21, y: y + 4))
+                ctx.stroke(rib, with: .color(Color(hex: 0xC8591B, opacity: 0.5)), lineWidth: 1.4)
+            }
+            for y in [19.0, 58] { ctx.fill(Path(roundedRect: CGRect(x: 13, y: y, width: 16, height: 5), cornerRadius: 2), with: .color(Color(hex: 0x3A2A22))) }
+        }
+        .accessibilityHidden(true)
     }
 }
 

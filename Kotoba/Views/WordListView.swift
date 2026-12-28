@@ -62,7 +62,7 @@ struct WordListView: View {
                     .padding(.bottom, 40)
                     .background(
                         UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
-                            .fill(.white)
+                            .fill(Theme.card)
                     )
                     .padding(.top, -26)
                 }
@@ -79,7 +79,7 @@ struct WordListView: View {
         .background {
             VStack(spacing: 0) {
                 pal.tint
-                Color.white
+                Theme.card
             }
             .ignoresSafeArea()
         }
@@ -233,12 +233,12 @@ struct WordListView: View {
                     } label: {
                         Label("Listen", systemImage: "headphones")
                     }
-                    .buttonStyle(PillButtonStyle(fill: .white, text: pal.deep))
+                    .buttonStyle(PillButtonStyle(fill: Theme.card, text: pal.deep))
                     .padding(.top, 8)
                 }
             }
             Spacer(minLength: 12)
-            SymbolTile(symbol: list.symbol, palette: pal, size: 84, fill: .white.opacity(0.7))
+            SymbolTile(symbol: list.symbol, palette: pal, size: 84, fill: Theme.card.opacity(0.7))
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)

@@ -12,7 +12,7 @@ struct Sticker: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 5)
             .background(Capsule().fill(Theme.sun))
-            .overlay(Capsule().stroke(.white, lineWidth: 2.5))
+            .overlay(Capsule().stroke(Theme.card, lineWidth: 2.5))
             .rotationEffect(.degrees(tilt))
     }
 }
@@ -77,6 +77,8 @@ struct WordPlant: View {
     /// Level A → あ, nil while that way hasn't started.
     let say: Int?
     var size: CGFloat = 24
+    /// The colour of the word's list, so the flower is the one that grows in the garden.
+    var color = "sakura"
 
     var body: some View {
         Canvas { ctx, sz in
@@ -86,6 +88,9 @@ struct WordPlant: View {
             let stem = Color(hex: 0x5E9E6E)
             let leaf = Color(hex: 0x48B26B)
             let soil = Color(hex: 0xB98A5E)
+            let hex = flowerHex(color)
+            // White flowers need an edge on a white card.
+            let edge: Color? = hex == 0xFFFFFF ? Color(0xB9D3B4, dark: 0xFFFFFF) : nil
             let top = max(understand ?? 0, say ?? 0)
             if top == 0 {
                 ctx.fill(Path(ellipseIn: CGRect(x: 8.5, y: 14, width: 7, height: 5.5)), with: .color(soil))
@@ -108,21 +113,24 @@ struct WordPlant: View {
                     var bud = Path()
                     bud.addArc(center: centre, radius: 2.6, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: dir < 0)
                     bud.closeSubpath()
-                    ctx.fill(bud, with: .color(Color(hex: 0xFF8FAB)))
+                    ctx.fill(bud, with: .color(blend(hex, 0xFFFFFF, 0.2)))
+                    if let edge { ctx.stroke(bud, with: .color(edge), lineWidth: 0.7) }
                 }
                 if level >= 4 {
-                    let petal = Color(hex: level == 5 ? 0xFF6F96 : 0xFFA9BF)
+                    let petal = blend(hex, 0xFFFFFF, level == 5 ? 0 : 0.35)
                     let r: CGFloat = level == 5 ? 3.0 : 2.4
                     let reach: CGFloat = level == 5 ? 3.5 : 3.0
                     for degrees in [-60.0, 0, 60] {
                         let a = (dir > 0 ? degrees : 180 - degrees) * .pi / 180
                         let c = CGPoint(x: centre.x + cos(a) * reach, y: centre.y + sin(a) * reach)
-                        ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)), with: .color(petal))
+                        let round = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+                        ctx.fill(round, with: .color(petal))
+                        if let edge { ctx.stroke(round, with: .color(edge), lineWidth: 0.6) }
                     }
                 }
             }
             if top >= 4 {
-                ctx.fill(Path(ellipseIn: CGRect(x: 10, y: 4.5, width: 4, height: 4)), with: .color(Theme.sun))
+                ctx.fill(Path(ellipseIn: CGRect(x: 10, y: 4.5, width: 4, height: 4)), with: .color(hex == 0xFFC21A ? Color(hex: 0xE8702A) : Color(hex: 0xFFC23D)))
             }
         }
         .frame(width: size, height: size)
@@ -152,7 +160,7 @@ struct WordPlant: View {
 
 /// White capsule button on coloured cards.
 struct PillButtonStyle: ButtonStyle {
-    var fill: Color = .white
+    var fill: Color = Theme.card
     var text: Color = Theme.ubeDeep
 
     func makeBody(configuration: Configuration) -> some View {

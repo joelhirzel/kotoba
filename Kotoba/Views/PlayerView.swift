@@ -375,6 +375,16 @@ struct PlayerView: View {
                 .accessibilityLabel("Time to answer")
             }
             toggle("Examples", symbol: "text.bubble", on: player.withExamples) { player.withExamples.toggle() }
+            if !Music.styles.isEmpty {
+                Menu {
+                    Picker("Music", selection: $player.music) {
+                        ForEach([.off] + Music.styles) { Text($0.label).tag($0) }
+                    }
+                } label: {
+                    option("Music", symbol: "music.note", on: player.music != .off)
+                }
+                .accessibilityLabel("Music, \(player.music.label)")
+            }
         }
         // For everything that plays: a timer set for words also stops a story, so it shows there too.
         Menu {

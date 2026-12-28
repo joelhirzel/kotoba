@@ -66,8 +66,9 @@ nonisolated enum Voices {
         return quality + favourite
     }
 
-    /// A file-name-safe key for a piece of Japanese text: its UTF-8 bytes in hex.
-    static func audioKey(_ text: String) -> String {
-        text.utf8.map { String(format: "%02x", $0) }.joined()
+    /// A file-name-safe key for a piece of text: its UTF-8 bytes in hex. English has a mark of its own,
+    /// because a word like "CD" can be written the same in both.
+    static func audioKey(_ text: String, _ lang: SpeechLang = .ja) -> String {
+        (lang == .en ? "en-" : "") + text.utf8.map { String(format: "%02x", $0) }.joined()
     }
 }

@@ -22,6 +22,12 @@ nonisolated final class AudioEngine: @unchecked Sendable {
         engine.connect(node, to: engine.mainMixerNode, format: format)
     }
 
+    /// Something else to play through the same engine, beside the voice.
+    func attach(_ player: AVAudioPlayerNode, format: AVAudioFormat) {
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
+    }
+
     // MARK: Playback
 
     /// False when the engine couldn't start, e.g. while a phone call holds the audio.
@@ -119,7 +125,7 @@ nonisolated final class AudioEngine: @unchecked Sendable {
         }
 
         var result: AVAudioPCMBuffer?
-        if lang == .ja, let url = Bundle.main.url(forResource: Voices.audioKey(clean), withExtension: "mp3") {
+        if let url = Bundle.main.url(forResource: Voices.audioKey(clean, lang), withExtension: "mp3") {
             // Off the main thread: decoding and changing the pace take a moment.
             result = await Task.detached(priority: .userInitiated) {
                 self.readFile(url, rate: fileRate)

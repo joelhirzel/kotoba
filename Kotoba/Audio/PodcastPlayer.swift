@@ -76,6 +76,14 @@ final class PodcastPlayer {
         }
     }
 
+    /// What plays quietly under the words of a list. Never under sentences or episodes: those are for listening closely.
+    var music: Music = .guitar {
+        didSet {
+            UserDefaults.standard.set(music.rawValue, forKey: "podcast.music")
+            if isPlaying { playMusic() }
+        }
+    }
+
     /// An episode slower than it was spoken: 1 is the speakers' own pace.
     var episodeSpeed: Double = 1 {
         didSet { UserDefaults.standard.set(episodeSpeed, forKey: "podcast.episodeSpeed") }
@@ -85,7 +93,8 @@ final class PodcastPlayer {
         didSet { UserDefaults.standard.set(repeats, forKey: "podcast.repeat") }
     }
 
-    private let engine = AudioEngine()
+    private let engine: AudioEngine
+    private let bed: MusicBed
     private var loop: Task<Void, Never>?
     /// Changes with speed, pause, mode and examples, so a word prepared with the old settings isn't used.
     private var settingsStamp = 0
@@ -95,11 +104,14 @@ final class PodcastPlayer {
     private var interrupted = false
 
     init() {
+        engine = AudioEngine()
+        bed = MusicBed(in: engine)
         let d = UserDefaults.standard
         if let m = d.string(forKey: "podcast.mode"), let mode = Mode(rawValue: m) { self.mode = mode }
         if d.object(forKey: "podcast.speed") != nil { speed = d.double(forKey: "podcast.speed") }
         if d.object(forKey: "podcast.gap") != nil { answerGap = d.double(forKey: "podcast.gap") }
         withExamples = d.bool(forKey: "podcast.examples")
+        if let m = d.string(forKey: "podcast.music"), let music = Music(rawValue: m) { self.music = music }
         if d.object(forKey: "podcast.episodeSpeed") != nil { episodeSpeed = min(max(d.double(forKey: "podcast.episodeSpeed"), 0.5), 1) }
         repeats = d.bool(forKey: "podcast.repeat")
         setUpRemoteCommands()
@@ -200,7 +212,10 @@ final class PodcastPlayer {
         idle?.cancel()
         idle = nil
         // The engine was let go while paused, or the output changed: this word starts again.
-        if !engine.isRunning { stopLoop() }
+        if !engine.isRunning {
+            stopLoop()
+            bed.stop()
+        }
         guard engine.start() else {
             // Something else holds the audio (a call, Siri). Stay paused instead of pretending.
             isPlaying = false
@@ -209,6 +224,7 @@ final class PodcastPlayer {
         }
         isPlaying = true
         engine.setVolume(1)
+        playMusic()
         if loop == nil {
             step = .rest
             answerHeard = false
@@ -217,10 +233,16 @@ final class PodcastPlayer {
         updateNowPlaying()
     }
 
-    func pause() {
+    private func playMusic() {
+        bed.play(isDrill ? music : .off)
+    }
+
+    /// The music takes a moment to fade, longer when the sleep timer has run out.
+    func pause(musicFade: Double = 0.4) {
         isPlaying = false
         interrupted = false
         engine.pause()
+        bed.pause(over: musicFade)
         updateNowPlaying()
         // A paused engine keeps running and keeps the app awake. Let it go after a minute.
         idle?.cancel()
@@ -229,6 +251,7 @@ final class PodcastPlayer {
             guard let self, !Task.isCancelled, !self.isPlaying else { return }
             self.stopLoop()
             self.step = .rest
+            self.bed.stop()
             self.engine.shutdown()
         }
     }
@@ -266,6 +289,7 @@ final class PodcastPlayer {
         stopLoop()
         isPlaying = false
         interrupted = false
+        bed.stop()
         engine.shutdown()
         queue = []
         episode = nil
@@ -388,7 +412,7 @@ final class PodcastPlayer {
                 if let end = self.sleepEnd, Date.now >= end {
                     self.sleepEnd = nil
                     self.loop = nil
-                    self.pause()
+                    self.pause(musicFade: 5)
                     return
                 }
                 self.index = (self.index + 1) % self.queue.count

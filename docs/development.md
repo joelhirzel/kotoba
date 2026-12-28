@@ -17,7 +17,7 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 |---|---|
 | `Kotoba/App` | App entry, tabs, navigation |
 | `Kotoba/Model` | Word lists (`Content`), progress and spaced review (`ProgressStore`), the day's session (`Session`), the goal date (`Goal`), filters and orders of All words (`WordBook`) |
-| `Kotoba/Audio` | Voices, tap-to-play (`Speaker`), the podcast loop (`PodcastPlayer`, `AudioEngine`), what can be played (`ListenSources`) |
+| `Kotoba/Audio` | Voices, tap-to-play (`Speaker`), the podcast loop (`PodcastPlayer`, `AudioEngine`), the music under it (`Music`), what can be played (`ListenSources`) |
 | `Kotoba/Design` | Colours, fonts, the onigiri, small components, the garden picture (`GardenScene.swift`) |
 | `Kotoba/Views` | Today with the garden, Today's session, Lists, a list, search, All words, Listen, the player, Settings |
 | `Kotoba/Resources/content.json` | Generated word data, made by `Tools/build_content.py`. Not in the repository |
@@ -31,6 +31,7 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 | `Data/extra_topics.tsv` | The list each extra word that isn't N5 belongs to. Change the topic to move a word |
 | `Data/more_topics.tsv` | The extra topic lists ("More topics") for words that fit no N5 list |
 | `Data/extra_meanings.tsv` | Better English meanings where the extra word list is cut off or misleading |
+| `Data/spoken_english.tsv` | English meanings that are said differently from how they are written |
 | `Data/renamed.tsv` | Old word id → new id, so corrected words keep their progress |
 | `Data/extra_renamed.tsv` | The same for extra words: merges one into the N5 word it repeats in another spelling |
 | `Data/sentence_words.json` | Generated: the words each example sentence uses. Don't edit by hand. `extra_sentence_words.json` is the same with the extra words, and is used when it is there |
@@ -89,9 +90,9 @@ Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words
 
 ## Voices
 
-Without recorded audio the app uses the best Japanese voice installed on the phone. Download Kyoko or O-ren (Enhanced or Premium) in iOS Settings › Accessibility › Read & Speak › Voices › Japanese.
+Without recorded audio the app uses the best Japanese and English voices installed on the phone. Download Kyoko or O-ren (Enhanced or Premium) in iOS Settings › Accessibility › Read & Speak › Voices › Japanese.
 
-Recorded audio replaces the on-device voice for Japanese. For each text the app looks for an MP3 named after the text's UTF-8 bytes in hex (see `Voices.audioKey`) and plays it when it is there. English stays on the phone's voice.
+Recorded audio replaces the on-device voices. For each text the app looks for an MP3 named after the text's UTF-8 bytes in hex (see `Voices.audioKey`) and plays it when it is there. The file of an English meaning has "en-" in front.
 
 - A tap in a list plays the recording at the speaker's own pace.
 - Listen plays it at the chosen speed: 1× is the speaker's own pace, 0.9× is 10% slower at the same pitch (`AudioEngine.stretch`). Sleep mode never goes above 0.85×.
@@ -111,6 +112,18 @@ All 2,715 clips were made on 11 Dec 2026 (75 MB, about 76 minutes of audio).
 
 The readings of the kanji list were added on 12 Dec 2026 and have no clips yet: the on-device voice reads them. The dry run shows what making them would cost (94 files, about 206 credits).
 
+The English meanings that Listen says are made apart too, with the same voice, so one person speaks both languages:
+
+```
+python3 Tools/generate_audio.py --english --dry-run
+python3 Tools/generate_audio.py --english --only "to take (a photo)"   # one meaning, to listen to
+python3 Tools/generate_audio.py --english
+```
+
+The file is named after the meaning as the app shows it, but what is said can differ. The voice leaves out "(polite)", so brackets are turned into plain speech: "good morning, polite" (`spoken_english`). `Data/spoken_english.tsv` holds the meanings that need wording of their own, or a pronunciation between slashes, such as `/wɪnd/`. After changing a line there, run it again: only that meaning is made.
+
+All 1,369 meanings were made on 28 Dec 2026 for about 7,900 credits. A short borrowed word (pizza, notebook) can come out with a Japanese accent: spelling out its pronunciation in that file fixes it.
+
 The lines of the conversations and stories are made apart from the words, each with the voice of its speaker (`Data/episodes/voices.tsv`: Lily, and Taku for the second speaker):
 
 ```
@@ -129,6 +142,18 @@ If a word is read wrongly (the voice picks the reading of a kanji itself):
 2. Run `python3 Tools/build_content.py`, then `python3 Tools/generate_audio.py`. Only the changed text is made.
 
 To make one clip again with the same text, delete its MP3 and run the script. The old clip of a changed text stays in the folder until it is deleted, it is just never played.
+
+## Music
+
+The music under the word drill is one file per style, `music-guitar.m4a` and so on, in `Kotoba/Resources/Audio/` and so not in the repository. A style without a file isn't offered, and without any file the player has no Music button. The four tracks were made with ElevenLabs Music (`eleven_music_v2_5`, 3 minutes, instrumental) on 28 Dec 2026.
+
+`Tools/prepare_music.py` makes a track fit: one level from start to end, the same loudness as the others, and the end blended into the beginning so it repeats without a seam.
+
+```
+.venv/bin/python Tools/prepare_music.py guitar guitar.mp3
+```
+
+A new style is a case in `Music` (`Kotoba/Audio/Music.swift`) and its file. `Music.volume` sets how far the music stays below the voice, `MusicBed` plays it.
 
 ## Checking the rules
 

@@ -19,7 +19,7 @@ Flashcard apps show you a queue that's different every day. Kotoba (*"words"*) u
 - **A small session each day:** 20 words, chosen by what you're about to forget. Keep going whenever you like.
 - **Kind to mistakes:** a missed word comes back sooner, but never loses what it has grown.
 - **814 N5 words in 28 topics:** the most useful ones come first, and 103 kanji have their own list.
-- **Listening:** word drills, short conversations and stories, also with the screen locked.
+- **Listening:** word drills with quiet music, short conversations and stories, also with the screen locked.
 - **A garden:** each word grows from a seed to a flower, on one hillside that greets you every day.
 - **Private:** no account and no server. Your progress stays on your iPhone.
 
@@ -36,7 +36,7 @@ open Kotoba.xcodeproj
 
 Then press Run in Xcode. To use your own iPhone, first choose your team under Signing & Capabilities.
 
-The recorded voices aren't in this repository. Without them, the app uses the iPhone's Japanese voice.
+The recorded voices and the music aren't in this repository. Without them, the app uses the iPhone's own voices.
 
 ## Under the hood
 

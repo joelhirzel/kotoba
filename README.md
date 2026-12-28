@@ -8,7 +8,7 @@
 
 An iPhone app for Japanese beginners, built with SwiftUI.
 
-<img src="docs/today.png" width="240" alt="Today, with the day's session"> <img src="docs/session.png" width="240" alt="A session with the answers covered"> <img src="docs/garden.png" width="240" alt="The garden, with one bed for each topic">
+<img src="docs/today.png" width="200" alt="Today: the garden and the day's words"> <img src="docs/session.png" width="200" alt="A session with the answers covered"> <img src="docs/player.png" width="200" alt="The player, asking a word"> <img src="docs/night.png" width="200" alt="The garden at night, in dark mode">
 
 </div>
 
@@ -20,7 +20,7 @@ Flashcard apps show you a queue that's different every day. Kotoba (*"words"*) u
 - **Kind to mistakes:** a missed word comes back sooner, but never loses what it has grown.
 - **814 N5 words in 28 topics:** the most useful ones come first, and 103 kanji have their own list.
 - **Listening:** word drills with quiet music, short conversations and stories, also with the screen locked.
-- **A garden:** each word grows from a seed to a flower, on one hillside that greets you every day.
+- **A garden:** each word grows from a seed to a flower, on one hillside that greets you every day. In dark mode it's night there.
 - **Private:** no account and no server. Your progress stays on your iPhone.
 
 ## Run it

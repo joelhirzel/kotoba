@@ -18,9 +18,12 @@ for devices in simctl("devices", "available")["devices"].values():
             print(device["udid"])
             sys.exit()
 
-runtimes = [r for r in simctl("runtimes")["runtimes"] if r["isAvailable"] and r["platform"] == "iOS"]
-runtime = max(runtimes, key=lambda r: [int(n) for n in r["version"].split(".")])
-phones = [d for d in runtime["supportedDeviceTypes"] if re.fullmatch(r"iPhone \d+ Pro", d["name"])]
-phone = max(phones, key=lambda d: int(d["name"].split()[1]))
-made = subprocess.run(["xcrun", "simctl", "create", NAME, phone["identifier"], runtime["identifier"]], capture_output=True, check=True, text=True)
+# The newest iOS can be there for a single new phone only, so look for the pair, not for the newest of each.
+pairs = [([int(n) for n in runtime["version"].split(".")], int(phone["name"].split()[1]), phone["identifier"], runtime["identifier"])
+         for runtime in simctl("runtimes")["runtimes"] if runtime["isAvailable"] and runtime["platform"] == "iOS"
+         for phone in runtime["supportedDeviceTypes"] if re.fullmatch(r"iPhone \d+ Pro", phone["name"])]
+if not pairs:
+    sys.exit("No simulator for an iPhone Pro. Add one in Xcode › Settings › Components.")
+_, _, phone, runtime = max(pairs)
+made = subprocess.run(["xcrun", "simctl", "create", NAME, phone, runtime], capture_output=True, check=True, text=True)
 print(made.stdout.strip())

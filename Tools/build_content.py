@@ -26,7 +26,11 @@ Data/episode_words.json     the words of the app each episode uses, written by T
                       Each episode also gets a level, 1 to 3, worked out here (episode_level):
                       from how many different words it uses and how long its lines are
 
+Data/word_ids.txt     every word id the app has had, extra words aside. Written here, only ever added to: progress
+                      is saved per id, so the build stops when one of them is gone
+
 Run from the project folder:  python3 Tools/build_content.py
+    --allow-removed   a word is taken out on purpose, with the progress on it
 """
 import csv
 import hashlib
@@ -38,6 +42,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "Data"
 EXTRA = DATA / "extra"
+IDS = DATA / "word_ids.txt"
 OUT = ROOT / "Kotoba" / "Resources" / "content.json"
 
 # Learning order of the N5 lists, with an SF Symbol and colour each.
@@ -186,7 +191,37 @@ def read_episodes(notes=None):
     return out
 
 
-def build():
+def check_ids(new_ids, renamed, allow_removed):
+    """Stops the build before anything is written when progress would be lost: the app saves it per word id,
+    so an id has to stay, or lead to the word that replaces it (renamed.tsv)."""
+    known = IDS.read_text(encoding="utf-8").splitlines() if IDS.exists() else []
+    known_ids = set(known)
+    before = set(known)
+    if OUT.exists():
+        old = json.loads(OUT.read_text(encoding="utf-8"))
+        before |= {w["id"] for w in old["words"]} | set(old.get("renamed", {}))
+    wrong = [f"{new_id} is not a word in the app" for new_id in renamed.values() if new_id not in new_ids]
+    wrong += [f"{old_id} is still a word in the app" for old_id in renamed if old_id in new_ids]
+    gone = sorted(before - set(new_ids) - set(renamed))
+    if wrong or (gone and not allow_removed):
+        for text in wrong:
+            print("STOPPED: renamed.tsv:", text)
+        if gone and not allow_removed:
+            print(f"STOPPED: {len(gone)} word ids are gone, and the progress on them would be too:")
+            for i in gone[:30]:
+                print("   ", i)
+            print("  A corrected word: add 'old_id<TAB>new_id' to Data/renamed.tsv (extra words: Data/extra/renamed.tsv).")
+            print("  Taken out on purpose: run again with --allow-removed.")
+        print("Nothing was written.")
+        sys.exit(1)
+    kept = [i for i in known if i not in gone]
+    added = [i for i in new_ids if not i.startswith("mm:") and i not in known_ids]
+    if added or kept != known:
+        IDS.write_text("".join(f"{i}\n" for i in kept + added), encoding="utf-8")
+        print(f"{IDS.relative_to(ROOT)}: {len(added)} ids added, {len(known) - len(kept)} taken out. Commit it with the words")
+
+
+def build(allow_removed=False):
     lists_meta = {r[0]: r for r in read_tsv(DATA / "lists.tsv")[1:] if r}
     words = {}  # id -> word dict
     list_words = {lid: [] for lid, _, _ in N5_ORDER}
@@ -462,7 +497,7 @@ def build():
         w = {k: v for k, v in w.items() if v not in (None, [])}
         out_words.append(w)
 
-    new_ids = {w["id"] for w in out_words}
+    new_ids = dict.fromkeys(w["id"] for w in out_words)
 
     # Which words each example sentence uses (Tools/sentence_words.py). A sentence that has changed
     # since that tool ran gets nothing, and "Japanese only" leaves it out until the tool runs again.
@@ -520,20 +555,7 @@ def build():
         if len(kana) > 1:
             problems.append(f"same English for {', '.join(sorted(kana))}: {en}. Say what tells them apart")
 
-    for old_id, new_id in renamed.items():
-        if new_id not in new_ids:
-            problems.append(f"renamed.tsv: {new_id} is not a word in the app")
-        if old_id in new_ids:
-            problems.append(f"renamed.tsv: {old_id} is still a word in the app")
-    if OUT.exists():
-        old_ids = {w["id"] for w in json.loads(OUT.read_text(encoding="utf-8"))["words"]}
-        old_ids |= set(json.loads(OUT.read_text(encoding="utf-8")).get("renamed", {}))
-        gone = sorted(old_ids - new_ids - set(renamed))
-        if gone:
-            print(f"! {len(gone)} word ids disappeared. Progress on them would stop counting.")
-            print("  If they were corrected rather than removed, add 'old_id<TAB>new_id' to Data/renamed.tsv:")
-            for i in gone[:30]:
-                print("   ", i)
+    check_ids(new_ids, renamed, allow_removed)
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     payload = {"lists": lists, "words": out_words}
@@ -584,5 +606,4 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
-    sys.exit(0)
+    build(allow_removed="--allow-removed" in sys.argv[1:])

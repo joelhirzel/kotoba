@@ -5,6 +5,8 @@
 #   Tools/checks/run.sh learner    also a learner doing the session for 120 days, used four ways (a few minutes)
 #   Tools/checks/run.sh learner 365   the same for a year
 #
+# Exit code 0 only when nothing was found.
+#
 # Nothing here touches the app's data: every run has a folder of its own under the temp folder.
 set -e
 root=${0:A:h:h:h}
@@ -29,13 +31,19 @@ tail -1 out.txt
 
 build learner
 cd $work/learner
+runs=()
 for use in daily more weekend break; do
   for memory in curve half; do
     (TZ=UTC CFFIXED_USER_HOME=$work/learner/home_${use}_$memory ./run $use ${2:-120} 1 $memory > ${use}_$memory.txt 2>&1) &
+    runs+=($!)
   done
 done
-wait
+for run in $runs; do
+  wait $run || code=1
+done
 for out in *.txt; do
   print "${out:r}: $(grep -o 'Swipes a day.*' $out) · $(tail -1 $out)"
 done
 print "Tables day by day: $work/learner"
+(( code == 0 )) || print "THE LEARNER FOUND PROBLEMS"
+exit $code

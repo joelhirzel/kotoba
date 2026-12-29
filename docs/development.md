@@ -39,12 +39,14 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 | `Data/more_topics.tsv` | The extra topic lists ("More topics") for words that fit no N5 list |
 | `Data/spoken_english.tsv` | English meanings that are said differently from how they are written |
 | `Data/renamed.tsv` | Old word id → new id, so corrected words keep their progress |
+| `Data/word_ids.txt` | Generated: every word id the app has had. The build stops when one is gone |
 | `Data/sentence_words.json` | Generated: the words each example sentence uses. Don't edit by hand |
 | `Data/episodes/` | Longer listening conversations and stories, one file each (`01_breakfast.tsv` to `06_study.tsv`). Header lines for title, kana, symbol, colour and the speakers with their voice, then a line each: who speaks, the text for the voice, kana, English. `voices.tsv` gives the ElevenLabs voice of each voice name |
 | `Data/episode_words.json` | Generated: the words each episode uses. Don't edit by hand |
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
 | `Tools/sentence_words.py` | Works out `Data/sentence_words.json` and `Data/episode_words.json`, then runs the build |
-| `Tools/checks/` | Checks of Today's session on the app's own rules, and a learner simulated over 120 days. See "Checking the rules" |
+| `Tools/check.sh` | Runs every check: word data, rules, learner, app build |
+| `Tools/checks/` | Checks of Today's session on the app's own rules, and a learner simulated over 120 days. See "The rules and the learner" |
 
 ## Changing words
 
@@ -100,7 +102,7 @@ Each file becomes a list of its own. To sort the words into topics instead, add 
 
 - Progress lives on the iPhone in `progress.json`. Installing a new build from Xcode keeps it. Deleting the app deletes it.
 - Progress is saved per word id (`kana|kanji`). Fixing an English meaning or an example sentence, adding lists or changing the design keeps it.
-- When a word's kana or kanji changes, its id changes. The build script then warns that the id disappeared: add `old_id<TAB>new_id` to `Data/renamed.tsv` and the app moves the progress over at launch. Keep those lines for good.
+- When a word's kana or kanji changes, its id changes. The build script then stops and names the id: add `old_id<TAB>new_id` to `Data/renamed.tsv` and the app moves the progress over at launch. Keep those lines for good. To take a word out on purpose, with the progress on it, run the script with `--allow-removed`.
 - A kanji of the kanji list has the id `kanji:` plus the character, so its readings, meaning and example words can be changed freely. Removing a kanji from `Data/kanji_n5.tsv` drops its progress.
 - `progress.json` holds two maps of word id → level and due date: `words` for あ → A and `say` for A → あ. Files from before the two ways were told apart (version 1) only have `words`. They load as they are, with A → あ not started.
 - Version 3 keeps the plant and changes the wait: each side also has `wait` (days between two reviews), `recovering` (missed at its last review), `reviewed` and `recent` (its last three answers). In older files a miss took a plant back to seed. When one is read, the answers in `days` give each side back the furthest it had grown, with half of the wait that belongs to it. Dates stay. The old file is kept in Backups as "before the new learning rules", and an old backup is brought up to date the same way.
@@ -178,7 +180,15 @@ The music under the word drill is one file per style, `music-guitar.m4a` and so 
 
 A new style is a case in `Music` (`Kotoba/Audio/Music.swift`) and its file. `Music.volume` sets how far the music stays below the voice, `MusicBed` plays it.
 
-## Checking the rules
+## Checks
+
+```bash
+Tools/check.sh
+```
+
+runs all of them and takes about two minutes: the word data builds and no word id is gone, the rules and the simulated learner below, and the app builds with that word data in it. GitHub runs the same for every pull request and every push to `main` (`.github/workflows/checks.yml`).
+
+### The rules and the learner
 
 `Tools/checks/run.sh` compiles the app's model files (`Kotoba/Model`) into small command-line programs and runs them in a temp folder, away from the app's data.
 
@@ -193,7 +203,7 @@ Tools/checks/run.sh learner
 ```
 
 - Also a learner who does the session for 120 days, used four ways (every day, with "Keep going" once a day, with weekends off, with a week's break), each with two kinds of memory. `Tools/checks/run.sh learner 365` does the same for a year.
-- Every day it checks that no day has more than 20 words, that due words come before new ones, that no plant shrinks and that a miss leaves the other side alone. It prints the swipes a day.
+- Every day it checks that no day has more than 20 words, that due words come before new ones, that no plant shrinks and that a miss leaves the other side alone. It prints the swipes a day, and fails when it finds a problem.
 - How the learner remembers and forgets is an assumption, set in `Tools/checks/learner/main.swift`. The numbers show how the load develops, not what a real day will be.
 
 ## Sources

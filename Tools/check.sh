@@ -1,10 +1,13 @@
 #!/bin/zsh
-# Every check there is, one after the other. Run it before a commit: GitHub runs the same.
+# Every check there is, one after the other. Run it before a commit.
 #
 #   Tools/check.sh          about two minutes. Exit code 0 only when everything passed
+#   Tools/check.sh rules    without building the app. Runs on Linux too, where GitHub does it for every pull request
+#   Tools/check.sh app      without the rules
 #
 # The full output of each step is in build/check/.
 cd ${0:A:h:h}
+[[ $1 == (|rules|app) ]] || { print "Tools/check.sh [rules|app]"; exit 2 }
 logs=build/check
 mkdir -p $logs
 failed=()
@@ -36,8 +39,9 @@ app() {
 step "word data" word_data
 # The other steps read the word data. Without it they would check an old copy.
 (( $#failed )) && { print "\nFAILED: $failed. The rest was not checked"; exit 1 }
-step "rules and learner" Tools/checks/run.sh learner
-step "app" app
+[[ $1 == app ]] || step "rules and learner" Tools/checks/run.sh learner
+[[ $1 == rules ]] || step "app" app
 
 (( $#failed )) && { print "\nFAILED: ${(j:, :)failed}"; exit 1 }
+[[ -z $1 ]] || { print "\nPassed, but this was only a part of the checks"; exit 0 }
 print "\nALL CHECKS PASSED"

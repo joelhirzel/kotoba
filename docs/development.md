@@ -189,7 +189,12 @@ A new style is a case in `Music` (`Kotoba/Audio/Music.swift`) and its file. `Mus
 Tools/check.sh
 ```
 
-runs all of them and takes about two minutes: the word data builds and no word id is gone, the rules and the simulated learner below, and the app builds with that word data in it. GitHub runs the same for every pull request and every push to `main` (`.github/workflows/checks.yml`).
+runs all of them and takes about two minutes: the word data builds and no word id is gone, the rules and the simulated learner below, and the app builds with that word data in it.
+
+GitHub does this for every pull request and every push to `main` (`.github/workflows/checks.yml`), in two halves:
+
+- **checks**, required for a merge: `Tools/check.sh rules` on Linux. The word data, the rules and the learner need no Mac.
+- **app**, not required: `Tools/check.sh app` on one of GitHub's Macs. Often none is free, and then it is cancelled after a while. That is why the whole of `Tools/check.sh`, and `Tools/ui.sh` for what can be seen, run on the maintainer's Mac before a merge.
 
 ### Using the app
 
@@ -205,7 +210,7 @@ taps and swipes through the app in a simulator of its own, "Kotoba checks", and 
 
 ### The rules and the learner
 
-`Tools/checks/run.sh` compiles the app's model files (`Kotoba/Model`) into small command-line programs and runs them in a temp folder, away from the app's data.
+`Tools/checks/run.sh` compiles the app's model files (`Kotoba/Model`) into small command-line programs and runs them in a temp folder, away from the app's data, on a Mac or on Linux.
 
 ```bash
 Tools/checks/run.sh

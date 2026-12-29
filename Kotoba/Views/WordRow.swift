@@ -72,9 +72,9 @@ extension Way {
 /// One pass through a list: what has been peeked at and marked. Nothing in here is saved.
 @Observable
 final class Pass {
-    /// True in Today's session, where the first answer for a word counts for its plant. Everywhere else
-    /// swipes are practice.
-    let session: Bool
+    /// True in Today's session, where the first answer for a word counts for its plant. Everywhere else,
+    /// and on the session's last page, swipes are practice.
+    var session: Bool
 
     init(session: Bool = false) {
         self.session = session

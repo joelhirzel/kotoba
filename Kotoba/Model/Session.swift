@@ -2,12 +2,15 @@ import Foundation
 import Observation
 
 /// About ten of today's words, on one page. Reviews are asked the one way they need, new words both ways.
+/// The last page has all of them together.
 struct SessionChunk: Codable, Identifiable, Hashable {
     enum Kind: String, Codable {
         /// Words with a side that is due.
         case review
         /// Words met for the first time today.
         case fresh
+        /// Every word of the chunks before it once more, when there was more than one.
+        case all
     }
 
     let id: String
@@ -17,7 +20,7 @@ struct SessionChunk: Codable, Identifiable, Hashable {
     /// The way it is asked first.
     let first: Way
 
-    var ways: [Way] { kind == .review ? [first] : [first, first == .understand ? .say : .understand] }
+    var ways: [Way] { kind != .fresh ? [first] : [first, first == .understand ? .say : .understand] }
 }
 
 /// One chunk asked one way.
@@ -58,6 +61,9 @@ private struct SessionFile: Codable {
 /// A review is asked one way. Whoever misses words goes over just those, in their places, with the
 /// others left open. New words are learned as a whole chunk, both ways, in a new order after each miss.
 /// Only a side's first answer of the day counts for its plant (`ProgressStore.mark`).
+///
+/// In the end all words of the day come once more on one page. Right after its own chunk a word is still
+/// fresh in mind; with the others in between it has to be remembered. A miss there brings it back tomorrow.
 ///
 /// What is kept here is only today's plan and how far it got, so the session can be left and picked
 /// up again. It is made again every morning from the progress file, which stays the one record.
@@ -122,7 +128,7 @@ final class Session {
     var isDone: Bool { !chunks.isEmpty && next == nil }
 
     /// Every word of today, in the order of the chunks.
-    var ids: [String] { chunks.flatMap(\.ids) }
+    var ids: [String] { chunks.filter { $0.kind != .all }.flatMap(\.ids) }
 
     /// How much of today is done, 0 to 1.
     var share: Double { rounds.isEmpty ? 0 : Double(doneRounds) / Double(rounds.count) }
@@ -137,6 +143,13 @@ final class Session {
 
     /// The words of a chunk that are asked: all but the new ones he knew at first sight.
     func asked(in chunk: SessionChunk) -> [String] { chunk.ids.filter { !known.contains($0) } }
+
+    /// The way a word is asked on a page. On the last page that is the way it was asked today, and for
+    /// a new word A → あ, the harder one.
+    func way(of id: String, in round: SessionRound) -> Way {
+        guard round.chunk.kind == .all, let own = chunks.first(where: { $0.kind != .all && $0.ids.contains(id) }) else { return round.way }
+        return own.ways.last ?? round.way
+    }
 
     // MARK: Planning
 
@@ -157,6 +170,7 @@ final class Session {
             let metToday = progress.startedIDs.filter { progress.isNewToday($0) }.count
             addFresh(min(words - picked.count, Self.freshLimit(words) - metToday), content, progress, goal)
         }
+        addAll(since: 0, content)
         planned = chunks.count
         save()
     }
@@ -165,7 +179,7 @@ final class Session {
     /// the coming days that are far enough along. Returns how many there were.
     @discardableResult
     func addMore(content: Content, progress: ProgressStore, goal: Goal?) -> Int {
-        let before = ids.count
+        let before = ids.count, pages = chunks.count
         let due = Self.mostUrgent(progress.dueIDs.subtracting(ids), Self.size, day: day, progress)
         addReviews(due, content, progress) { progress.dueWay($0) }
         addFresh(min(Self.size - due.count, Self.freshLimit(Self.usualDay)), content, progress, goal)
@@ -175,6 +189,7 @@ final class Session {
             let soonest = progress.early.filter { !planned.contains($0.key) }.sorted { ($0.value, $0.key) < ($1.value, $1.key) }
             addReviews(soonest.prefix(room).map(\.key), content, progress) { progress.earlyWay($0) }
         }
+        addAll(since: pages, content)
         save()
         return ids.count - before
     }
@@ -216,6 +231,13 @@ final class Session {
         let n5 = goal?.scope == .n5 ? Set(content.n5Path) : []
         let first = new.filter(n5.contains)
         add(.fresh, Array((first.isEmpty ? new : first).prefix(count)), .understand)
+    }
+
+    /// The page with everything together. A single chunk was only just gone through: it gets none.
+    private func addAll(since start: Int, _ content: Content) {
+        let own = chunks[start...]
+        guard own.count > 1 else { return }
+        chunks.append(SessionChunk(id: "all-\(chunks(.all).count + 1)", kind: .all, ids: content.inListOrder(Set(own.flatMap(\.ids))), first: .say))
     }
 
     private func add(_ kind: SessionChunk.Kind, _ ids: [String], _ first: Way) {

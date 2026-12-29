@@ -26,14 +26,18 @@ Every screen and rule in detail. For a short introduction see the [README](../RE
 
 ### The session
 
-- One page of up to ten words after the other, in the order of the lists. Words and kanji have pages of their own. The line at the top has a piece for each page, and a tap on one opens it.
+- One page of up to ten words after the other, in the order of the lists, and in the end all of them together. Words and kanji have pages of their own. The line at the top has a piece for each page, and a tap on one opens it.
 - Swipe right if you knew the word, left if you missed it. Tap a cover to peek first. A swipe the other way changes the answer, the same way again takes it back.
 - **Reviews** are asked one way:
   - The side that is due. With both sides due it is A → あ, the harder one, and knowing that settles both.
   - When A → あ was missed the last time, あ → A comes first the next day, and A → あ after it.
   - After a miss, "Again" covers only the missed words, in their places. "Next" moves on at any time.
 - **New words** are shown open first. A swipe to the right there says "I know this one": it becomes a bud on both sides, comes back in a week and isn't asked today. The others are asked as a whole group, both ways, in a new order after each miss.
-- Only the first answer of the day counts. Going over a word again never changes its plant or its date.
+- **All together** is the last page: every word of the day once more, in a new order. Right after its own page a word is still fresh in mind, here it has to be remembered.
+  - Each word is asked the way it was asked that day, a new word A → あ. "Again" covers only the missed words.
+  - A word missed here comes back tomorrow, also when it was known on its own page. Its plant stays as it is.
+  - A day with a single page has none. "Keep going" ends with one for the words it added.
+- Only the first answer of the day counts for the plant.
 - The session can be left and continued.
 
 ### When a word comes back
@@ -46,7 +50,7 @@ Every screen and rule in detail. For a short introduction see the [README](../RE
 | Missed twice in a row | stays | tomorrow, and then after a week at most |
 
 - A word known early earns only its share: half of the wait must be over for the plant to grow.
-- A miss in a list brings the word back tomorrow. Nothing else changes.
+- A miss in a list, or on the last page of the session, brings the word back tomorrow. Nothing else changes.
 - The rules are `WordProgress.grade`, `ProgressStore.mark` and `Session.prepare`.
 
 ### In a list

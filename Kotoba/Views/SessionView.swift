@@ -5,8 +5,9 @@ import SwiftUI
 /// Reviews: every word is asked once, in the order of the lists. "Again" covers only the missed ones,
 /// in their places, until all are known or he moves on. New words are shown open first, then asked both
 /// ways as a whole chunk, in a new order after each miss. The first answer of the day counts for the
-/// plant, everything after it is practice (`ProgressStore.mark`). Nothing is locked: the line at the top
-/// has a piece for each page, and a tap opens it.
+/// plant, everything after it is practice (`ProgressStore.mark`). The last page has all words of the day
+/// together, in a new order. Nothing is locked: the line at the top has a piece for each page, and a tap
+/// opens it.
 struct SessionView: View {
     @Environment(Content.self) private var content
     @Environment(ProgressStore.self) private var progress
@@ -91,7 +92,7 @@ struct SessionView: View {
     // MARK: Rounds
 
     /// Opens a round with every word covered, in list order. New words come in a new order once they
-    /// were answered this way today.
+    /// were answered this way today, and so does the last page.
     private func activate(_ round: SessionRound?) {
         noted = false
         retrying = false
@@ -105,10 +106,16 @@ struct SessionView: View {
         }
         let ids = session.asked(in: round.chunk)
         let fresh = round.chunk.kind == .fresh
+        pass.session = round.chunk.kind != .all
         reading = fresh && round.isFirst && session.end(of: round) == nil && !ids.contains { progress.isStarted($0) }
         if reading {
             order = round.chunk.ids
             pass.revealAll(order)
+        } else if round.chunk.kind == .all {
+            // Kanji rows have other columns, so they stay together below the words.
+            let kanji = ids.filter { content.wordsByID[$0]?.isKanji == true }
+            let words = ids.filter { !kanji.contains($0) }
+            order = Session.mixed(words, after: words) + Session.mixed(kanji, after: kanji)
         } else {
             order = fresh && (!round.isFirst || ids.contains { progress.wasAnsweredToday($0, round.way) }) ? Session.mixed(ids, after: order) : ids
             teachSwipe()
@@ -130,13 +137,13 @@ struct SessionView: View {
         }
     }
 
-    /// Another go. Reviews: only the missed words, in their places. New words: all of them, in a new order.
+    /// Another go. New words: all of them, in a new order. Otherwise only the missed words, in their places.
     private func again() {
         guard let round = active else { return }
         noted = false
         goes += 1
         withAnimation(.snappy(duration: 0.3)) {
-            if round.chunk.kind == .review {
+            if round.chunk.kind != .fresh {
                 retrying = true
                 pass.cover(order.filter { pass.marks[$0] == false })
             } else {
@@ -183,7 +190,8 @@ struct SessionView: View {
     }
 
     private func title(_ round: SessionRound) -> String {
-        reading ? "New" : round.way.label(kanji: isKanji(round.chunk))
+        if reading { return "New" }
+        return round.chunk.kind == .all ? "All together" : round.way.label(kanji: isKanji(round.chunk))
     }
 
     // MARK: The line at the top
@@ -207,13 +215,21 @@ struct SessionView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(round.chunk.kind == .fresh ? "New words" : "Review"), \(round.way.spoken)")
+                .accessibilityLabel(spoken(round))
                 .accessibilityValue(session.end(of: round) == nil ? "to do" : (session.end(of: round) == .clean ? "done" : "left with misses"))
                 .accessibilityAddTraits(round == active ? .isSelected : [])
             }
         }
         .padding(.horizontal, 20)
         .animation(.snappy(duration: 0.25), value: pass.marks)
+    }
+
+    private func spoken(_ round: SessionRound) -> String {
+        switch round.chunk.kind {
+        case .fresh: "New words, \(round.way.spoken)"
+        case .review: "Review, \(round.way.spoken)"
+        case .all: "All together"
+        }
     }
 
     private func filled(_ round: SessionRound) -> CGFloat {
@@ -226,25 +242,32 @@ struct SessionView: View {
 
     private func page(_ round: SessionRound) -> some View {
         let words = content.words(order)
-        return ScrollView {
-            VStack(spacing: 0) {
-                ForEach(Array(words.enumerated()), id: \.element.id) { i, word in
-                    row(word, round)
-                    if i < words.count - 1 { RowDivider() }
+        return ScrollViewReader { page in
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(words.enumerated()), id: \.element.id) { i, word in
+                        row(word, round).id(word.id)
+                        if i < words.count - 1 { RowDivider() }
+                    }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.card))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.card))
-            .padding(.horizontal, 12)
-            .padding(.bottom, 12)
+            .scrollBounceBehavior(.basedOnSize)
+            // The last page is longer than the screen: go to the first word that is asked again.
+            .onChange(of: goes) {
+                guard retrying, let first = order.first(where: { !pass.isOpen($0) }) else { return }
+                withAnimation(.snappy(duration: 0.3)) { page.scrollTo(first, anchor: .center) }
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .id(round.id)
         .safeAreaInset(edge: .bottom) { buttons }
     }
 
     private func row(_ word: Word, _ round: SessionRound) -> some View {
-        WordRow(word: word, palette: .cover, way: round.way, pass: pass,
+        WordRow(word: word, palette: .cover, way: session.way(of: word.id, in: round), pass: pass,
                 quiet: retrying && !noted && pass.marks[word.id] == true,
                 showsSwipe: !reading && lesson == word.id,
                 ticked: reading && session.known.contains(word.id),

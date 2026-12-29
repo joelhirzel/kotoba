@@ -133,7 +133,7 @@ for day in 0..<days {
         // How well a word is known on a second look the same day.
         var warm: [String: Double] = [:]
         var askedKnown = false
-        func ask(_ id: String, _ way: Way, fresh: Bool) -> Bool {
+        func ask(_ id: String, _ way: Way, fresh: Bool, counts: Bool) -> Bool {
             swipes += 1
             if id == wellKnown { askedKnown = true }
             let key = id + way.rawValue
@@ -149,7 +149,7 @@ for day in 0..<days {
             if let p = warm[key] {
                 let knew = chance(p)
                 warm[key] = min(1 - (1 - p) * 0.55, 0.99)
-                store.mark(id, knew: knew, way: way, session: true)
+                store.mark(id, knew: knew, way: way, session: counts)
                 return knew
             }
             if memory[id] == nil { meet(id, day) }
@@ -181,7 +181,7 @@ for day in 0..<days {
                 var left = round.chunk.ids, goes = 0
                 while !left.isEmpty, goes < 12 {
                     goes += 1
-                    let missed = left.filter { !ask($0, round.way, fresh: fresh) }
+                    let missed = left.filter { !ask($0, session.way(of: $0, in: round), fresh: fresh, counts: round.chunk.kind != .all) }
                     left = missed.isEmpty ? [] : (fresh ? round.chunk.ids.shuffled(using: &random) : missed)
                 }
                 session.finish(round, left.isEmpty ? .clean : .left)

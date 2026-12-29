@@ -14,7 +14,9 @@ concurrency:
 
 jobs:
   checks:
-    runs-on: xcode-27
+    # Xcode 26, for the app runs from iOS 26.1 on. Macs with Xcode 27 are scarce: a check that waits for one
+    # can block every merge. The nightly run builds with Xcode 27 (ui.yml).
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -46,6 +46,8 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
 | `Tools/sentence_words.py` | Works out `Data/sentence_words.json` and `Data/episode_words.json`, then runs the build |
 | `Tools/check.sh` | Runs every check: word data, rules, learner, app build |
+| `Tools/ui.sh`, `KotobaUITests/` | Uses the app in a simulator: a whole session, lists, search, Listen, reset, and a picture of every page |
+| `Tools/ui/` | What `Tools/ui.sh` needs, and `state.py`, which puts the app into a known state to look at it |
 | `Tools/checks/` | Checks of Today's session on the app's own rules, and a learner simulated over 120 days. See "The rules and the learner" |
 
 ## Changing words
@@ -187,6 +189,18 @@ Tools/check.sh
 ```
 
 runs all of them and takes about two minutes: the word data builds and no word id is gone, the rules and the simulated learner below, and the app builds with that word data in it. GitHub runs the same for every pull request and every push to `main` (`.github/workflows/checks.yml`).
+
+### Using the app
+
+```bash
+Tools/ui.sh
+```
+
+taps and swipes through the app in a simulator of its own, "Kotoba checks", and checks both the screen and what was saved. It takes about five minutes. The pictures of every page, in light and dark, are in `build/check/screens`.
+
+- Each test starts the app in a throwaway folder with progress made for it (`KOTOBA_HOME`, debug builds only), so it never touches saved progress.
+- Settings are given at the start, such as ten words a day, and nothing is remembered between tests.
+- `python3 Tools/ui/state.py prepare weeks` puts the same simulator into a known state to look around by hand, and `state.py saved` shows what changed. How an agent does that is in `.claude/skills/verify/`.
 
 ### The rules and the learner
 

@@ -4,18 +4,23 @@ import SwiftUI
 struct KotobaApp: App {
     @State private var content: Content
     @State private var progress: ProgressStore
-    @State private var session = Session()
+    @State private var session: Session
     @State private var player: PodcastPlayer
     @State private var speaker: Speaker
     @State private var router = Router()
     @AppStorage(Appearance.key) private var appearance = Appearance.automatic
 
     init() {
+        #if DEBUG
+        // The UI tests start the app in a folder of their own, with progress made for the test.
+        if let home = ProcessInfo.processInfo.environment["KOTOBA_HOME"] { setenv("CFFIXED_USER_HOME", home, 1) }
+        #endif
         let content = Content()
         let progress = ProgressStore()
         progress.adopt(knownIDs: Set(content.wordsByID.keys), renamed: content.renamed)
         _content = State(initialValue: content)
         _progress = State(initialValue: progress)
+        _session = State(initialValue: Session())
         let player = PodcastPlayer()
         let speaker = Speaker()
         // A word said from a list never talks over the podcast.

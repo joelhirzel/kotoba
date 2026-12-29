@@ -48,6 +48,7 @@ Every screen and rule in detail. For a short introduction see the [README](../RE
 | Known, though overdue | one level up | a little later than that |
 | Missed | stays | tomorrow, and then after half of its last wait, a month at most |
 | Missed twice in a row | stays | tomorrow, and then after a week at most |
+| Known for the first time after a miss | stays | after the wait that the miss left |
 
 - A word known early earns only its share: half of the wait must be over for the plant to grow.
 - A miss in a list, or on the last page of the session, brings the word back tomorrow. Nothing else changes.

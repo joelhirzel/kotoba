@@ -37,7 +37,12 @@ final class SessionTests: AppTest {
         seeTitle("All together")
         XCTAssertEqual(Set(rows), Set(due + new), "every word of the day once more")
         photo("session-all-together")
-        for id in rows { swipe(id, knew: true) }
+        let order = rows, slipped = order[5]
+        for id in order { swipe(id, knew: id != slipped) }
+        tap("Again")
+        wait("only the missed word is covered again") { order.filter(isCovered) == [slipped] }
+        XCTAssertEqual(rows, order, "and every word keeps its place")
+        swipe(slipped, knew: true)
         tap("Next")
         see("よくできました")
         photo("session-done")
@@ -45,7 +50,8 @@ final class SessionTests: AppTest {
         XCTAssert(app.buttons["Keep going"].waitForExistence(timeout: 10))
 
         quit()
-        for id in due where id != missed {
+        XCTAssertEqual(saved(slipped, .say)?.due, 1, "missed on the last page: back tomorrow")
+        for id in due where id != missed && id != slipped {
             for way in [Way.understand, .say] {
                 let now = try XCTUnwrap(saved(id, way))
                 XCTAssertEqual([now.level, now.wait, now.due], [3, 20, 20], "known: a level up, back after two and a half times the wait (\(id), \(way))")

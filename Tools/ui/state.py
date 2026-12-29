@@ -61,18 +61,20 @@ def side(level, due, recovering=False):
 
 
 def words(state):
+    """Word id → its two sides, あ → A and A → あ."""
     lists = {l["id"]: l["words"] for l in content()["lists"]}
     if state == "day":
-        return {w: side(2, 0) for w in lists["greetings"][:8]}
+        return {w: (side(2, 0),) * 2 for w in lists["greetings"][:8]}
     if state == "weeks":
         out = {}
         for n, name in enumerate(["greetings", "people", "family", "numbers", "time", "food", "verbs_daily", "home", "kanji_n5"]):
             for i, w in enumerate(lists[name][:24 - n]):
-                out[w] = side(max(5 - n // 2 - i // 8, 0), 0 if i % 6 == 0 else 2 + i % 5)
+                out[w] = (side(max(5 - n // 2 - i // 8, 0), 0 if i % 6 == 0 else 2 + i % 5),) * 2
         return out
     if state == "behind":
         late = (lists["greetings"] + lists["people"] + lists["food"])[:60]
-        return {w: side(i % 5, -(i % 9), recovering=i % 7 == 0) for i, w in enumerate(late)}
+        # A → あ missed the last time, so that side came due a day after the other.
+        return {w: (side(i % 5, -(i % 9) - 1), side(i % 5, -(i % 9), recovering=i % 7 == 0)) for i, w in enumerate(late)}
     return {}
 
 
@@ -96,16 +98,19 @@ def prepare(state, build):
     # A fresh install: nothing is left from the last time, settings included.
     run("xcrun", "simctl", "uninstall", udid, APP)
     simctl("install", udid, str(OUT / "DerivedData/Build/Products/Debug-iphonesimulator/Kotoba.app"))
-    track = words(state)
+    # The simulator keeps the settings of an app that is gone.
+    run("xcrun", "simctl", "spawn", udid, "defaults", "delete", APP)
+    start = words(state)
+    tracks = {"words": {w: s[0] for w, s in start.items()}, "say": {w: s[1] for w, s in start.items()}}
     folder = support(udid)
     folder.mkdir(parents=True, exist_ok=True)
-    if track:
-        text = json.dumps({"version": 3, "words": track, "say": track, "days": {}}, ensure_ascii=False)
+    if start:
+        text = json.dumps({"version": 3, **tracks, "days": {}}, ensure_ascii=False)
         (folder / "progress.json").write_text(text, encoding="utf-8")
         simctl("spawn", udid, "defaults", "write", APP, "swipe.shown", "-bool", "YES")
     if state == "day":
         simctl("spawn", udid, "defaults", "write", APP, "day.words", "-int", "10")
-    START.write_text(json.dumps({"state": state, "words": track}, ensure_ascii=False), encoding="utf-8")
+    START.write_text(json.dumps({"state": state, **tracks}, ensure_ascii=False), encoding="utf-8")
     print(f"Ready: {STATES[state]}\nSimulator: Kotoba checks, {udid}\nApp: {APP}\nSaved progress: {folder / 'progress.json'}")
 
 
@@ -120,18 +125,18 @@ def describe(p):
 def saved(find):
     file = support(device()) / "progress.json"
     now = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {"words": {}, "say": {}}
-    before = json.loads(START.read_text(encoding="utf-8"))["words"] if START.exists() else {}
+    before = json.loads(START.read_text(encoding="utf-8")) if START.exists() else {"words": {}, "say": {}}
     names = {w["id"]: w for w in content()["words"]}
-    ids = [w for w in names if w in now["words"] or w in now["say"] or w in before]
+    ids = [w for w in names if any(w in side for side in (now["words"], now["say"], before["words"]))]
     if find:
         ids = [w for w in names if find in (names[w]["kana"], names[w].get("kanji")) or find.lower() in names[w]["en"].lower()]
     else:
-        ids = [w for w in ids if describe(now["words"].get(w)) != describe(before.get(w)) or describe(now["say"].get(w)) != describe(before.get(w))]
+        ids = [w for w in ids if any(describe(now[t].get(w)) != describe(before[t].get(w)) for t in ("words", "say"))]
     print(f"{len(now['words'])} words started, {len(ids)} " + ("found" if find else "different from the prepared state"))
     for w in ids[:40]:
         print(f"{w}  ({names[w]['en']})")
         for name, track in (("あ → A", "words"), ("A → あ", "say")):
-            print(f"    {name}  {describe(before.get(w))}  ⇒  {describe(now[track].get(w))}")
+            print(f"    {name}  {describe(before[track].get(w))}  ⇒  {describe(now[track].get(w))}")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,11 @@ final class ListenTests: AppTest {
         tap("Today")
         XCTAssert(app.buttons["Play"].waitForExistence(timeout: 5), "the bar is there on every tab")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Breakfast'")).firstMatch.tap()
-        see("Sleep timer")
+        for minutes in [15, 30, 60] {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sleep timer'")).firstMatch.tap()
+            tap("\(minutes) minutes")
+            see("Sleep timer, \(minutes) min")
+        }
         photo("player")
         tap("More")
         tap("Stop and close")

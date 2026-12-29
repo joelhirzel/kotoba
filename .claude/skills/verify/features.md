@@ -10,8 +10,8 @@ How to get to each feature, what proves it, and what is easy to get wrong. How i
 
 ## The session
 
-- **There:** Today › Start. `day` has four pages: eight reviews (A → あ), two new words both ways, and "All together".
-- **Proof:** saved, after each answer. Known: a level up on both sides, wait 8 becomes 20. Missed: same level, due in 1 day, on the side that was asked.
+- **There:** Today › Start. `day` has four pages: eight reviews (A → あ), two new words both ways, and "All together". In `behind` some words were missed A → あ last time: those are asked あ → A first.
+- **Proof:** saved, after each answer. Known: a level up on both sides, wait 8 becomes 20. A side that was missed last time doesn't grow the first time it is known again. Missed: same level, due in 1 day, on the side that was asked.
 - **Reviews:** no button until every word has an answer. After a miss "Again" covers only the missed words, in their places, and the known ones fade. "Next" moves on with misses.
 - **New words:** open first. A swipe to the right there means "I know this one": a tick, a bud, and it isn't asked. Then the whole group both ways, in a new order after a miss.
 - **All together:** every word once, in a new order, asked the way it was asked today, new words A → あ. "Again" covers only the missed words here too. A miss changes when the word comes back, never its plant.

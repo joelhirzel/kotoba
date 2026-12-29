@@ -43,13 +43,17 @@ $A settings appearance dark
 
 ## Where to go
 
-`features.md`, next to this file, has every feature: how to get there, what proves it, what is easy to get wrong. For a change: its own feature, everything that shares a part with it, and one round through the app in light and dark. For a whole build: all of them.
+`features.md`, next to this file, has every feature: how to get there, what proves it, what is easy to get wrong. For a change: its own feature, everything that shares a part with it, and one round through the app in light and dark. That is about half an hour. For a whole build: all of them, which takes more than an hour.
+
+Go through a feature line by line, and do each thing a line says on each page it is about. A button that is there twice is two buttons: "Again" on a review says nothing about "Again" on the last page.
 
 Then leave the path: answer twice, change your mind, go back in the middle, relaunch, turn the look around, use words with long texts, and states with nothing in them.
 
 ## Report
 
-For each thing you checked: what you did, what should happen (with the line of the guide or ticket), what happened, and the evidence. Put pictures in `build/check/look/`.
+Every line of `features.md` you were to check gets one of three words: works, broken, not checked. "Works" means you did it and saw it. If you only saw the button, or did it somewhere else, it is not checked. A gap you name is fine, a gap you hide lets a bug through.
+
+For what is broken or odd: what you did, what should happen (with the line of the guide or ticket), what happened, and the evidence. Put pictures in `build/check/look/`.
 
 - **Broken:** it contradicts the ticket, the guide or the house rules. Steps from a prepared state, so anyone can repeat it. Do it twice before you report it.
 - **Odd:** nothing says it is wrong, but a person would stumble.

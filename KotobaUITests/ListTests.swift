@@ -23,7 +23,7 @@ final class ListTests: AppTest {
         XCTAssertEqual(saved(grown, .understand)?.level, 2, "and leaves the plant alone")
     }
 
-    func testAWordIsFoundInLatinLetters() throws {
+    func testAWordIsFoundInEveryWriting() throws {
         launch()
         tap("Lists")
         tap("Search")
@@ -35,5 +35,11 @@ final class ListTests: AppTest {
         XCTAssert(found.waitForExistence(timeout: 10))
         XCTAssert(found.label.contains("to eat"), found.label)
         photo("search")
+        for text in ["食べる", "たべる", "to eat"] {
+            app.buttons["Clear text"].tap()
+            wait("the page is empty again") { !found.exists }
+            field.typeText(text)
+            XCTAssert(found.waitForExistence(timeout: 10), "not found by \(text)")
+        }
     }
 }

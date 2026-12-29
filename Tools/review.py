@@ -8,8 +8,10 @@
 Exit code 0: nothing to fix. 1: something to fix. 2: no review came about. 3: three rounds failed, the maintainer decides.
 
 The reviewer is Codex, because the changes are written with Claude. It works on copies in a temp folder, without network
-and without a view of the home folder. What it goes by is in Tools/review/instructions.md, always as it is on main.
+and without a view of the home folder. What it goes by is in Tools/review/instructions.md: for a pull request as it is on
+main, with --local as it is beside this file.
 """
+import fcntl
 import filecmp
 import json
 import os
@@ -34,7 +36,7 @@ MARK = re.compile(r"<!-- kotoba-review ([0-9a-f]{40}) (fix|ok) -->")
 RISKS = [
     ("medium", r"docs/guide\.md"),  # the rules every review goes by
     ("low", r"docs/.*|README\.md"),
-    ("low if added", r"KotobaUITests/.*|Tools/checks/session_rules/main\.swift"),
+    ("low if new", r"KotobaUITests/.*"),  # one line can switch a test off that is there already
     ("high", r"Kotoba/(App|Model)/.*|Kotoba/Views/WordRow\.swift"),  # saving, grading, planning, and the swipe that answers
     ("medium", r"Kotoba/(Views|Design|Audio|Assets\.xcassets)/.*"),
 ]
@@ -59,21 +61,23 @@ def risk(folder, base):
     """The highest risk of all changed files, and the files that make it so."""
     found = {}
     # Without renames: a moved file counts at both places.
-    for line in run("git", "-C", folder, "diff", "--numstat", "--no-renames", "-z", f"{base}...HEAD").split("\0"):
-        if not line:
-            continue
-        _, deleted, path = line.split("\t", 2)
+    parts = run("git", "-C", folder, "diff", "--name-status", "--no-renames", "-z", f"{base}...HEAD").split("\0")
+    for kind, path in zip(parts[::2], parts[1::2]):
         level = next((level for level, pattern in RISKS if re.fullmatch(pattern, path)), "high")
-        if level == "low if added":
-            level = "low" if deleted == "0" else "high"
+        if level == "low if new":
+            level = "low" if kind == "A" else "high"
         found.setdefault(level, []).append(path)
     return next(((level, found[level]) for level in ("high", "medium", "low") if level in found), ("low", []))
 
 
 def ask(work):
     """Lets the reviewer loose on the copies in this folder and returns its answer."""
-    codex = Path(shutil.which("codex") or sys.exit("The reviewer needs codex on this Mac.")).resolve()
-    home = Path.home()
+    codex = shutil.which("codex")
+    if not codex:
+        raise NoReview("The reviewer needs codex on this Mac.")
+    codex, home = Path(codex).resolve(), Path.home().resolve()
+    if home.is_relative_to(codex.parent.parent):
+        raise NoReview(f"Codex is in {codex.parent}. Opening it to the reviewer would open the whole home folder.")
     # It reads the system and writes in its folder. The home folder is closed, but for Codex itself.
     files = {":root": "read", ":project_roots": {".": "write"}, str(home): "none", str(codex.parent.parent): "read"}
     # Xcode's tools by their real paths: the ones in /usr/bin look them up first, which the sandbox makes slow and noisy.
@@ -120,7 +124,7 @@ def prepare(work, base):
     (work / "change.diff").write_text(diff, encoding="utf-8")
 
 
-def report(answer, commit, level, files, number_of_round, work):
+def report(answer, commit, base, level, files, number_of_round, work):
     fixes = [f for f in answer["findings"] if f["kind"] == "fix"]
     notes = [f for f in answer["findings"] if f["kind"] == "note"]
 
@@ -131,7 +135,8 @@ def report(answer, commit, level, files, number_of_round, work):
 
     def place(finding):
         path = finding["file"].removeprefix("change/")
-        return f"[{path}:{finding['line']}]({URL}/blob/{commit}/{path}#L{finding['line']})"
+        gone = subprocess.run(["git", "-C", work / "change", "cat-file", "-e", f"{commit}:{path}"], capture_output=True).returncode
+        return f"[{path}:{finding['line']}]({URL}/blob/{base if gone else commit}/{path}#L{finding['line']})"
 
     def lines(items):
         return "\n".join(f"- {text(i)}" for i in items)
@@ -167,13 +172,36 @@ def local(folder):
         about = run("git", "-C", folder, "log", "--reverse", "--format=%s%n%n%b", f"{base}..HEAD")
         (work / "about.md").write_text(about, encoding="utf-8")
         level, files = risk(work / "change", base)
-        text, fixes = report(ask(work), commit, level, files, 1, work)
+        text, fixes = report(ask(work), commit, base, level, files, 1, work)
     print(text)
     return 1 if fixes else 0
 
 
 def pull_request(number, one_more):
+    # One at a time: two runs would review the same commit twice and overwrite each other's status.
+    with open(Path(tempfile.gettempdir()) / "kotoba-review.lock", "w") as lock, tempfile.TemporaryDirectory(prefix="kotoba-review-") as temp:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise NoReview("Another review is running on this Mac.")
+        work = Path(temp).resolve()
+        run("git", "clone", "-q", URL, work / "main")
+        # Before anything is decided: this has to be the reviewer from main, not one that came with a change.
+        theirs = work / "main" / "Tools"
+        if not (theirs / "review.py").is_file():
+            raise NoReview("main has no reviewer yet.")
+        same = filecmp.dircmp(theirs / "review", OWN)
+        if same.left_only or same.right_only or same.diff_files or not filecmp.cmp(theirs / "review.py", __file__, shallow=False):
+            print("This checkout has another reviewer than main. Using the one from main.", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            return subprocess.run([sys.executable, theirs / "review.py", *sys.argv[1:]]).returncode
+        return review(number, one_more, work)
+
+
+def review(number, one_more, work):
     owner = REPO.split("/")[0]
+    if run("gh", "api", "user", "--jq", ".login").strip() != owner:
+        raise NoReview(f"gh has to be signed in as {owner}: only that account's reviews count.")
     pr = github(f"pulls/{number}")
     # The reviewer runs what is in the change. That is only for changes from this repository, by the maintainer's account.
     if pr["state"] != "open" or pr["base"]["ref"] != "main":
@@ -183,54 +211,51 @@ def pull_request(number, one_more):
     commit = pr["head"]["sha"]
 
     comments = [c for page in github(f"issues/{number}/comments", "--paginate", "--slurp") for c in page if c["user"]["login"] == owner]
-    rounds = [(i, *MARK.match(c["body"]).groups()) for i, c in enumerate(comments) if MARK.match(c["body"])]
-    failed = 0
-    for _, _, result in reversed(rounds):
-        if result == "ok":
-            break
-        failed += 1
-    if rounds and rounds[-1][1] == commit and rounds[-1][0] == len(comments) - 1:
-        print(f"This commit has been reviewed, and nothing was said since: {comments[-1]['html_url']}")
-        return 1 if failed else 0
+    rounds = [MARK.match(c["body"]) for c in comments]  # None for a comment that is no review
+    results = [r[2] for r in rounds if r]
+    failed = len(results) - max((i for i, r in enumerate(results, 1) if r == "ok"), default=0)
 
     def status(state, description, url=None):
         fields = {"state": state, "context": "review", "description": description[:140], "target_url": url or pr["html_url"]}
         github(f"statuses/{commit}", *(x for k, v in fields.items() for x in ("-f", f"{k}={v}")))
 
-    if failed >= ROUNDS and not one_more:
-        status("failure", f"{failed} rounds failed: the maintainer decides")
-        print(f"{failed} rounds failed in a row. Stop here and tell the maintainer what the reviewer and you disagree on.")
-        return 3
+    def end(result, url):
+        """The status that goes with a review, and the exit code. `failed` counts this review too."""
+        if result == "ok":
+            status("success", "Nothing to fix", url)
+            return 0
+        status("failure", f"{failed} rounds failed: the maintainer decides" if failed >= ROUNDS else "Something to fix", url)
+        if failed >= ROUNDS:
+            print(f"{failed} rounds failed in a row. Stop here and tell the maintainer what the reviewer and you disagree on.")
+            return 3
+        return 1
 
-    with tempfile.TemporaryDirectory(prefix="kotoba-review-") as temp:
-        work = Path(temp).resolve()
-        run("git", "clone", "-q", URL, work / "main")
-        theirs = work / "main" / "Tools" / "review"
-        if not theirs.is_dir():
-            raise NoReview("main has no reviewer yet.")
-        same = filecmp.dircmp(theirs, OWN)
-        if same.left_only or same.right_only or same.diff_files or not filecmp.cmp(work / "main/Tools/review.py", __file__, shallow=False):
-            print("This checkout has another reviewer than main. Using the one from main.")
-            return subprocess.run([sys.executable, work / "main/Tools/review.py", *sys.argv[1:]]).returncode
-        run("git", "clone", "-q", work / "main", work / "change")
-        run("git", "-C", work / "change", "fetch", "-q", URL, commit)
-        run("git", "-C", work / "change", "checkout", "-q", "--detach", commit)
-        base = run("git", "-C", work / "change", "merge-base", "origin/main", commit).strip()
-        prepare(work, base)
-        (work / "about.md").write_text(f"# {pr['title']}\n\n{pr['body'] or ''}\n", encoding="utf-8")
-        if rounds:
-            (work / "earlier.md").write_text("\n\n---\n\n".join(c["body"] for c in comments), encoding="utf-8")
-        level, files = risk(work / "change", base)
-        status("pending", f"Round {len(rounds) + 1} is running")
-        try:
-            text, fixes = report(ask(work), commit, level, files, len(rounds) + 1, work)
-        except BaseException as problem:
-            status("error", f"No review came about: {str(problem).splitlines()[0] if str(problem) else type(problem).__name__}")
-            raise
+    last = max((i for i, r in enumerate(rounds) if r and r[1] == commit), default=None)
+    if last is not None and all(rounds[last:]) and not one_more:
+        print(f"This commit has been reviewed, and nothing was said since: {comments[last]['html_url']}")
+        return end(rounds[last][2], comments[last]["html_url"])
+    if failed >= ROUNDS and not one_more:
+        return end("fix", pr["html_url"])
+
+    run("git", "clone", "-q", work / "main", work / "change")
+    run("git", "-C", work / "change", "fetch", "-q", URL, commit)
+    run("git", "-C", work / "change", "checkout", "-q", "--detach", commit)
+    base = run("git", "-C", work / "change", "merge-base", "origin/main", commit).strip()
+    prepare(work, base)
+    (work / "about.md").write_text(f"# {pr['title']}\n\n{pr['body'] or ''}\n", encoding="utf-8")
+    if results:
+        (work / "earlier.md").write_text("\n\n---\n\n".join(c["body"] for c in comments), encoding="utf-8")
+    level, files = risk(work / "change", base)
+    status("pending", f"Round {len(results) + 1} is running")
+    try:
+        text, fixes = report(ask(work), commit, base, level, files, len(results) + 1, work)
         url = github(f"issues/{number}/comments", "--input", "-", input=json.dumps({"body": text}))["html_url"]
-        status("failure" if fixes else "success", f"{len(fixes)} to fix, {level} risk" if fixes else f"Nothing to fix, {level} risk", url)
+    except BaseException as problem:
+        status("error", f"No review came about: {(str(problem) or type(problem).__name__).splitlines()[0]}")
+        raise
     print(f"{text}\n\n{url}")
-    return 1 if fixes else 0
+    failed = failed + 1 if fixes else 0
+    return end("fix" if fixes else "ok", url)
 
 
 def main():

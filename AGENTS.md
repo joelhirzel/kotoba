@@ -4,7 +4,7 @@ An iPhone app for learning the words of the JLPT N5, in SwiftUI, with no package
 
 ## Check your work
 
-`Tools/check.sh` runs every check in about two minutes. Nothing is done before it says `ALL CHECKS PASSED`. GitHub runs the same for every pull request.
+`Tools/check.sh` runs every check in about two minutes. Nothing is done before it says `ALL CHECKS PASSED`. For a merge GitHub only asks for the word data and the rules, so a green pull request doesn't mean that the app builds.
 
 - A check that fails is right until proven otherwise. Fix the cause. Don't loosen, skip or delete a check to get past it.
 - A new rule or a fixed bug gets a case in `Tools/checks/session_rules/main.swift`. See it fail once without your change.

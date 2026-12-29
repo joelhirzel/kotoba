@@ -1,0 +1,27 @@
+name: App in a simulator
+
+# Every night and by hand, not for every pull request: Macs with Xcode 27 are scarce, and a run that never
+# got one says nothing about the change. Before a merge Tools/ui.sh runs on the maintainer's Mac.
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: UI_WORKERS=1 Tools/ui.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screens
+          path: build/check/screens
+          retention-days: 14

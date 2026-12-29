@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Puts the app into a known state in the simulator "Kotoba checks", and shows what it has saved.
+
+    python3 Tools/ui/state.py prepare weeks     build, install, and start from this state (see STATES)
+    python3 Tools/ui/state.py prepare weeks --no-build
+    python3 Tools/ui/state.py saved             the words whose progress differs from the prepared state
+    python3 Tools/ui/state.py saved 食べる       one word, by kana, kanji or English
+
+It doesn't open the app: that is up to whoever looks at it. Prepare again to go back to the start.
+"""
+import json
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+OUT = ROOT / "build" / "check"
+APP = "com.joelhirzel.kotoba"
+START = OUT / "state.json"
+LEVELS = ["seed", "sprout", "young plant", "bud", "flower", "full bloom"]
+
+STATES = {
+    "empty": "a new phone: nothing started, the swipe is shown once",
+    "day": "ten words a day: eight reviews are due, so two new words, and a last page",
+    "weeks": "after some weeks: 180 words and kanji of every size, a few of them due",
+    "behind": "back after a break: 60 words due, some missed at their last review",
+}
+
+
+def run(*args):
+    return subprocess.run(args, capture_output=True, text=True)
+
+
+def simctl(*args):
+    done = run("xcrun", "simctl", *args)
+    if done.returncode:
+        sys.exit(f"simctl {args[0]}: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def device():
+    return run(sys.executable, str(ROOT / "Tools/ui/simulator.py")).stdout.strip()
+
+
+def content():
+    return json.loads((ROOT / "Kotoba/Resources/content.json").read_text(encoding="utf-8"))
+
+
+def midnight(days):
+    """The start of a day in this time zone, as the app writes it."""
+    day = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=days)
+    return day.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def side(level, due, recovering=False):
+    wait = [1, 3, 8, 20, 50, 125][level]
+    seen = midnight(min(due - wait, -1))
+    return {"level": level, "wait": wait, "due": midnight(due), "started": midnight(-60), "last": seen, "reviewed": seen,
+            "reviews": level + 1, "lapses": int(recovering), "recovering": recovering, "recent": [not recovering]}
+
+
+def words(state):
+    lists = {l["id"]: l["words"] for l in content()["lists"]}
+    if state == "day":
+        return {w: side(2, 0) for w in lists["greetings"][:8]}
+    if state == "weeks":
+        out = {}
+        for n, name in enumerate(["greetings", "people", "family", "numbers", "time", "food", "verbs_daily", "home", "kanji_n5"]):
+            for i, w in enumerate(lists[name][:24 - n]):
+                out[w] = side(max(5 - n // 2 - i // 8, 0), 0 if i % 6 == 0 else 2 + i % 5)
+        return out
+    if state == "behind":
+        late = (lists["greetings"] + lists["people"] + lists["food"])[:60]
+        return {w: side(i % 5, -(i % 9), recovering=i % 7 == 0) for i, w in enumerate(late)}
+    return {}
+
+
+def support(udid):
+    return Path(simctl("get_app_container", udid, APP, "data")) / "Library/Application Support"
+
+
+def prepare(state, build):
+    if state not in STATES:
+        sys.exit("States:\n" + "\n".join(f"  {k:<8} {v}" for k, v in STATES.items()))
+    OUT.mkdir(parents=True, exist_ok=True)
+    udid = device()
+    if build:
+        run(sys.executable, str(ROOT / "Tools/build_content.py"))
+        done = run("xcodebuild", "-project", str(ROOT / "Kotoba.xcodeproj"), "-scheme", "Kotoba", "-destination", f"id={udid}",
+                   "-derivedDataPath", str(OUT / "DerivedData"), "CODE_SIGNING_ALLOWED=NO", "-quiet", "build")
+        if done.returncode:
+            sys.exit(done.stdout[-3000:] + done.stderr[-1000:])
+    run("xcrun", "simctl", "boot", udid)
+    simctl("bootstatus", udid, "-b")
+    # A fresh install: nothing is left from the last time, settings included.
+    run("xcrun", "simctl", "uninstall", udid, APP)
+    simctl("install", udid, str(OUT / "DerivedData/Build/Products/Debug-iphonesimulator/Kotoba.app"))
+    track = words(state)
+    folder = support(udid)
+    folder.mkdir(parents=True, exist_ok=True)
+    if track:
+        text = json.dumps({"version": 3, "words": track, "say": track, "days": {}}, ensure_ascii=False)
+        (folder / "progress.json").write_text(text, encoding="utf-8")
+        simctl("spawn", udid, "defaults", "write", APP, "swipe.shown", "-bool", "YES")
+    if state == "day":
+        simctl("spawn", udid, "defaults", "write", APP, "day.words", "-int", "10")
+    START.write_text(json.dumps({"state": state, "words": track}, ensure_ascii=False), encoding="utf-8")
+    print(f"Ready: {STATES[state]}\nSimulator: Kotoba checks, {udid}\nApp: {APP}\nSaved progress: {folder / 'progress.json'}")
+
+
+def describe(p):
+    if not p:
+        return "not started"
+    due = datetime.strptime(p["due"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone()
+    days = (due.date() - datetime.now().date()).days
+    return f"{LEVELS[p['level']]}, wait {p.get('wait', '?')}, due in {days} days" + (", missed last time" if p.get("recovering") else "")
+
+
+def saved(find):
+    file = support(device()) / "progress.json"
+    now = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {"words": {}, "say": {}}
+    before = json.loads(START.read_text(encoding="utf-8"))["words"] if START.exists() else {}
+    names = {w["id"]: w for w in content()["words"]}
+    ids = [w for w in names if w in now["words"] or w in now["say"] or w in before]
+    if find:
+        ids = [w for w in names if find in (names[w]["kana"], names[w].get("kanji")) or find.lower() in names[w]["en"].lower()]
+    else:
+        ids = [w for w in ids if describe(now["words"].get(w)) != describe(before.get(w)) or describe(now["say"].get(w)) != describe(before.get(w))]
+    print(f"{len(now['words'])} words started, {len(ids)} " + ("found" if find else "different from the prepared state"))
+    for w in ids[:40]:
+        print(f"{w}  ({names[w]['en']})")
+        for name, track in (("あ → A", "words"), ("A → あ", "say")):
+            print(f"    {name}  {describe(before.get(w))}  ⇒  {describe(now[track].get(w))}")
+
+
+if __name__ == "__main__":
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if args[:1] == ["prepare"]:
+        prepare(args[1] if len(args) > 1 else "", "--no-build" not in sys.argv)
+    elif args[:1] == ["saved"]:
+        saved(args[1] if len(args) > 1 else None)
+    else:
+        sys.exit(__doc__)

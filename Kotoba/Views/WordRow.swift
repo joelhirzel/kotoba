@@ -276,6 +276,8 @@ struct WordRow: View {
         .sensoryFeedback(.selection, trigger: abs(drag) >= Self.trigger)
         .sensoryFeedback(.impact(weight: .light), trigger: pass.marks[word.id])
         .accessibilityElement(children: .combine)
+        // Never spoken: for the UI tests, which have to find a word while it is covered.
+        .accessibilityIdentifier("word:\(word.id)")
         .accessibilityAction(named: "Knew it") { mark(true) }
         .accessibilityAction(named: "Missed it") { mark(false) }
         .accessibilityAction(named: "Say it") { hear() }

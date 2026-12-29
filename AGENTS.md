@@ -8,7 +8,8 @@ An iPhone app for learning the words of the JLPT N5, in SwiftUI, with no package
 
 - A check that fails is right until proven otherwise. Fix the cause. Don't loosen, skip or delete a check to get past it.
 - A new rule or a fixed bug gets a case in `Tools/checks/session_rules/main.swift`. See it fail once without your change.
-- The checks don't look at the screens. After a change to a view, run the app in a simulator and look at it, in light and dark.
+- `Tools/ui.sh` uses the app in a simulator, in about five minutes. Run it after a change to a view, the session or how progress is saved. Then look at `build/check/screens/light.png` and `dark.png`: the tests can't tell whether a page is pretty.
+- Whoever made a change isn't the one who says it works. Another agent uses the app as in `.claude/skills/verify/SKILL.md`, and its report goes into the pull request.
 
 ## Where to read
 

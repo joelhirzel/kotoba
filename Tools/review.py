@@ -77,8 +77,9 @@ def ask(work):
     if not codex:
         raise NoReview("The reviewer needs codex on this Mac.")
     codex, home = Path(codex).resolve(), Path.home().resolve()
-    if home.is_relative_to(codex.parent.parent):
-        raise NoReview(f"Codex is in {codex.parent}. Opening it to the reviewer would open the whole home folder.")
+    # The reviewer has to read the folder Codex is in. In the home folder that is only fine when nothing else is there.
+    if codex.is_relative_to(home) and not codex.is_relative_to(home / ".codex/packages"):
+        raise NoReview(f"Codex is in {codex.parent}. Opening that to the reviewer could open private files. Install it with its own installer.")
     # It reads the system and writes in its folder. The home folder is closed, but for Codex itself.
     files = {":root": "read", ":project_roots": {".": "write"}, str(home): "none", str(codex.parent.parent): "read"}
     # Xcode's tools by their real paths: the ones in /usr/bin look them up first, which the sandbox makes slow and noisy.
@@ -131,6 +132,7 @@ def report(answer, commit, base, level, files, number_of_round, work):
 
     def text(value):
         value = re.sub(rf"({re.escape(str(work))}/)?\b(change|main)/(?=(Kotoba|KotobaUITests|Tools|Data|docs)/)", "", value.strip())
+        value = value.replace(f"{work}/", "").replace(str(Path.home()), "~")
         # A comment can call people and link to other pull requests. The reviewer has no reason to.
         return re.sub(r"(?<![\w`])([@#])(?=\w)", "\\1\u200b", value)
 
@@ -181,7 +183,7 @@ def local(folder):
 def pull_request(number, one_more):
     global OWN
     # One at a time: two runs would review the same commit twice and overwrite each other's status.
-    with open("/tmp/kotoba-review.lock", "w") as lock, tempfile.TemporaryDirectory(prefix="kotoba-review-") as temp:
+    with open("/tmp/kotoba-review.lock", "a") as lock, tempfile.TemporaryDirectory(prefix="kotoba-review-") as temp:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
@@ -248,6 +250,8 @@ def review(number, one_more, work):
     (work / "about.md").write_text(f"# {pr['title']}\n\n{pr['body'] or ''}\n", encoding="utf-8")
     if results:
         (work / "earlier.md").write_text("\n\n---\n\n".join(c["body"] for c in comments), encoding="utf-8")
+        for r in filter(None, rounds):  # gone from the branch after a rebase, but GitHub still has them
+            subprocess.run(["git", "-C", work / "change", "fetch", "-q", URL, r[1]], capture_output=True)
     level, files = risk(work / "change", base)
     status("pending", f"Round {len(results) + 1} is running")
     try:

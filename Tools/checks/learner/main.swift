@@ -222,3 +222,4 @@ rows.forEach { print($0) }
 let average = swipesByDay.reduce(0, +) / max(swipesByDay.count, 1)
 print("Swipes a day: \(average), at most \(swipesByDay.max() ?? 0). Words a day: at most \(wordsByDay.max() ?? 0). Reviews of words he was sure of: \(swipesOnKnown * 100 / max(swipesByDay.reduce(0, +), 1))%. A word he knows well came up on \(knownDays) days. All N5 words started: \(allStarted.map { "day \($0 + 1)" } ?? "not yet")")
 print(problems.isEmpty ? "no problems found" : "PROBLEMS (\(problems.count)): " + problems.prefix(6).joined(separator: " | "))
+exit(problems.isEmpty ? 0 : 1)

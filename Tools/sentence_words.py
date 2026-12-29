@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "Kotoba" / "Resources" / "content.json"
 OUT = ROOT / "Data" / "sentence_words.json"
 # With the extra words, when the app has them. Stays out of the repository.
-OUT_EXTRA = ROOT / "Data" / "extra_sentence_words.json"
+OUT_EXTRA = ROOT / "Data" / "extra" / "sentence_words.json"
 EPISODES_OUT = ROOT / "Data" / "episode_words.json"
 
 # Word classes that carry meaning. Everything else (particles, endings, punctuation) is grammar.

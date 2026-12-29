@@ -57,8 +57,8 @@ FORMAT = "mp3_44100_128"
 # Keeps a lone kanji word Japanese: without it "水" could come out in Chinese.
 LANGUAGE = "ja"
 ENGLISH = "en"
-# Meanings that are said differently from how they are written. The second file is for the licensed words.
-SPOKEN = [ROOT / "Data" / "spoken_english.tsv", ROOT / "Data" / "extra_spoken_english.tsv"]
+# Meanings that are said differently from how they are written. The second file is for the extra words.
+SPOKEN = [ROOT / "Data" / "spoken_english.tsv", ROOT / "Data" / "extra" / "spoken_english.tsv"]
 API = "https://api.elevenlabs.io/v1/text-to-speech"
 # Charged per character on the Starter plan for this model, as seen on the test clips.
 CREDITS_PER_CHAR = 0.5

@@ -164,7 +164,6 @@ struct Word: Codable, Identifiable, Hashable {
     let en: String
     let pos: String?
     let ex: Example?
-    let tags: [String]?
     /// Set when the kanji alone could be read several ways (方: ほう or かた), so the voice reads the kana.
     let say: String?
     /// The round an N5 word belongs to (Data/stages.tsv): 1 essentials, 2 everyday, 3 the rest. Nil beyond N5.
@@ -185,8 +184,6 @@ struct Word: Codable, Identifiable, Hashable {
         guard let kanji else { return false }
         return kanji.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) }
     }
-
-    var isExtra: Bool { tags?.contains("extra") ?? false }
 
     /// The polite form of a verb in kana (たべる → たべます), made by rule from its type. Nil for other words.
     var polite: String? { Self.polite(kana, pos: pos) }

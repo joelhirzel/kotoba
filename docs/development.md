@@ -5,9 +5,19 @@ The code, the word data and the recordings. How the app behaves is in the [guide
 ## Not in this repository
 
 - **Recordings:** the voices I use were made with ElevenLabs. Without them the iPhone's own voice speaks. You can make your own, see [Voices](#voices).
-- **Extra words:** I add words of my own, which are for personal use. Without them the app has the N5 words, the kanji and all conversations. The files named `Data/extra…` below belong to this part.
+- **Extra words:** you can add words of your own in `Data/extra/`, which git ignores, see [Your own words](#your-own-words). Without them the app has the N5 words, the kanji and all conversations.
+- **Signing:** your Apple team goes in a file that git ignores, see below.
 
 ## On your own iPhone
+
+Make a file `Config/Local.xcconfig` with your team ID (at developer.apple.com under Membership, or in Keychain Access as the Organisational Unit of your Apple Development certificate) and an app ID of your own:
+
+```
+DEVELOPMENT_TEAM = ABCDE12345
+PRODUCT_BUNDLE_IDENTIFIER = com.example.kotoba
+```
+
+`Config/Kotoba.xcconfig` reads it. The simulator needs neither. Choosing a team in Xcode instead works too, but writes it into the project file: don't commit that.
 
 With a free Apple ID the app stops opening after 7 days: plug in and press Run again. Progress stays on the phone, but save a backup first (Settings › Save a backup…) to be safe.
 
@@ -25,16 +35,11 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 | `Data/n5/*.tsv` | N5 words with example sentences |
 | `Data/stages.tsv` | The round of each N5 word: 1 essentials, 2 everyday, 3 the rest. Change the number to move a word |
 | `Data/kanji_n5.tsv` | The N5 kanji list: kanji, readings, meaning, example words. Its order is the order in the app |
-| `Data/extra/` | Extra word lists (not in the repository, like all `extra` files) |
-| `Data/extra_readings.tsv` | Readings for extra words exported without one |
-| `Data/extra_examples_*.tsv` | Example sentences for extra words that aren't N5 |
-| `Data/extra_topics.tsv` | The list each extra word that isn't N5 belongs to. Change the topic to move a word |
+| `Data/extra/` | Your own words (not in the repository), see [Your own words](#your-own-words) |
 | `Data/more_topics.tsv` | The extra topic lists ("More topics") for words that fit no N5 list |
-| `Data/extra_meanings.tsv` | Better English meanings where the extra word list is cut off or misleading |
 | `Data/spoken_english.tsv` | English meanings that are said differently from how they are written |
 | `Data/renamed.tsv` | Old word id → new id, so corrected words keep their progress |
-| `Data/extra_renamed.tsv` | The same for extra words: merges one into the N5 word it repeats in another spelling |
-| `Data/sentence_words.json` | Generated: the words each example sentence uses. Don't edit by hand. `extra_sentence_words.json` is the same with the extra words, and is used when it is there |
+| `Data/sentence_words.json` | Generated: the words each example sentence uses. Don't edit by hand |
 | `Data/episodes/` | Longer listening conversations and stories, one file each (`01_breakfast.tsv` to `06_study.tsv`). Header lines for title, kana, symbol, colour and the speakers with their voice, then a line each: who speaks, the text for the voice, kana, English. `voices.tsv` gives the ElevenLabs voice of each voice name |
 | `Data/episode_words.json` | Generated: the words each episode uses. Don't edit by hand |
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
@@ -71,7 +76,25 @@ Every colour has a light and a dark side (`Color(_:dark:)` in `Kotoba/Design/The
 
 Only Today is a picture: the garden, with a sky that follows the greeting (`GardenSky`, `Daypart`). At night the hill is the same drawing in moonlight (`colorMultiply`), with `GardenGlow`, `Fireflies` and the lantern (`Walker`) on top.
 
-Extra words that aren't N5 sit in the N5 list of their topic, after the N5 words and under a "More words · beyond N5" line, or in one of the extra topic lists.
+## Your own words
+
+Put them in `Data/extra/words/` as `1.tsv`, `2.tsv` and so on, one word a line: the Japanese, a tab, the English with the reading in brackets. The build adds them after the N5 words. A word that is already an N5 word counts as that one.
+
+```
+眼鏡屋	optician (めがねや)
+```
+
+Each file becomes a list of its own. To sort the words into topics instead, add these files to `Data/extra/`, each with a header line. The id of an extra word is `mm:kana|kanji`.
+
+| File | What |
+|---|---|
+| `topics.tsv` | Word id → the list it belongs to. It then sits in the N5 list of that topic, under a "More words · beyond N5" line, or in one of the extra topic lists |
+| `readings.tsv` | Word → reading, for kanji words listed without one |
+| `meanings.tsv` | Word id → a better English meaning |
+| `examples_1.tsv` and so on | Example sentences: word id, kana, kanji, English |
+| `renamed.tsv` | Old word id → new id. Also merges a word into the N5 word it repeats in another spelling |
+| `spoken_english.tsv` | Like `Data/spoken_english.tsv`, for these words |
+| `sentence_words.json` | Generated, like `Data/sentence_words.json` but with these words. Used when it is there |
 
 ## Keeping progress safe
 
@@ -175,7 +198,6 @@ Tools/checks/run.sh learner
 
 ## Sources
 
-- The N5 lists follow the JLPT N5 vocabulary as collected by Jonathan Waller ([tanos.co.uk](http://www.tanos.co.uk/jlpt/), CC BY), sorted into topics and rounds for this app.
+- The N5 lists follow the JLPT N5 vocabulary as collected by [Jonathan Waller](https://web.archive.org/web/20200728231522/http://www.tanos.co.uk/jlpt/jlpt5/vocab/), sorted into topics and rounds and added to for this app. He shares it under [Creative Commons BY](https://web.archive.org/web/20251114165345/https://www.tanos.co.uk/jlpt/sharing/). His site, tanos.co.uk, was offline on 29 Dec 2026, so the links go to archived copies.
 - Example sentences, conversations and stories were written for this app.
 - The JLPT has published no kanji list since 2010. The 103 kanji are the set most unofficial N5 lists share (checked against nihongomaster.com, 12 Dec 2026). Readings are limited to the ones N5 words use.
-- Extra word data comes from personal exports, is for personal use only and is not in this repository.

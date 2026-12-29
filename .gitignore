@@ -12,8 +12,11 @@ build/
 .venv/
 __pycache__/
 
-# Words of my own: for personal use, not for passing on
-Data/extra*
+# Words of your own, see docs/development.md
+Data/extra/
+
+# Your own signing team
+Config/Local.xcconfig
 
 # Recorded voices and music, made with Tools/generate_audio.py and Tools/prepare_music.py.
 # Without them the iPhone's own voice speaks

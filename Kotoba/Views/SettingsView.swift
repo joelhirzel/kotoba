@@ -93,7 +93,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("N5 word lists follow the JLPT N5 vocabulary as collected by Jonathan Waller (tanos.co.uk, CC BY). Example sentences written for this app. Extra words, if there are any, come from your own exports.")
+                    Text("N5 word lists follow the JLPT N5 vocabulary as collected by [Jonathan Waller](https://web.archive.org/web/20200728231522/http://www.tanos.co.uk/jlpt/jlpt5/vocab/) (CC BY). Example sentences written for this app.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {

@@ -34,7 +34,7 @@ python3 Tools/build_content.py   # builds the word data
 open Kotoba.xcodeproj
 ```
 
-Then press Run in Xcode. To use your own iPhone, first choose your team under Signing & Capabilities.
+Then press Run in Xcode. To use your own iPhone, first [set your team](docs/development.md#on-your-own-iphone).
 
 The recorded voices and the music aren't in this repository. Without them, the app uses the iPhone's own voices.
 
@@ -47,6 +47,6 @@ Kotoba is written in Swift with no third-party packages. The garden, the sky and
 
 ## Credits and licence
 
-The code is under the [MIT licence](LICENSE). The N5 vocabulary is based on [Jonathan Waller's lists](http://www.tanos.co.uk/jlpt/) (CC BY), sorted into topics for this app. The example sentences and stories were written for Kotoba.
+The code is under the [MIT licence](LICENSE). The N5 vocabulary is based on [Jonathan Waller's lists](https://web.archive.org/web/20200728231522/http://www.tanos.co.uk/jlpt/jlpt5/vocab/) ([CC BY](https://web.archive.org/web/20251114165345/https://www.tanos.co.uk/jlpt/sharing/)), sorted into topics and added to for this app. The example sentences and stories were written for Kotoba.
 
 More about the sources is in [Development](docs/development.md#sources).

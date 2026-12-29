@@ -1,0 +1,5 @@
+// Who signs the app. The team is a setting of your own: put it in Config/Local.xcconfig, which git ignores.
+// See "On your own iPhone" in docs/development.md.
+PRODUCT_BUNDLE_IDENTIFIER = com.joelhirzel.kotoba
+
+#include? "Local.xcconfig"

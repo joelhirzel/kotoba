@@ -3,11 +3,11 @@
 
 Data/lists.tsv        the N5 lists (id, title, kana, writer)
 Data/n5/*.tsv         N5 words: list_id kana kanji english pos example_kana example_kanji example_en
-Data/extra*        words of my own for personal use. Optional and not in the repository: without
-                      them the app has the N5 words, the kanji and the episodes
-Data/extra/*.tsv   extra word lists (Japanese, English with the reading in brackets)
-Data/extra_readings.tsv  readings for extra kanji words exported without one
-Data/extra_topics.tsv    topic list for each extra word that isn't N5 (id, topic)
+Data/extra/           words of your own. Optional and not in the repository: without them the app has the
+                      N5 words, the kanji and the episodes
+Data/extra/words/*.tsv    1.tsv, 2.tsv and so on (Japanese, English with the reading in brackets)
+Data/extra/readings.tsv   readings for kanji words listed without one
+Data/extra/topics.tsv     topic list for each extra word that isn't N5 (id, topic)
 Data/more_topics.tsv        extra topic lists for those words (id, title, kana)
 Data/stages.tsv       round for each N5 word (id, stage): 1 essentials, 2 everyday, 3 the rest of N5.
                       Each list is shown in that order, so every topic starts with its most useful words
@@ -37,6 +37,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "Data"
+EXTRA = DATA / "extra"
 OUT = ROOT / "Kotoba" / "Resources" / "content.json"
 
 # Learning order of the N5 lists, with an SF Symbol and colour each.
@@ -70,7 +71,7 @@ N5_ORDER = [
     ("adverbs", "slider.horizontal.3", "lavender"),
     ("linking", "link", "teal"),
 ]
-MM_COLORS = ["lavender", "matcha", "sky", "persimmon", "yuzu", "sakura", "teal"]
+EXTRA_COLORS = ["lavender", "matcha", "sky", "persimmon", "yuzu", "sakura", "teal"]
 
 # SF Symbol and colour for the extra topic lists in Data/more_topics.tsv.
 MORE_STYLE = {
@@ -227,7 +228,6 @@ def build():
             "en": en,
             "pos": pos or None,
             "ex": {"kana": ex_kana, "kanji": ex_kanji or ex_kana.replace(" ", ""), "en": ex_en} if ex_kana else None,
-            "tags": [],
             "say": kana if kanji and (kanji in AMBIGUOUS or (kana, kanji) in SAY_KANA) else None,
         }
         owner[wid] = lid
@@ -276,7 +276,7 @@ def build():
             by_kanji.setdefault(w["kanji"], []).append(w)
         by_kana.setdefault(w["kana"], []).append(w)
 
-    readings_path = DATA / "extra_readings.tsv"
+    readings_path = EXTRA / "readings.tsv"
     extra_readings = {}
     if readings_path.exists():
         for r in read_tsv(readings_path)[1:]:
@@ -285,21 +285,21 @@ def build():
 
     # Progress is saved per word id ("kana|kanji"). Data/renamed.tsv maps an old id to the one that
     # replaces it, so the app moves the progress over. Two uses: a corrected kana or kanji, and a
-    # Extra word that is an N5 word in another spelling (子ども and 子供), which then counts as that word.
+    # extra word that is an N5 word in another spelling (子ども and 子供), which then counts as that word.
     # Lines about extra words are in a file of their own, which stays out of the repository.
     renamed = {}
-    for renamed_path in (DATA / "renamed.tsv", DATA / "extra_renamed.tsv"):
+    for renamed_path in (DATA / "renamed.tsv", EXTRA / "renamed.tsv"):
         if not renamed_path.exists():
             continue
         for r in read_tsv(renamed_path)[1:]:
             if len(r) >= 2 and r[0].strip():
                 renamed[r[0].strip()] = r[1].strip()
 
-    files = sorted((DATA / "extra").glob("extra-japanese-english*.tsv"),
-                   key=lambda p: int(re.search(r"-(\d+)\.tsv$", p.name).group(1)) if re.search(r"-(\d+)\.tsv$", p.name) else 1)
+    # The id of an extra word starts with "mm:". Progress is saved under it, so it stays as it is.
+    files = sorted((EXTRA / "words").glob("*.tsv"), key=lambda p: (int(p.stem) if p.stem.isdigit() else 0, p.stem))
     missing_readings = []
     extras = []
-    mm_lists = []
+    extra_lists = []
     stats = {"matched": 0, "new": 0, "kanji_cards": 0}
     for i, path in enumerate(files, start=1):
         ids = []
@@ -337,14 +337,12 @@ def build():
             if not match:
                 match = words.get(renamed.get("mm:" + word_id(kana, kanji)))
             if match:
-                if "extra" not in match["tags"]:
-                    match["tags"].append("extra")
                 wid = match["id"]
                 stats["matched"] += 1
             else:
                 wid = "mm:" + word_id(kana, kanji)
                 if wid not in words:
-                    words[wid] = {"id": wid, "kana": kana, "kanji": kanji, "en": en, "pos": None, "ex": None, "tags": ["extra"]}
+                    words[wid] = {"id": wid, "kana": kana, "kanji": kanji, "en": en, "pos": None, "ex": None}
                     stats["new"] += 1
             if wid not in ids:
                 ids.append(wid)
@@ -352,13 +350,13 @@ def build():
             if wid.startswith("mm:") and wid not in extras:
                 extras.append(wid)
         if ids:
-            mm_lists.append({
-                "id": f"extra-{i}", "title": f"Extra words {i}", "kana": f"ことば {i}", "section": "extra",
-                "symbol": "square.stack.3d.up.fill", "color": MM_COLORS[(i - 1) % len(MM_COLORS)], "words": ids,
+            extra_lists.append({
+                "id": f"extra-{i}", "title": f"Extra words {i}", "kana": f"ことば {i}", "section": "more",
+                "symbol": "square.stack.3d.up.fill", "color": EXTRA_COLORS[(i - 1) % len(EXTRA_COLORS)], "words": ids,
             })
 
     # Extra words that aren't N5 join the topic lists, after the N5 words, in the order they were met.
-    topics_path = DATA / "extra_topics.tsv"
+    topics_path = EXTRA / "topics.tsv"
     if topics_path.exists():
         topic_of = {r[0]: r[1].strip() for r in read_tsv(topics_path)[1:] if len(r) >= 2}
         by_id = {l["id"]: l for l in lists}
@@ -369,7 +367,7 @@ def build():
             if len(r) < 3 or not r[0].strip():
                 continue
             lid = r[0].strip()
-            symbol, color = MORE_STYLE.get(lid, ("square.stack.fill", MM_COLORS[j % len(MM_COLORS)]))
+            symbol, color = MORE_STYLE.get(lid, ("square.stack.fill", EXTRA_COLORS[j % len(EXTRA_COLORS)]))
             by_id[lid] = {"id": lid, "title": r[1].strip(), "kana": r[2].strip(), "section": "more",
                           "symbol": symbol, "color": color, "words": [], "extrasFrom": 0}
             lists.append(by_id[lid])
@@ -381,25 +379,25 @@ def build():
             else:
                 unsorted.append(wid)
         if unsorted:
-            problems.append(f"{len(unsorted)} extra words have no topic in extra_topics.tsv; they're in 'Other words'")
+            problems.append(f"{len(unsorted)} extra words have no topic in extra/topics.tsv; they're in 'Other words'")
             lists.append({"id": "unsorted", "title": "Other words", "kana": "そのほか", "section": "more",
                           "symbol": "tray.fill", "color": "lavender", "words": unsorted, "extrasFrom": 0})
         lists = [l for l in lists if l["words"]]
     else:
-        lists.extend(mm_lists)
+        lists.extend(extra_lists)
 
-    # Meanings that replace a cut-off or misleading one from the extra word list.
-    meanings_path = DATA / "extra_meanings.tsv"
+    # Meanings that replace a cut-off or misleading one of an extra word.
+    meanings_path = EXTRA / "meanings.tsv"
     if meanings_path.exists():
         for r in read_tsv(meanings_path)[1:]:
             if len(r) >= 2 and r[0].strip():
                 if r[0].strip() in words:
                     words[r[0].strip()]["en"] = r[1].strip()
                 else:
-                    problems.append(f"extra_meanings.tsv: {r[0].strip()} is not a word in the app")
+                    problems.append(f"extra/meanings.tsv: {r[0].strip()} is not a word in the app")
 
     # Example sentences written later for the extra words.
-    for path in sorted(DATA.glob("extra_examples_*.tsv")):
+    for path in sorted(EXTRA.glob("examples_*.tsv")):
         for r in read_tsv(path)[1:]:
             if len(r) == 4 and r[0] in words and r[1].strip():
                 if KANJI.search(r[1]):
@@ -445,7 +443,7 @@ def build():
                 w = found[0]
                 uses.append({"kanji": form, "kana": w["kana"], "en": w["en"], "say": w.get("say") or w["kanji"] or w["kana"]})
             words[wid] = {
-                "id": wid, "kana": readings, "kanji": char, "en": en, "pos": None, "ex": None, "tags": [],
+                "id": wid, "kana": readings, "kanji": char, "en": en, "pos": None, "ex": None,
                 "kind": "kanji",
                 # The voice reads the readings one after the other, okurigana included: たべる、しょく.
                 "say": "、".join(re.sub(r"[()]", "", x) for x in readings.split("・")),
@@ -469,7 +467,7 @@ def build():
     # Which words each example sentence uses (Tools/sentence_words.py). A sentence that has changed
     # since that tool ran gets nothing, and "Japanese only" leaves it out until the tool runs again.
     # With extra words in the app, the file that knows them too.
-    sentence_path = DATA / "extra_sentence_words.json"
+    sentence_path = EXTRA / "sentence_words.json"
     if not files or not sentence_path.exists():
         sentence_path = DATA / "sentence_words.json"
     sentence_words = json.loads(sentence_path.read_text(encoding="utf-8")) if sentence_path.exists() else {}
@@ -574,10 +572,10 @@ def build():
     if unmapped_episodes:
         print(f"! Episodes without their word list ({', '.join(unmapped_episodes)}): the app can't say when you are ready for them.")
         print("  Run Tools/sentence_words.py (see the top of that file).")
-    print(f"Extra words: {len(files)} exports, "
+    print(f"Extra words: {len(files)} files, "
           f"{stats['matched']} rows matched to N5 words, {stats['new']} extra words, {stats['kanji_cards']} single-kanji cards skipped")
     if missing_readings:
-        print(f"Extra words without a reading ({len(missing_readings)}), add them to Data/extra_readings.tsv:")
+        print(f"Extra words without a reading ({len(missing_readings)}), add them to Data/extra/readings.tsv:")
         for jp, en in missing_readings:
             print(f"  {jp}\t{en}")
     for p in problems:

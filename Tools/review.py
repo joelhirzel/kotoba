@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 OWN = Path(__file__).resolve().parent / "review"
@@ -106,11 +107,11 @@ def ask(work):
         try:
             done = subprocess.run([str(c) for c in command], cwd=work, input=(OWN / "instructions.md").read_text(encoding="utf-8"),
                                   capture_output=True, text=True, timeout=MINUTES * 60, env={**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null"})
-            return json.loads(answer.read_text(encoding="utf-8"))
         except subprocess.TimeoutExpired:
             raise NoReview(f"The reviewer took more than {MINUTES} minutes.")
-        except (OSError, ValueError):
+        if done.returncode or not answer.exists():
             raise NoReview(f"The reviewer gave no answer (exit code {done.returncode}):\n{done.stderr[-1500:]}")
+        return json.loads(answer.read_text(encoding="utf-8"))
 
 
 def prepare(work, base):
@@ -136,7 +137,7 @@ def report(answer, commit, base, level, files, number_of_round, work):
     def place(finding):
         path = finding["file"].removeprefix("change/")
         gone = subprocess.run(["git", "-C", work / "change", "cat-file", "-e", f"{commit}:{path}"], capture_output=True).returncode
-        return f"[{path}:{finding['line']}]({URL}/blob/{base if gone else commit}/{path}#L{finding['line']})"
+        return f"[{path}:{finding['line']}]({URL}/blob/{base if gone else commit}/{quote(path)}#L{finding['line']})"
 
     def lines(items):
         return "\n".join(f"- {text(i)}" for i in items)
@@ -178,8 +179,9 @@ def local(folder):
 
 
 def pull_request(number, one_more):
+    global OWN
     # One at a time: two runs would review the same commit twice and overwrite each other's status.
-    with open(Path(tempfile.gettempdir()) / "kotoba-review.lock", "w") as lock, tempfile.TemporaryDirectory(prefix="kotoba-review-") as temp:
+    with open("/tmp/kotoba-review.lock", "w") as lock, tempfile.TemporaryDirectory(prefix="kotoba-review-") as temp:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
@@ -190,8 +192,8 @@ def pull_request(number, one_more):
         theirs = work / "main" / "Tools"
         if not (theirs / "review.py").is_file():
             raise NoReview("main has no reviewer yet.")
-        same = filecmp.dircmp(theirs / "review", OWN)
-        if same.left_only or same.right_only or same.diff_files or not filecmp.cmp(theirs / "review.py", __file__, shallow=False):
+        OWN = theirs / "review"
+        if not filecmp.cmp(theirs / "review.py", __file__, shallow=False):
             print("This checkout has another reviewer than main. Using the one from main.", flush=True)
             fcntl.flock(lock, fcntl.LOCK_UN)
             return subprocess.run([sys.executable, theirs / "review.py", *sys.argv[1:]]).returncode
@@ -214,6 +216,7 @@ def review(number, one_more, work):
     rounds = [MARK.match(c["body"]) for c in comments]  # None for a comment that is no review
     results = [r[2] for r in rounds if r]
     failed = len(results) - max((i for i, r in enumerate(results, 1) if r == "ok"), default=0)
+    one_more = one_more and failed >= ROUNDS
 
     def status(state, description, url=None):
         fields = {"state": state, "context": "review", "description": description[:140], "target_url": url or pr["html_url"]}
@@ -250,8 +253,8 @@ def review(number, one_more, work):
     try:
         text, fixes = report(ask(work), commit, base, level, files, len(results) + 1, work)
         url = github(f"issues/{number}/comments", "--input", "-", input=json.dumps({"body": text}))["html_url"]
-    except BaseException as problem:
-        status("error", f"No review came about: {(str(problem) or type(problem).__name__).splitlines()[0]}")
+    except BaseException:
+        status("error", "No review came about")  # why is for the terminal: it can name private paths
         raise
     print(f"{text}\n\n{url}")
     failed = failed + 1 if fixes else 0
@@ -265,7 +268,7 @@ def main():
             return local(args[1] if len(args) == 2 else ROOT)
         if args and args[0].isdigit() and args[1:] in ([], ["--one-more"]):
             return pull_request(int(args[0]), "--one-more" in args)
-    except NoReview as problem:
+    except (NoReview, OSError, ValueError) as problem:
         print(problem, file=sys.stderr)
         return 2
     print(__doc__.strip())

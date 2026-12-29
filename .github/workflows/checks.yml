@@ -13,13 +13,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Required for a merge. On Linux, because GitHub's Macs are often not to be had, and a check that waits for one
+  # blocks every merge.
   checks:
-    # Xcode 26, for the app runs from iOS 26.1 on. Macs with Xcode 27 are scarce: a check that waits for one
-    # can block every merge. The nightly run builds with Xcode 27 (ui.yml).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y zsh
+      - run: Tools/check.sh rules
+      - if: failure()
+        run: tail -n +1 build/check/*.log
+
+  # Not required: when no Mac is free it is cancelled after a while, which says nothing about the change.
+  # Before a merge Tools/check.sh and Tools/ui.sh build the app on the maintainer's Mac.
+  app:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: Tools/check.sh
+      - run: Tools/check.sh app

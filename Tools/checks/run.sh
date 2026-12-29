@@ -19,10 +19,20 @@ build() {
   swiftc -O $model $root/Tools/checks/$1/main.swift -o $work/$1/run
 }
 
+# Runs a program with a home folder of its own. A Mac reads CFFIXED_USER_HOME, Linux reads HOME.
+at_home() {
+  local home=$1 code=0
+  shift
+  mkdir -p $home
+  TZ=UTC CFFIXED_USER_HOME=$home HOME=$home "$@" || code=$?
+  [[ -n $(find $home -name progress.json) ]] || { print "NOTHING WAS SAVED IN $home"; return 3 }
+  return $code
+}
+
 build session_rules
 cd $work/session_rules
 code=0
-TZ=UTC CFFIXED_USER_HOME=$work/session_rules/home ./run > out.txt 2>&1 || code=$?
+at_home $work/session_rules/home ./run > out.txt 2>&1 || code=$?
 grep FAIL out.txt || true
 tail -1 out.txt
 (( code <= 1 )) || print "STOPPED EARLY (exit code $code), full output: $work/session_rules/out.txt"
@@ -34,7 +44,7 @@ cd $work/learner
 runs=()
 for use in daily more weekend break; do
   for memory in curve half; do
-    (TZ=UTC CFFIXED_USER_HOME=$work/learner/home_${use}_$memory ./run $use ${2:-120} 1 $memory > ${use}_$memory.txt 2>&1) &
+    at_home $work/learner/home_${use}_$memory ./run $use ${2:-120} 1 $memory > ${use}_$memory.txt 2>&1 &
     runs+=($!)
   done
 done

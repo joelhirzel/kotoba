@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["does", "findings", "checked", "not_checked", "look_at"],
+  "properties": {
+    "does": {
+      "type": "string",
+      "description": "What the change does for a learner or a developer, in one to three plain sentences, in your own words. Say it when the author left something out."
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "title", "file", "line", "happens", "proof"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["fix", "note"] },
+          "title": { "type": "string", "description": "What is wrong, in one short sentence." },
+          "file": { "type": "string", "description": "Path from the root of the repository, without change/." },
+          "line": { "type": "integer", "description": "Line in the changed file, or in the file on main when it is gone. 1 when no line fits." },
+          "happens": { "type": "string", "description": "The steps or the input, what then happens, and what should. Name the rule or the line of the guide it breaks." },
+          "proof": { "type": "string", "description": "How you know: what you ran and what it printed, or the path through the code." }
+        }
+      }
+    },
+    "checked": { "type": "array", "items": { "type": "string" }, "description": "What you checked and found in order, one short line each, with how." },
+    "not_checked": { "type": "array", "items": { "type": "string" }, "description": "What you could not check, one short line each. Empty when there is nothing." },
+    "look_at": { "type": "array", "items": { "type": "string" }, "description": "What a person should do and see in the running app to know this change works, one step each. Empty when nothing of the app changes." }
+  }
+}

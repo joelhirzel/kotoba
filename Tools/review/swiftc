@@ -1,0 +1,3 @@
+#!/bin/zsh
+# swiftc for the reviewer, whose sandbox has no place for Swift's own sandbox and cache.
+exec $DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -disable-sandbox -module-cache-path $TMPDIR/modules "$@"

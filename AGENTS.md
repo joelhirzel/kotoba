@@ -10,6 +10,7 @@ An iPhone app for learning the words of the JLPT N5, in SwiftUI, with no package
 - A new rule or a fixed bug gets a case in `Tools/checks/session_rules/main.swift`. See it fail once without your change.
 - `Tools/ui.sh` uses the app in a simulator, in about five minutes. Run it after a change to a view, the session or how progress is saved. Then look at `build/check/screens/light.png` and `dark.png`: the tests can't tell whether a page is pretty.
 - Whoever made a change isn't the one who says it works. Another agent uses the app as in `.claude/skills/verify/SKILL.md`, and its report goes into the pull request.
+- `Tools/review.py <number>` has another model review the pull request, in one to five minutes. Fix what it finds, or answer under the review why it is wrong, push, and run it again. After three failed rounds stop and ask the maintainer.
 
 ## Where to read
 
@@ -21,7 +22,7 @@ An iPhone app for learning the words of the JLPT N5, in SwiftUI, with no package
 - `Kotoba/Model/ProgressStore.swift` and `Kotoba/Model/Session.swift`: how progress is saved, graded and planned.
 - Anything that changes a word's id, and `build_content.py --allow-removed`: progress is saved per id.
 - Japanese text, readings and meanings. People learn from them, so a mistake would stick.
-- The checks themselves, `.github/`, signing, and `Tools/generate_audio.py` without `--dry-run`, which costs money.
+- The checks and the review themselves (`Tools/check.sh`, `Tools/checks/`, `Tools/review.py`, `Tools/review/`), `.github/`, signing, and `Tools/generate_audio.py` without `--dry-run`, which costs money.
 
 ## Rules of the house
 

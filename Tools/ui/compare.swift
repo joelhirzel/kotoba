@@ -10,8 +10,10 @@ let arguments = CommandLine.arguments
 let (before, now, sheet) = (URL(fileURLWithPath: arguments[1]), URL(fileURLWithPath: arguments[2]), URL(fileURLWithPath: arguments[3]))
 /// The part of the height that is compared: not the clock, not the bar at the bottom.
 let compared = 0.07...0.98
-/// By how much (of 255) a colour may be lighter or darker.
-let same = 2
+/// From run to run a few single pixels are rounded another way, and come out one step (of 255) lighter or darker. Around the
+/// button in the sky of Today some hundred do, by two steps.
+let step = 2
+func faint(_ page: String) -> Int { page.hasPrefix("1-today") ? 1000 : 20 }
 
 /// Something on a page that moves by itself. There the pictures are compared in squares of nine pixels, about the size of a
 /// comma. One is different when a colour in it is on average more than 16 (of 255) lighter or darker, and so many may be.
@@ -66,11 +68,15 @@ func isDifferent(_ a: Picture, _ b: Picture, _ page: String) -> Bool {
                 let at = (y * width + x) * 4 + colour
                 return Int(a[at]) - Int(b[at])
             }
+            var few = 0
             for y in rows {
                 for x in 0..<width where !(lines.contains(y) && columns.contains(x)) {
-                    if (0..<3).contains(where: { abs(difference(x, y, $0)) > same }) { return true }
+                    let most = (0..<3).reduce(0) { max($0, abs(difference(x, y, $1))) }
+                    if most > step { return true }
+                    if most > 0 { few += 1 }
                 }
             }
+            guard few <= faint(page) else { return true }
             guard let moving else { return false }
             let square = Moving.square
             var count = 0

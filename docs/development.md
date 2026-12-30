@@ -193,7 +193,7 @@ Tools/check.sh
 runs all of them and takes about two minutes:
 
 - The word data builds, and no word id is gone.
-- `Tools/checks/house.py`: there is no emoji in the app, every colour comes from the theme, and the text colours of the theme can be read on what they stand on, in light and dark (4.5 to 1, as WCAG asks for small text). The pairs are listed in the script, so a new one has to be added there, and a colour that a view makes paler with `opacity` isn't seen. White on the colour of a list, as on the chips in All words, is too pale in the light look today. The script knows these seven pairs and only lets them get better (KOT-17).
+- `Tools/checks/house.py`: there is no emoji in the app and its word data, every colour comes from the theme, and the text colours of the theme can be read on what they stand on, in light and dark (4.5 to 1, as WCAG asks for small text). The script has the list of these pairs. It doesn't see which pair a view picks, nor a colour that a view makes paler with `opacity`, so a new pair has to be added to the list. Some are too pale today, such as white on the chip that is picked in All words. They are listed as `KNOWN`, and can only get better (KOT-17).
 - The rules and the simulated learner below.
 - The app and its UI tests build without a warning, with that word data in the app.
 
@@ -213,7 +213,7 @@ taps and swipes through the app in a simulator of its own, "Kotoba checks", and 
 - Each test starts the app in a throwaway folder with progress made for it (`KOTOBA_HOME`, debug builds only), so it never touches saved progress.
 - Settings are given at the start, such as ten words a day, and nothing is remembered between tests.
 - On the nine main pages, which `ScreenTests` goes through in light and dark, Xcode looks for buttons without a name for VoiceOver and for buttons too small for a finger. What it says about contrast and cut-off text isn't asked for: tried on 30 Dec 2026, it reported text that is fine, and called text that is too pale nearly good enough.
-- `Tools/ui.sh compare` then takes the same pictures of `main` and names those of these pages that look different, be it by one pixel, with both side by side in `build/check/changed.png`. Only where something moves by itself a small change goes unnoticed: in the garden, and on Listen at the onigiri, which blinks, and at the waves beside what is playing. The pictures of `main` are kept for a day. It needs a checkout without recordings and words of its own, such as a worktree.
+- `Tools/ui.sh compare` then takes the same pictures of `main` and names those of these pages that look different, with both side by side in `build/check/changed.png`. One pixel is enough, unless it is only the least bit lighter or darker. Only where something moves by itself a small change goes unnoticed: in the garden, and on Listen at the onigiri, which blinks, and at the waves beside what is playing. The pictures of `main` are kept for a day. It needs a checkout without recordings and words of its own, such as a worktree.
 - `python3 Tools/ui/state.py prepare weeks` puts the same simulator into a known state to look around by hand, and `state.py saved` shows what changed. How an agent does that is in `.claude/skills/verify/`.
 
 ### The rules and the learner

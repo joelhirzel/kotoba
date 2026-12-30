@@ -42,4 +42,45 @@ final class ListTests: AppTest {
             XCTAssert(found.waitForExistence(timeout: 10), "not found by \(text)")
         }
     }
+
+    /// The background fills the page with nothing on it, and the page says when nothing was found.
+    func testASearchWithoutAResultSaysSo() throws {
+        for dark in [false, true] {
+            let look = dark ? "dark" : "light"
+            launch(dark: dark)
+            tap("Lists")
+            tap("Search")
+            let field = app.searchFields.firstMatch
+            XCTAssert(field.waitForExistence(timeout: 10))
+            let nothing = app.staticTexts["Nothing found"]
+            wait("the background fills the page before typing") { backgroundReachesTheEdge(dark: dark) }
+            XCTAssertFalse(nothing.exists, "nothing was searched for yet")
+            photo("search-empty-\(look)")
+
+            field.tap()
+            field.typeText("qqxx")
+            XCTAssert(nothing.waitForExistence(timeout: 10), "a search without a result says nothing")
+            wait("the background fills the page without a result") { backgroundReachesTheEdge(dark: dark) }
+            photo("search-nothing-\(look)")
+
+            app.buttons["Clear text"].tap()
+            field.typeText("taberu")
+            XCTAssert(row("たべる|食べる").waitForExistence(timeout: 10))
+            XCTAssertFalse(nothing.exists, "something was found")
+            wait("the background fills the page with results") { backgroundReachesTheEdge(dark: dark) }
+        }
+    }
+
+    /// Whether the page's own colour (`Theme.page`) reaches the edge of the screen. Looked up halfway down,
+    /// below the glow of the dark look and above the keyboard. The sizes the app reports are the same either way.
+    private func backgroundReachesTheEdge(dark: Bool) -> Bool {
+        let image = app.screenshot().image.cgImage!
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let edge = image.cropping(to: CGRect(x: 6, y: image.height * 52 / 100, width: 1, height: 1))!
+        context.draw(edge, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let page = dark ? [0x0E, 0x10, 0x26] : [0xFF, 0xF8, 0xEE]
+        return zip(pixel, page).allSatisfy { abs(Int($0) - $1) <= 4 }
+    }
 }

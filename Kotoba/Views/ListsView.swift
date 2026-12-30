@@ -210,20 +210,32 @@ struct SearchView: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 }
+                if !query.isEmpty, lists.isEmpty, words.isEmpty { nothing }
             }
+            // With nothing in it the page would be as narrow as its padding, and the background with it.
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 12)
             .padding(.vertical, 12)
         }
         .background(PageBackground())
-        .overlay {
-            if !query.isEmpty, lists.isEmpty, words.isEmpty { ContentUnavailableView.search(text: text) }
-        }
         .navigationTitle("Search")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $text, isPresented: $typing, placement: .navigationBarDrawer(displayMode: .always))
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .sheet(item: $detail) { WordDetail(word: $0, palette: content.homeList[$0.id]?.palette ?? .lavender) }
+    }
+
+    private var nothing: some View {
+        VStack(spacing: 10) {
+            Onigiri(size: 72)
+            Text("Nothing found")
+                .font(.roundedText(.subheadline, .medium))
+                .foregroundStyle(Theme.ink2)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 48)
     }
 
     private var query: String { text.trimmingCharacters(in: .whitespaces).lowercased() }

@@ -46,6 +46,7 @@ How to get to each feature, what proves it, and what is easy to get wrong. How i
 
 - **There:** Lists › magnifier.
 - **Proof:** the same word by English (eat), kana (たべる), kanji (食べる) and Latin letters (taberu). Lists by name (food). Nonsense says that nothing was found.
+- **Easy to miss:** the background fills the page before typing, with results and with none.
 
 ## Listen
 

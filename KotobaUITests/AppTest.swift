@@ -102,11 +102,12 @@ class AppTest: XCTestCase {
 
     // MARK: The app
 
-    /// Starts the app, or starts it again with what it has saved. Ten words a day keep a test short.
-    func launch(words: Int = 10, dark: Bool = false) {
+    /// Starts the app, or starts it again with what it has saved. Ten words a day keep a test short. `still` is for pictures
+    /// that are compared: nothing moves by itself.
+    func launch(words: Int = 10, dark: Bool = false, still: Bool = false) {
         app.launchEnvironment["KOTOBA_HOME"] = home.path
         app.launchArguments = ["-day.words", "<integer>\(words)</integer>", "-swipe.shown", "<true/>", "-list.sound", "<false/>",
-                               "-look.appearance", dark ? "Dark" : "Light", "-debug.daypart", "day", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "-look.appearance", dark ? "Dark" : "Light", "-debug.daypart", "day", "-debug.still", still ? "<true/>" : "<false/>", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
     }
 
@@ -158,6 +159,19 @@ class AppTest: XCTestCase {
             guard Date.now < end else { return XCTFail("not so: \(what)", file: file, line: line) }
             RunLoop.current.run(until: .now.addingTimeInterval(0.1))
         }
+    }
+
+    /// Every button on the page has a name for VoiceOver and is big enough for a finger. What Xcode says about contrast and
+    /// cut-off text is left out, because it also reports text that is fine. Contrast is checked in Tools/checks/house.py.
+    func buttonsAreUsable(file: StaticString = #filePath, line: UInt = #line) throws {
+        var problems: [String] = []
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .trait, .hitRegion]) { issue in
+            // Xcode's own message doesn't say where it is.
+            let element = issue.element.map { "\"\($0.label)\" at \($0.frame)" } ?? "somewhere"
+            problems.append("\(issue.compactDescription): \(element)")
+            return true
+        }
+        XCTAssert(problems.isEmpty, problems.joined(separator: "; "), file: file, line: line)
     }
 
     /// A picture for whoever looks at the run afterwards.

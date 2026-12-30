@@ -16,7 +16,7 @@ struct Onigiri: View {
         .frame(width: size, height: size)
         .accessibilityHidden(true)
         .task(id: sleepy) {
-            guard !sleepy else { return }
+            guard !sleepy, !Still.isOn else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(Double.random(in: 2.5...5.5)))
                 blinking = true

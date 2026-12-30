@@ -41,6 +41,10 @@ enum Theme {
 
     static let knew = Color(0x23824A, dark: 0x5FDD9D)
     static let missed = Color(0xC2410C, dark: 0xFF8B6A)
+
+    /// What the garden and the marks in it are multiplied with: nothing by day, moonlight at night.
+    static let overGarden = Color(0xFFFFFF, dark: 0x40588F)
+    static let overMarkers = Color(0xFFFFFF, dark: 0xA9A6DC)
 }
 
 /// The page behind the cards. At night it is a sky: lighter where the moon would be.

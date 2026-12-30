@@ -220,7 +220,7 @@ struct ListenRow<Detail: View>: View {
                     Image(systemName: "waveform")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(Theme.ube)
-                        .symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
+                        .symbolEffect(.variableColor.iterative, isActive: player.isPlaying && !Still.isOn)
                         .accessibilityLabel(player.isPlaying ? "Playing" : "Paused")
                 }
             }

@@ -77,7 +77,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         if progress.loadProblem {
                             Text("Your saved progress couldn't be read. A copy is in Files › On My iPhone › Kotoba › Backups, named \u{201C}unreadable\u{201D}.")
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Theme.missed)
                         }
                         Text("The app keeps a copy of each day's progress in Files › On My iPhone › Kotoba › Backups. Those disappear if the app is deleted, so save a backup to iCloud Drive now and then.")
                     }

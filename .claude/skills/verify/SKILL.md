@@ -48,6 +48,8 @@ $A settings appearance dark
 
 Go through a feature line by line, and do each thing a line says on each page it is about. A button that is there twice is two buttons: "Again" on a review says nothing about "Again" on the last page.
 
+When you were told which pages look different from `main`, go to each of them and find out what is different and why. Whether that is right is for you to say, by the ticket, the guide and the house rules, as with everything else.
+
 Then leave the path: answer twice, change your mind, go back in the middle, relaunch, turn the look around, use words with long texts, and states with nothing in them.
 
 ## Show it
@@ -57,7 +59,7 @@ The maintainer decides by what you show, not by the code. So a change one can se
 For "before", build `main` next to this checkout and start it from the same state. It takes about a minute:
 
 ```bash
-git clone -q . build/check/before
+[[ -d build/check/before ]] || git clone -q . build/check/before    # Tools/ui.sh compare puts it there, too
 git -C build/check/before checkout -q --detach "$(git merge-base origin/main HEAD)"
 python3 build/check/before/Tools/ui/state.py prepare day
 ```

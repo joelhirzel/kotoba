@@ -185,7 +185,10 @@ def texts(value):
 
 if not WORDS.exists():
     sys.exit("There is no word data yet. Run Tools/build_content.py first")
-problems += [f"{WORDS.relative_to(ROOT)}: an emoji. Kotoba has none: {text[:100]}" for text in texts(json.loads(WORDS.read_text(encoding="utf-8"))) if emoji(text)]
+# Without the text: it can be a private word from Data/extra/. Anything else has its line above.
+marked = sum(1 for text in texts(json.loads(WORDS.read_text(encoding="utf-8"))) if emoji(text))
+if marked:
+    problems.append(f"{WORDS.relative_to(ROOT)}: an emoji in {marked} of its texts. Kotoba has none. With no other line about it, look in Data/extra/")
 
 pairs = contrasts()
 for (text, behind, look), contrast in pairs.items():

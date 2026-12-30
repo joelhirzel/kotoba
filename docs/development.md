@@ -263,7 +263,7 @@ The ticket tells the story: a short comment when a pull request is there, when s
 
 Questions are in T3 Code under Workflows, "Needs you", and only there they can be answered: what is written under a ticket is read when the work on it starts, not later. Each agent's chat can be opened from its run there, too.
 
-- **Setting it up:** `gh` 2.99 or newer (it uploads the pictures), Settings › Labs › Workflows, Linear under Settings › Source control & issues with its team bound to this project, then, in the folder of this repository, `sed "s|REPOSITORY|$PWD|" Tools/factory/kotoba.ts > ~/.t3/workflows/kotoba.ts`. T3 Code runs that copy, so a change counts only once that has run again.
+- **Setting it up:** `gh` 2.99 or newer (it uploads the pictures), Settings › Labs › Workflows, Linear under Settings › Source control & issues with its team bound to this project, then, in the folder of this repository, `sed "s|REPOSITORY|$PWD|" Tools/factory/kotoba.ts > ~/.t3/workflows/kotoba.ts`. T3 Code runs that copy, so a change counts only once that has run again. Run it when no ticket is on its way (`t3 workflow list` shows none that is running, waiting or paused): one that is can't go on with other steps than it began with.
 - **Switching it off:** move `kotoba.ts` out of that folder once no ticket is on its way. In a hurry, turn Workflows off in Labs, which pauses every run.
 - **A run that is paused** couldn't go on: no network, or an allowance is used up. `t3 workflow show <run>` says why. When it was an agent, open its chat first: it may have gone on by itself, and "Resume" would start a second one.
 - **Nothing merges by itself.** What would have merged as low risk is noted at each question: `t3 workflow store list kotoba/`.

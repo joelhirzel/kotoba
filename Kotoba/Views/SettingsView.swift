@@ -88,6 +88,16 @@ struct SettingsView: View {
                     LabeledContent("Words started", value: "\(progress.startedCount)")
                     LabeledContent("Days in a row", value: "\(progress.streak)")
                     Button("Reset all progress", role: .destructive) { confirmReset = true }
+                        // On the button, so the question points at it. As wide as the row, so it opens above and leaves the name readable.
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .confirmationDialog("Reset all progress?", isPresented: $confirmReset, titleVisibility: .visible) {
+                            Button("Reset everything", role: .destructive) {
+                                progress.resetAll()
+                                session.discard()
+                            }
+                        } message: {
+                            Text("Every word goes back to not started, and the streak starts over. A copy of what you have now is first saved to Backups as \u{201C}before reset\u{201D}.")
+                        }
                 } header: {
                     Text("Progress")
                 }
@@ -134,14 +144,6 @@ struct SettingsView: View {
             }
         } message: {
             Text("The backup has \(picked?.words ?? 0) words started. You have \(progress.startedCount) now. What you have now is first saved to Backups as \u{201C}before restore\u{201D}.")
-        }
-        .confirmationDialog("Reset all progress?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Reset everything", role: .destructive) {
-                progress.resetAll()
-                session.discard()
-            }
-        } message: {
-            Text("Every word goes back to not started, and the streak starts over. A copy of what you have now is first saved to Backups as \u{201C}before reset\u{201D}.")
         }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}

@@ -9,9 +9,9 @@
 //
 // A run remembers its steps by their names. Raise `version` when their order or names change while a run is open.
 import { execFile } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 
 const { workflow, step, agent, ask, every, issues, pullRequests, runs, start, store, title, subject, skip, stop, Tick, Issue } = T3;
 
@@ -46,6 +46,8 @@ const Look = Schema.Struct({
   verified: Schema.Boolean,
   broken: Schema.Array(Schema.String),
   report: Schema.String,
+  /** Pictures and videos, in the order to show them. */
+  shown: Schema.Array(Schema.Struct({ title: Schema.String, file: Schema.String })),
 });
 
 /** Files that end up in the app, the word data too. */
@@ -144,6 +146,46 @@ const review = (pr, oneMore) =>
     return { ok: code === 0, text: tail(out, 20_000), enough: code === 3 };
   });
 
+/** Puts the report under the pull request, beginning with the pictures, and gives its address. */
+const publish = (pr, at, look) =>
+  Effect.gen(function* () {
+    const head = `## Used the app: ${look.verified ? "works" : "not there yet"}\n\nCommit ${at.sha.slice(0, 7)}, by an agent that didn't write the change.`;
+    const text = tail(look.report, 50_000);
+    const { pictures, videos } = yield* Effect.try({
+      try: () => {
+        const folder = join(work, "shown");
+        rmSync(folder, { recursive: true, force: true });
+        mkdirSync(folder, { recursive: true });
+        // It gets public, so only what the agent has put where its pictures belong.
+        const found = look.shown.filter(({ file }) => /\/build\/check\/look\/[^/]+\.(png|jpg|mp4|mov)$/.test(file) && existsSync(file));
+        const all = found.map(({ title, file }, i) => {
+          const name = `${i + 1}${extname(file)}`;
+          copyFileSync(file, join(folder, name));
+          return { title: tail(title, 80).replace(/[|[\]\n]/g, " "), name };
+        });
+        const video = ({ name }) => /mp4|mov/.test(name);
+        return { pictures: all.filter((one) => !video(one)), videos: all.filter(video) };
+      },
+      catch: (error) => new Error(String(error)),
+    });
+    const row = (cells) => `| ${cells.join(" | ")} |`;
+    const tables = [];
+    for (let i = 0; i < pictures.length; i += 4) {
+      const four = pictures.slice(i, i + 4);
+      tables.push([row(four.map((p) => p.title)), row(four.map(() => "---")), row(four.map((p) => `![${p.title}](./${p.name})`))].join("\n"));
+    }
+    const films = videos.map((v) => `**${v.title}**\n\n![](./${v.name})`);
+    const post = (parts) =>
+      Effect.flatMap(
+        Effect.try({ try: () => writeFileSync(join(work, "shown/report.md"), parts.join("\n\n")), catch: (error) => new Error(String(error)) }),
+        () => sh(`cd shown && gh pr comment "$2" -R "$1" --body-file report.md "\${@:3}"`, [repo, pr, ...[...pictures, ...videos].flatMap((p) => (parts.length > 3 ? ["--attach", `./${p.name}`] : []))]),
+      );
+    let done = yield* post([head, ...tables, ...films, text]);
+    if (done.code !== 0) done = yield* post([head, `The pictures could not be uploaded: ${tail(done.err, 200)}`, text]);
+    if (done.code !== 0) return yield* Effect.fail(new Error(tail(done.err, 600)));
+    return done.out.trim().split("\n").at(-1);
+  });
+
 /** What GitHub says about the check that main asks for. The other one needs a Mac there, which often isn't to be had. */
 const required = (pr) =>
   Effect.gen(function* () {
@@ -194,7 +236,7 @@ How to go about it:
 - Read AGENTS.md and what it points to first. For a bug, see it happen before you change anything.
 - Do what the ticket asks and nothing else. Something else that is broken goes under "Noticed" in the pull request.
 - If the ticket can be read in two ways that make a difference to the learner, or if you would have to change something on the list "Ask the maintainer first" in a way the ticket doesn't settle, stop before you change it and return a question: what it is about in plain words, the choices, and which one you would take.
-- Work on a branch of your own whose name begins with ${issue.displayKey.toLowerCase()}. Commit, run Tools/check.sh until it says ALL CHECKS PASSED, and Tools/ui.sh where AGENTS.md asks for it. Push, and open a pull request to main. It says what changes for the learner and how you tested it. The repository is public, so no paths of this Mac.
+- Work on a branch of your own whose name begins with ${issue.displayKey.toLowerCase()}. Commit, run Tools/check.sh until it says ALL CHECKS PASSED, and Tools/ui.sh where AGENTS.md asks for it. Push, and open a pull request to main. Its text is for a maintainer who decides without reading code, as AGENTS.md says. The repository is public, so no paths of this Mac.
 - Don't merge, don't run Tools/review.py, don't have another agent verify, and don't wait for GitHub's checks: all of that happens next, without you.
 
 Return the number of the pull request, or your question. The summary is one or two plain sentences for the maintainer.`;
@@ -227,6 +269,8 @@ ${ticket}
 - It is pull request #${pr}. Don't read its text, its code or its comments before you have used the app.
 - Look at what the ticket is about, at everything that shares a part with it, and take one round through the app in light and dark. Not the whole of features.md.
 ${earlier.length ? `- An earlier look at this ticket found the following broken. Begin with it:\n${earlier.map((b) => `  - ${b}`).join("\n")}\n` : ""}- Don't change, commit or push anything, and don't write on GitHub. Close the simulator when you are done.
+
+Show it, as the skill says: the maintainer decides by your pictures and doesn't read the code. Return them in "shown", in the order to look at them, with a title of a few words and the full path of the file. The report doesn't have to mention them.
 
 Return verified: true only when nothing is broken and nothing the ticket asks for is unchecked. Broken is one line for each thing that is. The report is Markdown, short, and gets published under the pull request: what works, what is broken with the steps to see it, what is odd, what wasn't checked. No paths of this Mac.`;
 
@@ -293,6 +337,7 @@ const ticket = workflow(
     let approved = "";
     let risk = "high";
     let broken = [];
+    let picture = ""; // the report with the pictures of the app
     let failed = 0;
     let oneMore = false;
 
@@ -328,11 +373,7 @@ const ticket = workflow(
           timeout: "3 hours",
           brief: looker(issue, text, pr, at, broken),
         });
-        yield* step(
-          `report-${n}`,
-          { returns: Schema.Void },
-          pullRequests.comment({ project, url: at.url }, `## Used the app: ${look.verified ? "works" : "not there yet"}\n\nCommit ${at.sha.slice(0, 7)}, by an agent that didn't write the change.\n\n${tail(look.report, 50_000)}`),
-        );
+        picture = yield* step(`report-${n}`, { returns: Schema.String }, publish(pr, at, look));
         broken = [...look.broken];
         if (look.verified) looked = at.sha;
         else findings.push(`An agent used the app. Its report is under ${at.url}:\n\n${tail(look.report)}`);
@@ -345,6 +386,7 @@ const ticket = workflow(
       }
 
       const links = [
+        ...(picture ? [{ label: "What it looks like", url: picture }] : []),
         { label: `Pull request #${pr}`, url: at.url },
         { label: issue.displayKey, url: issue.url },
       ];

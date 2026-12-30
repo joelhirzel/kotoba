@@ -254,14 +254,14 @@ A ticket in "Todo" that the maintainer wrote is one that may be started. Each mi
 1. An agent does the ticket in its own copy of the code and opens a pull request. When the ticket can be read in two ways, or touches what the maintainer wants to be asked about, it asks first.
 2. `Tools/check.sh` runs on what is on GitHub, and `Tools/ui.sh` too when the app has changed.
 3. `Tools/review.py` has the other model review it.
-4. When the app has changed, another agent uses it, and its report goes under the pull request.
+4. When the app has changed, another agent uses it. Its report goes under the pull request, and begins with pictures of the page before and now, or a short video.
 5. The maintainer is asked before the merge, and can also have something changed.
 
 Whatever is found goes back to the agent that wrote the change, and it starts again at 2. After three failed rounds the maintainer decides. When `main` has moved, it is merged into the branch and the checks run again, but the rest isn't repeated. A ticket that is stopped goes back to "Backlog".
 
 Questions are in T3 Code under Workflows, "Needs you". Each agent's chat can be opened from its run there, too.
 
-- **Setting it up:** Settings › Labs › Workflows, Linear under Settings › Source control & issues with its team bound to this project, then, in the folder of this repository, `sed "s|REPOSITORY|$PWD|" Tools/factory/kotoba.ts > ~/.t3/workflows/kotoba.ts`. T3 Code runs that copy, so a change counts only once that has run again.
+- **Setting it up:** `gh` 2.99 or newer (it uploads the pictures), Settings › Labs › Workflows, Linear under Settings › Source control & issues with its team bound to this project, then, in the folder of this repository, `sed "s|REPOSITORY|$PWD|" Tools/factory/kotoba.ts > ~/.t3/workflows/kotoba.ts`. T3 Code runs that copy, so a change counts only once that has run again.
 - **Switching it off:** move `kotoba.ts` out of that folder once no ticket is on its way. In a hurry, turn Workflows off in Labs, which pauses every run.
 - **A run that is paused** couldn't go on: no network, or an allowance is used up. `t3 workflow show <run>` says why. When it was an agent, open its chat first: it may have gone on by itself, and "Resume" would start a second one.
 - **Nothing merges by itself.** What would have merged as low risk is noted at each question: `t3 workflow store list kotoba/`.

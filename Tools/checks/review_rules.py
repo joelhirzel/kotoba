@@ -18,15 +18,30 @@ spec = importlib.util.spec_from_file_location("review", Path(__file__).resolve()
 review = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(review)
 
-VIEW = "Kotoba/Views/SettingsView.swift"
+VIEW, LIST = "Kotoba/Views/SettingsView.swift", "Kotoba/Views/WordListView.swift"
 MAIN = {
-    VIEW: 'Text("Words")\nText("ことば")\nButton("Reset") { progress.resetAll() }\nRow(open: true)\n',
+    VIEW: """@AppStorage(Session.dayKey) private var dayWords = 20
+Text("Words")
+Text("ことば")
+Button("Reset") { ask = true }
+.confirmationDialog("Reset all progress?") {
+    Button("Reset everything") { progress.resetAll() }
+}
+Row(open: true)
+""",
+    LIST: """let fresh = all.filter { !progress.isStarted($0.id) }
+Button("Mark as known") { progress.markKnown(fresh) }
+WordRow(word: word, way: facing.way(word.id, in: progress), pass: pass)
+Text("\\(progress.streak) days")
+""",
     "Kotoba/Views/WordRow.swift": "swipe(60)\n",
     "Kotoba/Views/ListsView.swift": "List()\n",
+    "Kotoba/Views/ListenView.swift": "let toGo = words.filter { progress.isStarted($0) }.count\n",
     "Kotoba/Design/Theme.swift": "let page = 1\n",
     "Kotoba/Audio/Music.swift": "volume = 1\n",
     "Kotoba/Model/ProgressStore.swift": "save()\n",
     "KotobaUITests/SettingsTests.swift": "func testReset() {\n    tap()\n    check()\n}\n",
+    "KotobaUITests/AppTest.swift": "func tap() {}\n",
     "Tools/checks/session_rules/main.swift": "check(1)\ncheck(2)\n",
     "Tools/check.sh": "all\n",
     "Data/words.tsv": "a\tb\n",
@@ -72,15 +87,21 @@ def instead(path, old, new):
     return {path: MAIN[path].replace(old, new)}
 
 
+DIALOG = """.confirmationDialog("Reset all progress?") {
+    Button("Reset everything") { progress.resetAll() }
+}
+"""
 TEST, RULE = "KotobaUITests/SettingsTests.swift", "Tools/checks/session_rules/main.swift"
 RISKS = [
     ("a text of a page", "green", instead(VIEW, '"Words"', '"All words"')),
     ("with a test, a line in the guide and one in the checklist", "green",
      {**instead(VIEW, '"Words"', '"All words"'), **more(TEST, "func testMore() {\n    check()\n}\n"),
       **more("docs/guide.md", "Words says All words.\n"), **more(".claude/skills/verify/features.md", "- Words\n")}),
-    ("a reset that only moves", "green", {VIEW: 'Button("Reset") { progress.resetAll() }\nText("Words")\nText("ことば")\nRow(open: true)\n'}),
-    ("looking up whether a word is started", "green", more(VIEW, "Text(progress.isStarted(id) ? a : b)\n")),
-    ("documents", "green", {**instead("docs/development.md", "How", "Why"), "docs/new.md": "x\n"}),
+    ("a question that moves with what it asks about", "green", {VIEW: MAIN[VIEW].replace(DIALOG, "") + ".frame()\n" + DIALOG}),
+    ("showing the days in a row in another way", "green", instead(LIST, "progress.streak)", "progress.streak.formatted())")),
+    ("the word progress in a text", "green", more(VIEW, 'Text("Your progress is saved. Start the session!")\n')),
+    ("looking up words on a page that saves nothing", "green", instead("Kotoba/Views/ListenView.swift", ".count", ".count + 1")),
+    ("documents", "green", {**more("docs/development.md", "And why.\n"), "docs/new.md": "x\n", "README.md": "x\n"}),
     ("a new test", "green", {"KotobaUITests/NewTests.swift": "func testNew() {\n    guard ready else { return }\n}\n"}),
     ("one more case of the rules", "green", more(RULE, "check(3)\n")),
     ("nothing", "green", {}),
@@ -93,15 +114,30 @@ RISKS = [
     ("what all pages share", "yellow", instead("Kotoba/Design/Theme.swift", "1", "2")),
     ("sound, which no simulator can judge", "yellow", instead("Kotoba/Audio/Music.swift", "1", "2")),
     ("a rule of the guide", "yellow", instead("docs/guide.md", "never", "always")),
+    ("how this very thing works", "yellow", instead("docs/development.md", "How", "Why")),
     ("a line of the checklist goes", "yellow", {".claude/skills/verify/features.md": "\n"}),
     ("a test that checks something else", "yellow", instead(TEST, "check()", "look()")),
     ("a test that stops early", "yellow", instead(TEST, "    tap()", "    return\n    tap()")),
     ("a test that is skipped", "yellow", instead(TEST, "    tap()", '    try XCTSkipIf(true, "x")\n    tap()')),
+    ("a test that looks at less", "yellow", instead(TEST, "    check()", '    if !name.contains("settings") {\n    check()\n    }')),
+    ("a test that lets something pass", "yellow", instead(TEST, "    tap()", "    tap { return true }")),
+    ("what all tests share", "yellow", more("KotobaUITests/AppTest.swift", "func more() {}\n")),
     ("a test that goes", "yellow", {TEST: None}),
+    ("a restore that isn't asked about any more", "yellow", {VIEW: MAIN[VIEW].replace("    Button(\"Reset everything\") { progress.resetAll() }\n", "") + 'Button("Reset everything") { progress.resetAll() }\n'}),
+    ("other words that get marked as known", "yellow", instead(LIST, "!progress.isStarted($0.id)", "(progress.topLevel($0.id) ?? 0) < 3")),
+    ("a setting that is set", "yellow", more(VIEW, "Button(a) { dayWords = 40 }\n")),
+    ("a setting that is picked", "yellow", more(VIEW, "Picker(a, selection: $dayWords)\n")),
     ("a case of the rules that changes", "red", instead(RULE, "check(2)", "check(3)")),
     ("a case of the rules that isn't reached", "red", instead(RULE, "check(2)", "exit(0)\ncheck(2)")),
     ("a page that resets progress", "red", more(VIEW, "Button(a) { progress.resetAll() }\n")),
     ("the same call with something else", "red", instead(VIEW, "resetAll()", "resetAll(copy: false)")),
+    ("a reset without brackets", "red", more(VIEW, "Button(a, action: progress.resetAll)\n")),
+    ("words that are forgotten one by one", "red", more(LIST, "ids.forEach(progress.forget)\n")),
+    ("progress that is handed on", "red", more(LIST, "pass.toggle(id, knew: true, way: .say, progress: progress)\n")),
+    ("progress under another name", "red", more(LIST, "let p = progress\n")),
+    ("the side a swipe counts for", "red", instead(LIST, "facing.way(word.id, in: progress)", "facing.fixedWay")),
+    ("practice that counts as a review", "red", more(LIST, "var pass = Pass(session: true)\n")),
+    ("a call nobody knows yet", "red", more("Kotoba/Views/ListenView.swift", "progress.newThing\n")),
     ("a new page that saves an answer", "red", {"Kotoba/Views/NewView.swift": "progress.mark(id, knew: true)\n"}),
     ("a page that sets a setting", "red", more(VIEW, "@AppStorage(Goal.onKey) var on = true\n")),
     ("how progress is saved", "red", more("Kotoba/Model/ProgressStore.swift", "x\n")),
@@ -119,7 +155,7 @@ def finding(kind):
 
 def pull(folder, name, steps, wanted, one_more=False):
     """Goes through the rounds of a pull request. A step is what the author changes and what the reviewer then says: the kinds of
-    what it finds, with "yellow" or "red" when it raises the risk. Each has to end as wanted: exit code, risk, asked or not."""
+    what it finds, with "yellow" or "red" when it raises the risk. Each has to end as wanted: exit code or "small", risk, asked or not."""
     up, main = Path(folder) / "up", Path(folder) / "main"
     up.mkdir()
     git(up, "init", "-qb", "main")
@@ -165,7 +201,7 @@ def pull(folder, name, steps, wanted, one_more=False):
         usual("git", "clone", "-q", "-b", "main", up, work / "main")
         code = review.review(1, one_more and i == len(steps) - 1, work)
         level = review.re.search(r"Risk: \*\*(\w+)\*\*", "\n".join(printed))
-        found.append((code, level and level[1], len(asked) > before))
+        found.append(("small" if review.LITTLE in "\n".join(printed) else code, level and level[1], len(asked) > before))
     review.run = usual
     expect(name, found, wanted)
 
@@ -178,19 +214,27 @@ ROUNDS = [
     ("the reviewer raises the risk", [(A, ["yellow"])], [(0, "yellow", True)]),
     ("the reviewer can't lower it", [(STORE, [])], [(0, "red", True)]),
     ("something stops it, and small things with it", [(A, ["fix", "stop"]), (B, [])], [(1, "green", True), (0, "green", True)]),
-    ("small things that are fixed take no new review", [(A, ["fix"]), (B, ["stop"])], [(4, "green", True), (0, "green", False)]),
-    ("a risk that was raised stays", [(A, ["fix", "yellow"]), (B, [])], [(4, "yellow", True), (0, "yellow", False)]),
-    ("an answer is enough, too", [(A, ["fix"]), ("answer", ["stop"])], [(4, "green", True), (0, "green", False)]),
-    ("neither fixed nor answered", [(A, ["fix"]), (None, [])], [(4, "green", True), (4, "green", False)]),
-    ("fixed by changing how progress is saved", [(A, ["fix"]), (STORE, ["stop"])], [(4, "green", True), (1, "red", True)]),
-    ("small things after small things stay", [(STORE, ["fix"]), (more("Data/words.tsv", "e\tf\n"), ["fix"])], [(4, "red", True), (0, "red", True)]),
-    ("main merged in doesn't count as a fix", [(A, ["fix"]), ("main", []), (B, ["stop"])], [(4, "green", True), (0, "green", False)]),
-    ("only once: what comes after that is reviewed", [(A, ["fix"]), (B, []), (C, ["stop"])], [(4, "green", True), (0, "green", False), (1, "green", True)]),
+    ("small things that are fixed take no new review", [(A, ["fix"]), (B, ["stop"])], [("small", "green", True), (0, "green", False)]),
+    ("a risk that was raised stays", [(A, ["fix", "yellow"]), (B, [])], [("small", "yellow", True), (0, "yellow", False)]),
+    ("also when the next reviewer doesn't say so", [(A, ["stop", "yellow"]), (B, [])], [(1, "yellow", True), (0, "yellow", True)]),
+    ("and for good", [(A, ["yellow"]), (B, ["fix"]), (C, []), (D, [])], [(0, "yellow", True), ("small", "yellow", True), (0, "yellow", False), (0, "yellow", True)]),
+    ("a risk that came from a file goes with it", [({**A, **STORE}, ["stop"]), ({"Kotoba/Model/ProgressStore.swift": MAIN["Kotoba/Model/ProgressStore.swift"]}, [])],
+     [(1, "red", True), (0, "green", True)]),
+    ("a fix of 20 lines", [(A, ["fix"]), (more("Kotoba/Views/ListsView.swift", "line()\n" * 20), ["stop"])], [("small", "green", True), (0, "green", False)]),
+    ("a fix of 21 lines is reviewed", [(A, ["fix"]), (more("Kotoba/Views/ListsView.swift", "line()\n" * 21), ["stop"])], [("small", "green", True), (1, "green", True)]),
+    ("a fix that forgets words is reviewed", [(A, ["fix"]), (more(LIST, "ids.forEach(progress.forget)\n"), ["stop"])], [("small", "green", True), (1, "red", True)]),
+    ("only main has moved: they are still to do", [(A, ["fix"]), ("main", []), (None, [])], [("small", "green", True), ("small", "green", False)]),
+    ("an answer is enough, too", [(A, ["fix"]), ("answer", ["stop"])], [("small", "green", True), (0, "green", False)]),
+    ("neither fixed nor answered", [(A, ["fix"]), (None, [])], [("small", "green", True), ("small", "green", False)]),
+    ("fixed by changing how progress is saved", [(A, ["fix"]), (STORE, ["stop"])], [("small", "green", True), (1, "red", True)]),
+    ("small things after small things stay", [(STORE, ["fix"]), (more("Data/words.tsv", "e\tf\n"), ["fix"])], [("small", "red", True), (0, "red", True)]),
+    ("main merged in doesn't count as a fix", [(A, ["fix"]), ("main", []), (B, ["stop"])], [("small", "green", True), (0, "green", False)]),
+    ("only once: what comes after that is reviewed", [(A, ["fix"]), (B, []), (C, ["stop"])], [("small", "green", True), (0, "green", False), (1, "green", True)]),
     ("three failed rounds", [(A, ["stop"]), (B, ["stop"]), (C, ["stop"]), (D, [])], [(1, "green", True), (1, "green", True), (3, "green", True), (3, None, False)]),
     ("small things are no failed round, and don't forgive one", [(A, ["stop"]), (B, ["fix"]), (STORE, ["stop"]), (more("Data/words.tsv", "e\tf\n"), ["stop"])],
-     [(1, "green", True), (4, "green", True), (1, "red", True), (3, "red", True)]),
+     [(1, "green", True), ("small", "green", True), (1, "red", True), (3, "red", True)]),
     ("one more round, on the maintainer's word", [(A, ["stop"]), (B, ["stop"]), (C, ["stop"]), (D, ["fix"])],
-     [(1, "green", True), (1, "green", True), (3, "green", True), (4, "green", True)], True),
+     [(1, "green", True), (1, "green", True), (3, "green", True), ("small", "green", True)], True),
 ]
 
 with tempfile.TemporaryDirectory(prefix="kotoba-review-rules-") as temp:

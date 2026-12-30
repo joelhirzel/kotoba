@@ -183,8 +183,8 @@ const review = (pr, oneMore) =>
   Effect.gen(function* () {
     const script = `git -C checkout show origin/main:Tools/review.py > review.py && python3 review.py "$@"`;
     const { code, out, err } = yield* sh(script, oneMore ? [pr, "--one-more"] : [pr], { minutes: 60 });
-    if (![0, 1, 3, 4].includes(code)) return yield* Effect.fail(new Error(tail(err || out, 600)));
-    return { ok: code === 0, text: tail(out, 20_000), enough: code === 3, small: code === 4 };
+    if (code !== 0 && code !== 1 && code !== 3) return yield* Effect.fail(new Error(tail(err || out, 600)));
+    return { ok: code === 0, text: tail(out, 20_000), enough: code === 3, small: code === 1 && /this is no failed round\.\s*$/.test(out) };
   });
 
 /**
@@ -481,6 +481,7 @@ Each entry in "found" becomes a ticket, ${asTicket(open)}`;
 
 /** Has an agent work until there is a pull request, and brings its questions to the maintainer. */
 const made = Effect.fn(function* (name, issue, options) {
+  let answers = 0;
   let result = yield* inTurn(agent(name, { ...options, returns: Made, timeout: "4 hours" }));
   for (let i = 1; result.value.question !== null || result.value.pullRequest === null; i++) {
     const question = result.value.question ?? result.value.summary;
@@ -495,6 +496,7 @@ const made = Effect.fn(function* (name, issue, options) {
       links: [{ label: issue.displayKey, url: issue.url }],
     });
     if (Option.isNone(answer) || answer.value.choice === "Stop") return yield* stop("You stopped it at a question.");
+    answers++;
     yield* say(`${name}/answer-${i}/say`, issue, `Your answer: ${answer.value.reason}`);
     result = yield* inTurn(
       agent(`${name}/answer-${i}`, { thread: result.thread, brief: answered(answer.value.reason), returns: Made, timeout: "4 hours" }),
@@ -503,7 +505,7 @@ const made = Effect.fn(function* (name, issue, options) {
   const { pullRequest: pr, summary } = result.value;
   const again = options.thread ? "Handed in again" : "Handed in";
   yield* say(`${name}/say`, issue, `${again} as [pull request #${pr}](https://github.com/${repo}/pull/${pr}).\n\n${summary}`);
-  return { pr, summary, thread: result.thread };
+  return { pr, summary, thread: result.thread, answers };
 });
 
 /** Shows the maintainer what has merged without them, and takes it back when they say so. No other ticket waits for this. */
@@ -533,7 +535,12 @@ const byItself = workflow(
     });
     if (Option.isNone(answer) || answer.value.choice !== "Take it back") return { stays: url };
 
-    const back = yield* step("revert", { returns: Schema.Number }, revert(pr));
+    const reverted = yield* step.try("revert", { returns: Schema.Number, retry: { times: 3, schedule: Schedule.exponential("2 seconds") } }, revert(pr));
+    if (reverted.outcome === "failed") {
+      yield* say("tell", issue, `You wanted this taken back, but GitHub can't do that by itself, probably because something newer builds on it. [Pull request #${pr}](${url}) is still in.`);
+      return yield* stop(`It couldn't be taken back. ${reverted.reason}`);
+    }
+    const back = reverted.value;
     for (let n = 1; ; n++) {
       const at = yield* inTurn(step(`change-${n}`, { returns: Change }, change(back)));
       let wrong = at.conflict ? "Something that was merged later builds on it." : "";
@@ -706,7 +713,9 @@ const ticket = workflow(
           oneMore = true;
           if (answer.value.reason) findings.unshift(`The maintainer says: ${answer.value.reason}`);
         }
-        ({ pr, summary, thread } = yield* made(`fix-${n}`, issue, { thread, brief: fix(pr, at, findings) }));
+        let answers;
+        ({ pr, summary, thread, answers } = yield* made(`fix-${n}`, issue, { thread, brief: fix(pr, at, findings) }));
+        if (answers) asked = true;
         continue;
       }
 

@@ -140,15 +140,15 @@ Adding one:
 The chart next to the gear on Today opens it. The page only shows: nothing on it changes a word or a day.
 
 - **N5 words:** how many are started, and the way to all of them. The line goes on, dotted, at the pace of the last four weeks, with three weeks of reviews after the last new word. The date at its end is the day all of them are learned. With a goal for all word lists it is about those.
-  - The pace is the new words a day, days without any included. Kanji and words marked as already known aren't counted in it.
+  - The pace is the new words a day since the first of them, days without any included. Kanji and words marked as already known aren't counted in it.
   - Once every word is started, the three weeks after the last new one still count. When they are over it is "On track", whatever the date was.
   - With a goal date its flag stands under the picture, unless the date was over before the first word. The label says "On track" when the dotted line ends by then, else how many days behind it is. It says only "Behind" when that is a hundred days or more, or when there was no new word for four weeks.
   - A tap on the label opens Settings, where the date is. Without one it says "Set a date".
-- **Known and Started:** how many words were started and how many were known on each day since the first. Known is what All words calls "Buds & flowers": every side that was started by that day was a bud or further. The answers of every day are saved, and the days are worked out from them with the same rules that grew the plants. A second side started later can take a word back out of it.
+- **Known and Started:** how many words were started and how many were known on each day since the first. Known is what All words calls "Buds & flowers": every side that was started by that day was a bud or further. The answers of every day are saved, and how many words were learned on it. The days are worked out from that, with the same rules that grew the plants. A second side started later can take a word back out of it. After a move to another time zone a word that was marked as known can stand a day off: nothing saved says on which day that was.
 - **Last 4 weeks:** a bar for each day.
   - New words, kanji included.
-  - Study time, on pages with words (the session, a list, All words) and listening. Listening in Sleep mode or with the sleep timer isn't counted. Two minutes without an answer, and the time stands still until the next one, or goes on as listening when something plays. Each day gets its own part of a night.
-  - Reviews: how many words were known and how many missed, and the share that was known. A word missed in one of its two ways counts as missed. Practice isn't counted.
+  - Study time, on pages with words (the session, a list, All words) and listening. Listening in Sleep mode or with the sleep timer isn't counted. Marking a word as known counts as an answer, too. Two minutes without one, and the time stands still until the next one, or goes on as listening when something plays. Each day gets its own part of a night.
+  - Reviews: how many words were known and how many missed, and the share that was known. A word missed in one of its two ways counts as missed. Practice isn't counted, nor is the first meeting with a word. Only in the very first versions of the app, which didn't tell the two apart, a miss in a list counted as a review, and it still does.
 - The past is read from what was saved all along, so the page is full from the start. Only study time begins with the version that brought it.
 - Study time isn't in a backup, and a reset leaves it as it is.
 - The rules are `History`, `Outlook` and `StudyTime`, the page is `ProgressPage`.

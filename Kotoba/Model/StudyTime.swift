@@ -76,8 +76,33 @@ final class StudyTime {
         goOn(from: now)
     }
 
-    /// Waits until the file is written. Called when the app leaves the screen.
-    func flush() { writer.sync {} }
+    /// What an answer leaves behind, to notice one wherever it is given.
+    struct Trace: Equatable {
+        var day: String
+        var log: DayLog
+        /// How many sides are started. A word marked as already known isn't in the log.
+        var sides: Int
+
+        init(_ progress: ProgressStore) {
+            day = ProgressStore.dayKey(progress.today)
+            log = progress.todayLog
+            sides = progress.words.count + progress.say.count
+        }
+
+        /// False when it only became a new day, with nothing in it yet.
+        func isAnswer(after old: Trace) -> Bool {
+            sides != old.sides || (day == old.day ? log != old.log : log != DayLog())
+        }
+    }
+
+    /// Everything up to now is in the file when this returns, also while something goes on playing. Called when the app leaves
+    /// the screen.
+    func flush(now: Date = .now) {
+        count(until: now)
+        if counted != nil { counted = now }
+        save(now)
+        writer.sync {}
+    }
 
     /// In a list the time is that of the words, whatever plays beside it. When he has stopped answering, he may still listen.
     private func count(until now: Date) {
@@ -103,7 +128,11 @@ final class StudyTime {
         let studying = onWords || isListening
         let stopped = counted != nil && !studying
         counted = studying ? now : nil
-        guard stopped || now.timeIntervalSince(saved) >= Self.saveEvery, !days.isEmpty else { return }
+        if stopped || now.timeIntervalSince(saved) >= Self.saveEvery { save(now) }
+    }
+
+    private func save(_ now: Date) {
+        guard !days.isEmpty else { return }
         saved = now
         writer.async { [days, fileURL] in
             guard let data = try? JSONEncoder().encode(days) else { return }

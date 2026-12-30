@@ -89,10 +89,14 @@ class AppTest: XCTestCase {
     }
 
     /// Seconds on pages with words, as saved. Nil before anything is.
-    var studied: Double? {
+    var studied: Double? { seconds(of: "words") }
+    /// Seconds of listening, as saved.
+    var listened: Double? { seconds(of: "listening") }
+
+    private func seconds(of part: String) -> Double? {
         guard let data = try? Data(contentsOf: support.appendingPathComponent("study.json")),
               let days = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Double]] else { return nil }
-        return days.values.reduce(0) { $0 + ($1["words"] ?? 0) }
+        return days.values.reduce(0) { $0 + ($1[part] ?? 0) }
     }
 
     var startedCount: Int { wordCount(progressFile) ?? 0 }
@@ -116,11 +120,13 @@ class AppTest: XCTestCase {
     // MARK: The app
 
     /// Starts the app, or starts it again with what it has saved. Ten words a day keep a test short. `still` is for pictures
-    /// that are compared: nothing moves by itself. `goal` is a date to finish by, in days from today.
-    func launch(words: Int = 10, dark: Bool = false, still: Bool = false, goal: Int? = nil) {
+    /// that are compared: nothing moves by itself. `goal` is a date to finish by, in days from today,
+    /// and `gap` the seconds to answer in Listen.
+    func launch(words: Int = 10, dark: Bool = false, still: Bool = false, goal: Int? = nil, gap: Int = 3) {
         app.launchEnvironment["KOTOBA_HOME"] = home.path
         app.launchArguments = ["-day.words", "<integer>\(words)</integer>", "-swipe.shown", "<true/>", "-list.sound", "<false/>",
                                "-goal.on", goal == nil ? "<false/>" : "<true/>", "-goal.day", "<real>\(Self.day(goal ?? 0).timeIntervalSinceReferenceDate + 12 * 3600)</real>",
+                               "-podcast.mode", "Chores", "-podcast.gap", "<real>\(gap)</real>",
                                "-look.appearance", dark ? "Dark" : "Light", "-debug.daypart", "day", "-debug.still", still ? "<true/>" : "<false/>", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
     }

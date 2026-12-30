@@ -385,7 +385,7 @@ func from(_ first: Int, in count: Int) -> [Int] { (0..<count).map { $0 < first ?
 check(knownDays([(-73, true), (-55, true), (-10, true)], started: -80, marked: true) == from(0, in: 81), "marked as known and reviewed since: known from its first day on")
 check(knownDays([(-29, true), (-28, true), (-20, true), (-5, true)], started: -30) == from(25, in: 31), "known long before its time: that review is no step to a bud")
 check(knownDays([(-29, true), (-26, true), (-18, false), (-17, true), (-13, true)], started: -30) == from(17, in: 31), "a miss, and the first time known after it, are no step either")
-write(words: [rose: old(0, last: -5, due: -4, lapses: 1)], days: "{" + [dayLog(-30, added: 1), dayLog(-29, [rose: true]), dayLog(-28, [rose: true]), dayLog(-25, [rose: true]), dayLog(-18, [rose: true]), dayLog(-5, [rose: false])].joined(separator: ",") + "}", version: 2)
+write(words: [rose: old(0, last: -5, due: -4, lapses: 1).replacingOccurrences(of: day(-90), with: day(-30))], days: "{" + [dayLog(-30, added: 1), dayLog(-29, [rose: true]), dayLog(-28, [rose: true]), dayLog(-25, [rose: true]), dayLog(-18, [rose: true]), dayLog(-5, [rose: false])].joined(separator: ",") + "}", version: 2)
 check(History(of: [rose], in: load()).days.suffix(31).map(\.known) == from(5, in: 31), "in a file from before version 3 the levels of that time count: a bud after three times")
 write(words: [rose: w3(3, wait: 7, reviewed: -16, due: 0)], say: [rose: grownSide(0, started: 0)],
       days: "{" + [dayLog(-40, added: 1), dayLog(-39, [rose: true]), dayLog(-36, [rose: true]), dayLog(-28, [rose: true])].joined(separator: ",") + "}")
@@ -409,6 +409,39 @@ func flown(_ hours: Double) -> [Int] {
 check([0, 9, -17].map(flown) == Array(repeating: [2, 2, 2, 2, 0], count: 3), "after a flight the words stay on the day they were learned: \([0, 9, -17].map(flown))")
 write(words: [rose: grownSide(0, started: 0)], days: "{" + dayLog(1, added: 1) + "}")
 check(History(of: n5, in: load()).days.map(\.new) == [1], "and a day that hasn't come here yet is today")
+/// One word with both sides alike as it is saved by the app after these answers, seen from `hours` further east than where it was learned.
+func moved(_ hours: Double) -> [[Int]] {
+    let answers = [(day: -19, knew: true), (day: -16, knew: true), (day: -12, knew: true)]
+    let began = iso.string(from: date(-20).addingTimeInterval((23 + hours) * 3600))
+    let side = lived(answers, started: -20).replacingOccurrences(of: "\"started\":\"\(day(-20))\"", with: "\"started\":\"\(began)\"")
+    write(words: [rose: side], say: [rose: side], days: "{" + ([dayLog(-20, added: 1)] + answers.map { dayLog($0.day, [rose: true], say: [rose: true]) }).joined(separator: ",") + "}")
+    let days = History(of: n5, in: load()).days
+    return [days.map(\.known), days.map(\.pace), days.map(\.right)]
+}
+check(moved(0)[0] == from(8, in: 21) && moved(0)[1].first == 1 && moved(2) == moved(0), "a word learned late in the evening has the same history after a flight: \(moved(2))")
+let hard = [(day: -29, knew: true), (day: -28, knew: true), (day: -25, knew: true), (day: -18, knew: false), (day: -17, knew: false)]
+write(words: [rose: old(0, last: -17, due: -16, lapses: 2).replacingOccurrences(of: day(-90), with: day(-30))], days: "{" + ([dayLog(-30, added: 1)] + hard.map { dayLog($0.day, [rose: $0.knew]) }).joined(separator: ",") + "}", version: 2)
+let missedTwice = History(of: n5, in: load())
+check(missedTwice.days.map(\.known) == from(5, in: 31) && missedTwice.days[0].pace == 1, "learned before version 3 and missed twice since: a bud after three times, not from the start")
+/// A word marked as known, always reviewed on its day, `count` times: what Known and the pace say about each day.
+func onTime(_ count: Int, marked: Bool, beside: [String: String] = [:]) -> History {
+    var p = WordProgress(level: marked ? 3 : 0, due: today, started: today, wait: marked ? 7 : 1), gaps: [Int] = []
+    for _ in 0..<count { gaps.append(p.wait); p.grade(knew: true, elapsed: p.wait) }
+    let start = -gaps.reduce(0, +) - 3
+    var at = start, logs: [Int: String] = marked && beside.isEmpty ? [:] : [start: dayLog(start, added: 1)]
+    for gap in gaps { at += gap; logs[at] = dayLog(at, [rose: true]) }
+    let side = "{\"level\":\(p.level),\"wait\":\(p.wait),\"due\":\"\(day(3))\",\"started\":\"\(day(start))\",\"reviews\":\(count)}"
+    write(words: [rose: side].merging(beside.mapValues { $0.replacingOccurrences(of: "START", with: day(start)) }) { a, _ in a }, days: "{" + logs.values.joined(separator: ",") + "}")
+    return History(of: n5, in: load())
+}
+check((1...8).allSatisfy { let h = onTime($0, marked: true); return h.days[0].known == 1 && h.days.allSatisfy { $0.known == 1 && $0.pace == 0 } }, "marked as known and known ever since: it never turns into a learned word")
+check((3...8).allSatisfy { let h = onTime($0, marked: false); return h.days[0].known == 0 && h.days[0].pace == 1 && h.days[12].known == 1 }, "and a learned one never into one that was marked")
+let mixed = onTime(7, marked: true, beside: [lily: "{\"level\":0,\"wait\":1,\"due\":\"\(day(3))\",\"started\":\"START\"}"])
+check(mixed.days[0].pace == 1 && mixed.days[0].known == 1 && mixed.days[0].started == 2, "one of each on the same day: the seed was learned, the full bloom marked")
+write(words: [rose: "{\"level\":1,\"due\":\"\(day(0))\",\"started\":\"\(day(-3))\",\"reviews\":0}", lily: "{\"level\":2,\"due\":\"\(day(1))\",\"started\":\"\(day(-3))\",\"reviews\":1}"],
+      days: "{" + [dayLog(-3, [rose: true, lily: true], added: 2), dayLog(-2, [lily: true])].joined(separator: ",") + "}", version: 1)
+let firsts = History(of: n5, in: load())
+check(firsts.days.map(\.new) == [2, 0, 0, 0] && firsts.days.map(\.right) == [0, 1, 0, 0], "a first meeting from before practice was told apart is a new word, not a review")
 
 print("N. on track")
 /// Five new words a day on each of these days.
@@ -444,6 +477,14 @@ var early = many(5, from: n5)
 early = early.mapValues { _ in grownSide(3, started: 0) }
 write(words: early)
 check(Outlook(History(of: n5, in: load()), total: 100, goal: by(300)).status == nil, "only words marked as known, on the first day: too soon to say")
+write(words: [rose: grownSide(3, started: -11), lily: grownSide(0, started: -1)], days: "{" + dayLog(-1, added: 1) + "}")
+check(Outlook(History(of: n5, in: load()), total: 100, goal: nil).perDay == 1, "a word marked as known ten days before the first new one doesn't make the pace slower")
+let past = Outlook(fives([-60]), total: 100, goal: by(-10)).picture(from: date(-60), until: today)
+check(past.days == date(-60)...today && past.goal == date(-10) && past.ahead.isEmpty, "a goal that is over: the picture still reaches today")
+check(Outlook(ten, total: 100, goal: by(-20)).picture(from: date(-10), until: today).goal == nil, "one that was over before the first word isn't in it")
+let slow = Outlook(uneven([(-10, 5)]), total: 814, goal: nil)
+let far = slow.picture(from: date(-10), until: today)
+check(slow.perDay == 0.5 && far.days.upperBound == date(1617 + 21) && far.ahead.last?.day == date(1638), "a slow pace: the day it ends is named and in the picture, also years away")
 
 print("O. study time")
 let studyFile = support.appendingPathComponent("study.json")
@@ -482,8 +523,32 @@ check(spent.words == 490 && spent.listening == 260, "a list left open while he l
 study.words(true, now: date(0).addingTimeInterval(-60))
 study.words(false, now: date(0).addingTimeInterval(30))
 check(study.days[key(-1)]?.words == 60 && spent.words == 520, "over midnight each day gets its part")
-study.flush()
+study.flush(now: after(8300))
 check(StudyTime().days == study.days, "all of it is in the file")
+study.listening(true, now: after(9000))
+study.flush(now: after(9020))
+check(StudyTime().days[key(0)]?.listening == 280, "also when he leaves the app while it goes on playing")
+study.listening(false, now: after(9050))
+check(spent.listening == 310, "and nothing of it is counted twice")
+write(words: [:])
+s = load()
+let quiet = StudyTime.Trace(s)
+s.markKnown([rose])
+let ticked = StudyTime.Trace(s)
+s.forget(rose)
+check(ticked.isAnswer(after: quiet) && StudyTime.Trace(s).isAnswer(after: ticked), "marking a word as known is a sign that he is there, and so is taking it back")
+s.mark(rose, knew: true, session: true)
+let swiped = StudyTime.Trace(s)
+s.mark(rose, knew: false, session: true)
+let again2 = StudyTime.Trace(s)
+check(swiped.isAnswer(after: quiet) && again2.isAnswer(after: swiped), "and every swipe")
+var midnight = again2
+midnight.day = key(1)
+midnight.log = DayLog()
+check(!midnight.isAnswer(after: again2), "a new day isn't an answer")
+var firstSwipe = midnight
+firstSwipe.log.practised = 1
+check(firstSwipe.isAnswer(after: midnight) && firstSwipe.isAnswer(after: again2), "its first swipe is")
 try! "{\"\(key(-1))\":{\"words\":60}}".write(to: studyFile, atomically: true, encoding: .utf8)
 study = StudyTime()
 check(study.days[key(-1)]?.total == 60, "a file with a field less still opens")

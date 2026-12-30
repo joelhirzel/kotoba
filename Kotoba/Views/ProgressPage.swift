@@ -133,15 +133,9 @@ private struct WayCard: View {
     }
 
     private func chart(from first: Date) -> some View {
-        let calendar = Calendar.current
         let today = history.days.last!.date
-        let total = Double(outlook.total), started = Double(outlook.started)
-        let ready = outlook.ready
-        // On to the last new word, and through the weeks of review after it. Two of these can be on the same day.
-        let ahead = ready.map { [(day: today, words: started), (day: max(outlook.lastNew ?? today, today), words: total), (day: $0, words: total)] } ?? []
-        // A goal that was over before the first word is out of the picture.
-        let goal = outlook.goal.flatMap { $0 >= first ? $0 : nil }
-        let end = [today, ready, goal, calendar.date(byAdding: .day, value: 7, to: first)].compactMap { $0 }.max()!
+        let picture = outlook.picture(from: first, until: today)
+        let (ahead, goal, ready) = (picture.ahead, picture.goal, picture.ahead.last?.day)
         return Chart {
             ForEach(history.days) { day in
                 AreaMark(x: .value("Day", day.date), y: .value("Words", day.started))
@@ -166,11 +160,11 @@ private struct WayCard: View {
                             .foregroundStyle(Theme.ink2)
                     }
             }
-            PointMark(x: .value("Day", today), y: .value("Words", started))
+            PointMark(x: .value("Day", today), y: .value("Words", outlook.started))
                 .foregroundStyle(Theme.ube)
                 .symbolSize(70)
             if let ready {
-                PointMark(x: .value("Day", ready), y: .value("Words", total))
+                PointMark(x: .value("Day", ready), y: .value("Words", outlook.total))
                     .foregroundStyle(Theme.ube)
                     .symbolSize(70)
                     .annotation(position: .top, spacing: 5, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
@@ -180,8 +174,8 @@ private struct WayCard: View {
                     }
             }
         }
-        .chartXScale(domain: first...end)
-        .chartYScale(domain: 0...total)
+        .chartXScale(domain: picture.days)
+        .chartYScale(domain: 0...outlook.total)
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         // The top line is every word: that is where the way leads.

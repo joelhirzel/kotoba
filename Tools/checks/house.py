@@ -43,13 +43,19 @@ NAMES = "red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|wh
 COLOUR = re.compile(rf"\b(?:UI|CG)?Color\s*\(|\b(?:UI)?Color\s*\.\s*(?!clear\b)\w+|#colorLiteral|(?<![\w)\]?!])\.(?:{NAMES})\b"
                     r"|\.init\s*\(\s*(?:hex|red|white|hue|uiColor|cgColor|0x|\.sRGB|\.displayP3)")
 NOT_CODE = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*[\s\S]*?\*/')
-# The palettes of the lists have names, too, and "teal" is also the name of a colour.
-IS_PALETTE = re.compile(r"[Pp]alette\b[^(){};]*$")
+# The palettes of the lists have names, too, and "teal" is also the name of a colour. It is the palette when its own argument
+# or value is about one: palette: .teal, list?.palette ?? .teal, var palette: Palette { .teal }. Palette.teal always is.
+IS_PALETTE = re.compile(r"[Pp]alette\b[^(){},;]*$|\bPalette\s*\{[^(){},;]*$")
+
+
+def without(pattern, source):
+    """The source with everything that fits blanked out, and each line still where it was."""
+    return pattern.sub(lambda m: ('""' if m[0][0] == '"' else "  ") + re.sub(r"[^\n]", " ", m[0])[2:], source)
 
 
 def colour(source):
     """Where in a Swift file a colour is made. Texts and comments don't count, and a line break makes no difference."""
-    code = NOT_CODE.sub(lambda m: '""' + re.sub(r"[^\n]", " ", m[0])[2:] if m[0][0] == '"' else re.sub(r"[^\n]", " ", m[0]), source)
+    code = without(NOT_CODE, source)
     return [m.start() for m in COLOUR.finditer(code) if not (m[0] == ".teal" and IS_PALETTE.search(code[max(0, m.start() - 200):m.start()]))]
 
 
@@ -57,10 +63,11 @@ def colour(source):
 EXAMPLES = [
     (emoji, ['Text("Well done 🎉")', r'Text("\u{1F331}")', "greetings\tGreetings 👋", "❤️"], ['Text("♪ → ✓ ★")', "ぜんぶの ことば"]),
     (colour, [".foregroundStyle(.red)", "Color(hex: 0x40588F)", "Color.white", "Color(0xFFFFFF, dark: 0)", "UIColor(white: 1, alpha: 1)",
-              "night ? a : .white", ".tint(.init(hex: 0x40588F))", ".tint(.init(\n    hex: 0x40588F))", ".fill(palette.tint).background(.teal)",
+              "night ? a : .white", ".tint(.init(hex: 0x40588F))", ".tint(.init(\n    hex: 0x40588F))", ".fill(palette.tint).background(.teal)", "Tile(palette: p, fill: .teal)",
               'Text("a").foregroundStyle(.red)'],
      [".foregroundStyle(Theme.missed)", "Color.clear", "let color: Color", 'Text("Color(red)")', "parts.blue", "// .red", "/* .red\n.red */",
       ".foregroundStyle(.secondary)", "color(knew)", "ListRow(palette: .teal)", "list?.palette ?? .teal", "list?.palette\n    ?? .teal", "Palette.teal",
+      "var palette: Palette { .teal }", "palette: on ? .teal : .sky",
       "Row.init(id: 1)"]),
 ]
 for rule, wrong, right in EXAMPLES:
@@ -103,27 +110,26 @@ KNOWN = {
 
 def read_theme():
     """The colours of Theme.swift by name, each with its light and its dark side. Stops at anything it can't read."""
-    source = " ".join(re.sub(r"//[^\n]*", "", (ROOT / "Kotoba/Design/Theme.swift").read_text(encoding="utf-8")).split())
-    one = r"Color\( ?(?:0x(\w{6}), dark: 0x(\w{6})|hex: 0x(\w{6})) ?\)"
-    colours = {}
-    theme = re.search(r"enum Theme \{(.*?)\}", source)[1]
-    for name, value in re.findall(r"static let (\w+)(.*?)(?=static let|$)", theme):
-        found = re.fullmatch(rf" ?= ?{one} ?", value)
-        if not found:
-            sys.exit(f"This check can't read {name} in Theme.swift")
-        colours[name] = (found[1] or found[3], found[2] or found[3])
-    palettes = {}
-    body = re.search(r"struct Palette\b.*?\{(.*?)static func", source)[1]
-    for name, value in re.findall(r"static let (\w+)(.*?)(?=static let|$)", body):
+    source = " ".join(without(NOT_CODE, (ROOT / "Kotoba/Design/Theme.swift").read_text(encoding="utf-8")).split())
+    one = r"Color ?\( ?(?:0x(\w{6}), dark: 0x(\w{6})|hex: 0x(\w{6})) ?\)"
+    colours, palettes = {}, {}
+    # Every constant of the file, wherever it stands: a colour, a palette, or a text, which is of no interest here.
+    for name, value in re.findall(r"\bstatic (?:let|var) (\w+)(.*?)(?=\bstatic |\bstruct |\benum |\bextension |$)", source):
+        if re.match(r' ?= ?""', value):
+            continue
+        if found := re.match(rf" ?= ?{one}", value):
+            colours[name] = (found[1] or found[3], found[2] or found[3])
+            continue
         parts = {}
-        for part in ("tint", "deep", "fill"):
-            found = re.search(rf"\b{part}: ?(?:{one}|Theme\.(\w+))", value)
-            if not found:
-                sys.exit(f"This check can't read the {part} of the palette {name} in Theme.swift")
-            parts[part] = colours[found[4]] if found[4] else (found[1] or found[3], found[2] or found[3])
+        whole = re.match(rf" ?= ?Palette ?\( ?tint: ?({one}|Theme\.\w+) ?, ?deep: ?({one}|Theme\.\w+) ?, ?fill: ?({one}|Theme\.\w+) ?\)", value)
+        if not whole:
+            sys.exit(f"This check can't read {name} in Theme.swift")
+        for part, text in zip(("tint", "deep", "fill"), (whole[1], whole[5], whole[9])):
+            found = re.fullmatch(one, text)
+            parts[part] = (found[1] or found[3], found[2] or found[3]) if found else colours[text.removeprefix("Theme.")]
         palettes[name] = parts
-    if not palettes:
-        sys.exit("This check can't find the palettes in Theme.swift")
+    if not colours or not palettes:
+        sys.exit("This check can't find the colours in Theme.swift")
     return colours, palettes
 
 

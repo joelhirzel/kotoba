@@ -259,7 +259,9 @@ A ticket in "Todo" that the maintainer wrote is one that may be started. Each mi
 
 Whatever is found goes back to the agent that wrote the change, and it starts again at 2. After three failed rounds the maintainer decides. When `main` has moved, it is merged into the branch and the checks run again, but the rest isn't repeated. A ticket that is stopped goes back to "Backlog".
 
-Questions are in T3 Code under Workflows, "Needs you". Each agent's chat can be opened from its run there, too.
+The ticket tells the story: a short comment when a pull request is there, when something goes back to the agent and why, when a question or the merge waits for the maintainer, and at the end. The pull request has the evidence: the review and the report with the pictures. The comments come from the maintainer's own account, so they begin with "Factory:", and an agent that starts the ticket over doesn't take them for the maintainer's words. When Linear can't be reached, a comment is left out and the work goes on. A pause isn't told there.
+
+Questions are in T3 Code under Workflows, "Needs you", and only there they can be answered: what is written under a ticket is read when the work on it starts, not later. Each agent's chat can be opened from its run there, too.
 
 - **Setting it up:** `gh` 2.99 or newer (it uploads the pictures), Settings › Labs › Workflows, Linear under Settings › Source control & issues with its team bound to this project, then, in the folder of this repository, `sed "s|REPOSITORY|$PWD|" Tools/factory/kotoba.ts > ~/.t3/workflows/kotoba.ts`. T3 Code runs that copy, so a change counts only once that has run again.
 - **Switching it off:** move `kotoba.ts` out of that folder once no ticket is on its way. In a hurry, turn Workflows off in Labs, which pauses every run.

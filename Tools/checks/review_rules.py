@@ -127,6 +127,10 @@ RISKS = [
     ("a test that goes", "yellow", {TEST: None}),
     ("a restore that isn't asked about any more", "yellow", {VIEW: MAIN[VIEW].replace("    Button(\"Reset everything\") { progress.resetAll() }\n", "") + 'Button("Reset everything") { progress.resetAll() }\n'}),
     ("no question any more, with the same call below", "yellow", instead(VIEW, '.confirmationDialog("Reset all progress?") {', ".swipeActions {")),
+    ("other words that are played", "yellow", more("Kotoba/Views/ListenView.swift", "player.start(source, words: learning)\n")),
+    ("a speed that is set", "yellow", more("Kotoba/Views/ListenView.swift", "player.speed = 2\n")),
+    ("another place to play from", "yellow", more("Kotoba/Views/ListenView.swift", "player.index = 0\n")),
+    ("showing what plays", "green", more("Kotoba/Views/ListenView.swift", 'Text("The player").opacity(player.isPlaying ? 1 : 0.5)\n')),
     ("what is said", "yellow", more(LIST, "speaker.say(word.kana)\n")),
     ("other words that get marked as known", "yellow", instead(LIST, "!progress.isStarted($0.id)", "(progress.topLevel($0.id) ?? 0) < 3")),
     ("a setting that is set", "yellow", more(VIEW, "Button(a) { dayWords = 40 }\n")),
@@ -200,6 +204,8 @@ def pull(folder, name, steps, wanted, one_more=False):
             git(up, "checkout", "-q", "change")
             git(up, "merge", "-q", "-m", "main", "main")
             continue
+        elif files == "back":
+            git(up, "reset", "-q", "--hard", "HEAD~1")
         elif files is not None:
             commit(up, files)
         now, printed, before = git(up, "rev-parse", "change"), [], len(asked)
@@ -207,8 +213,10 @@ def pull(folder, name, steps, wanted, one_more=False):
         work.mkdir()
         usual("git", "clone", "-q", "-b", "main", up, work / "main")
         code = review.review(1, one_more and i == len(steps) - 1, work)
-        level = review.re.search(r"Risk: \*\*(\w+)\*\*", "\n".join(printed))
-        found.append(("small" if review.LITTLE in "\n".join(printed) else code, level and level[1], len(asked) > before))
+        _, result, level = printed[-1].split()
+        if (code, result) not in ((0, "ok"), (1, "fix"), (3, "fix"), (1, "small")):
+            wrong.append(f"{name}: {result} with exit code {code}")
+        found.append((result if result == "small" else code, level, len(asked) > before))
     review.run = usual
     expect(name, found, wanted)
 
@@ -228,16 +236,21 @@ ROUNDS = [
     ("a risk that came from a file goes with it", [({**A, **STORE}, ["stop"]), ({"Kotoba/Model/ProgressStore.swift": MAIN["Kotoba/Model/ProgressStore.swift"]}, [])],
      [(1, "red", True), (0, "green", True)]),
     ("a fix of 20 lines", [(A, ["fix"]), (more("Kotoba/Views/ListsView.swift", "line()\n" * 20), ["stop"])], [("small", "green", True), (0, "green", False)]),
+    ("a fix with 21 lines of the guide is reviewed", [(A, ["fix"]), (more("docs/guide.md", "line\n" * 21), ["stop"])], [("small", "green", True), (1, "green", True)]),
+    ("a fix with a long case isn't", [(A, ["fix"]), (more(RULE, "check(3)\n" * 30), ["stop"])], [("small", "green", True), (0, "green", False)]),
     ("a fix of 21 lines is reviewed", [(A, ["fix"]), (more("Kotoba/Views/ListsView.swift", "line()\n" * 21), ["stop"])], [("small", "green", True), (1, "green", True)]),
+    ("so is one that takes 21 lines away", [(more("Kotoba/Views/ListsView.swift", "line()\n" * 21), ["fix"]), ({"Kotoba/Views/ListsView.swift": MAIN["Kotoba/Views/ListsView.swift"], **A}, ["stop"])],
+     [("small", "green", True), (1, "green", True)]),
     ("a fix that forgets words is reviewed", [(A, ["fix"]), (more(LIST, "ids.forEach(progress.forget)\n"), ["stop"])], [("small", "green", True), (1, "red", True)]),
     ("only main has moved: they are still to do", [(A, ["fix"]), ("main", []), (None, [])], [("small", "green", True), ("small", "green", False)]),
-    ("an answer is enough, too", [(A, ["fix"]), ("answer", ["stop"])], [("small", "green", True), (0, "green", False)]),
+    ("an answer without a change is read by the reviewer", [(A, ["fix"]), ("answer", ["fix"])], [("small", "green", True), (0, "green", True)]),
+    ("back to a commit from before the risk was raised", [(A, []), (B, ["yellow"]), ("back", [])], [(0, "green", True), (0, "yellow", True), (0, "yellow", False)]),
     ("neither fixed nor answered", [(A, ["fix"]), (None, [])], [("small", "green", True), ("small", "green", False)]),
     ("fixed by changing how progress is saved", [(A, ["fix"]), (STORE, ["stop"])], [("small", "green", True), (1, "red", True)]),
     ("small things after small things stay", [(STORE, ["fix"]), (more("Data/words.tsv", "e\tf\n"), ["fix"])], [("small", "red", True), (0, "red", True)]),
     ("main merged in doesn't count as a fix", [(A, ["fix"]), ("main", []), (B, ["stop"])], [("small", "green", True), (0, "green", False)]),
     ("only once: what comes after that is reviewed", [(A, ["fix"]), (B, []), (C, ["stop"])], [("small", "green", True), (0, "green", False), (1, "green", True)]),
-    ("three failed rounds", [(A, ["stop"]), (B, ["stop"]), (C, ["stop"]), (D, [])], [(1, "green", True), (1, "green", True), (3, "green", True), (3, None, False)]),
+    ("three failed rounds", [(A, ["stop"]), (B, ["stop"]), (C, ["stop"]), (D, [])], [(1, "green", True), (1, "green", True), (3, "green", True), (3, "red", False)]),
     ("small things are no failed round, and don't forgive one", [(A, ["stop"]), (B, ["fix"]), (STORE, ["stop"]), (more("Data/words.tsv", "e\tf\n"), ["stop"])],
      [(1, "green", True), ("small", "green", True), (1, "red", True), (3, "red", True)]),
     ("one more round, on the maintainer's word", [(A, ["stop"]), (B, ["stop"]), (C, ["stop"]), (D, ["fix"])],

@@ -44,6 +44,8 @@ const Result = Schema.Struct({
   enough: Schema.optional(Schema.Boolean),
   /** The reviewer found only small things. The author sees to them, and it is no failed round. */
   small: Schema.optional(Schema.Boolean),
+  /** How much can go wrong with the change: green, yellow or red. */
+  risk: Schema.optional(Schema.String),
   /** The pages that look different from main, when they were compared. */
   pages: Schema.optional(Schema.Array(Schema.String)),
 });
@@ -56,12 +58,12 @@ const Look = Schema.Struct({
   before: Bugs,
   report: Schema.String,
   /** Pictures and videos, in the order to show them. */
-  shown: Schema.Array(Schema.Struct({ title: Schema.String, file: Schema.String })),
+  shown: Schema.Array(Schema.Struct({ title: Schema.String, file: Schema.String, when: Schema.Literals(["before", "now"]) })),
 });
 
 const Report = Schema.Struct({
   url: Schema.String,
-  /** Every picture the agent wanted to show is there, and there is one when a page looks different. */
+  /** There is a picture of before and one of now, and none that the agent wanted to show is missing. */
   complete: Schema.Boolean,
 });
 const Tour = Schema.Struct({ found: Bugs, report: Schema.String });
@@ -184,7 +186,9 @@ const review = (pr, oneMore) =>
     const script = `git -C checkout show origin/main:Tools/review.py > review.py && python3 review.py "$@"`;
     const { code, out, err } = yield* sh(script, oneMore ? [pr, "--one-more"] : [pr], { minutes: 60 });
     if (code !== 0 && code !== 1 && code !== 3) return yield* Effect.fail(new Error(tail(err || out, 600)));
-    return { ok: code === 0, text: tail(out, 20_000), enough: code === 3, small: code === 1 && /this is no failed round\.\s*$/.test(out) };
+    // Only the last line counts, which the script writes itself. The rest is the reviewer's text and can say anything.
+    const [, result, risk] = /^VERDICT (ok|small|fix) (green|yellow|red)$/.exec(out.trim().split("\n").at(-1)) ?? [];
+    return { ok: code === 0, text: tail(out, 20_000), enough: code === 3, small: code === 1 && result === "small", risk: risk ?? "red" };
   });
 
 /**
@@ -257,7 +261,7 @@ const publish = (pr, at, look, pages) =>
       );
     };
     const missing = look.shown.length - found.length;
-    let complete = missing === 0 && (look.shown.length > 0 || !pages?.length);
+    let complete = missing === 0 && ["before", "now"].every((when) => look.shown.some((one) => one.when === when));
     let done = yield* post(found, [...gallery(found), ...(missing ? [`${missing} of ${look.shown.length} pictures could not be used.`] : [])]);
     if (done.code !== 0 && found.length) {
       complete = false;
@@ -304,6 +308,18 @@ const revert = (pr) =>
     return number ? Number(number) : yield* Effect.fail(new Error(`This is no pull request: ${tail(made, 300)}`));
   });
 
+/** Whether a pull request does nothing but take this one back. Someone may have added something to it. */
+const onlyUndoes = (at, pr) =>
+  Effect.map(
+    must(
+      `merged=$(gh api "repos/$1/pulls/$2" --jq .merge_commit_sha) && cd checkout && git fetch -q origin "$merged" || exit 1
+      what() { git diff --no-renames --unified=0 "$1" "$2" | git patch-id --verbatim | cut -d " " -f 1 }
+      wanted=$(what "$merged" "$merged^") && [[ -n $wanted && $wanted == $(what "$(git merge-base origin/main "$3")" "$3") ]] && print yes || print no`,
+      [repo, pr, at.sha],
+    ),
+    (answer) => answer === "yes",
+  );
+
 /** Whether it is time to go through the whole app: at night, once, and only when something was merged since the last time. */
 const due = () =>
   Effect.gen(function* () {
@@ -331,6 +347,9 @@ const say = (name, issue, text) =>
 
 const list = (lines) => lines.map((line) => `- ${line}`).join("\n");
 
+/** Tickets that a tour of the app writes at most. */
+const atOnce = 5;
+
 /** T3 Code gives this many tickets at most, the newest. */
 const most = 200;
 
@@ -341,11 +360,13 @@ const known = () =>
     titles: found.map((i) => `${i.displayKey}: ${tail(i.title, 200)}`),
   }));
 
-/** Makes tickets of bugs that are on main, and gives a line for each. In the backlog they wait for the maintainer's word like any other. */
+/** Makes tickets of bugs that are on main, and gives a line for each and whether all are written. In the backlog they wait for the maintainer's word like any other. */
 const file = Effect.fn(function* (name, found, bugs, all) {
   const lines = [];
+  let written = true;
   for (const [i, { title, text }] of bugs.entries()) {
     if (!all) {
+      written = false;
       lines.push(`${title} (no ticket yet: the open ones couldn't all be read, and there may be one)`);
       continue;
     }
@@ -356,6 +377,7 @@ const file = Effect.fn(function* (name, found, bugs, all) {
       Effect.map(issues.create({ project, title: tail(title, 200), body }), ({ key, url }) => ({ key, url })),
     );
     if (made.outcome === "failed") {
+      written = false;
       lines.push(`${title} (writing the ticket failed)`);
       continue;
     }
@@ -363,7 +385,7 @@ const file = Effect.fn(function* (name, found, bugs, all) {
     yield* step(`${name}-${i + 1}/backlog`, { returns: Schema.Void }, issues.setState({ project, url: made.value.url }, "Backlog"));
     lines.push(`[${made.value.key}](${made.value.url}): ${title}`);
   }
-  return lines;
+  return { lines, written };
 });
 
 /** What the reviewer found, in a line each, and where to read the rest. */
@@ -457,7 +479,7 @@ ${ticket}
 ${earlier.length ? `- An earlier look at this ticket found the following broken. Begin with it:\n${earlier.map((b) => `  - ${b}`).join("\n")}\n` : ""}- When something is broken, do the same steps on main, which you build for the pictures of before anyway. If it ends the same way there and the ticket isn't about it, this change didn't break it. Then it goes into "before" and not into "broken", and doesn't count against the change.
 - Don't change, commit or push anything, and don't write on GitHub or in Linear. Close the simulator when you are done.
 
-Show it, as the skill says: the maintainer decides by your pictures and doesn't read the code. Return them in "shown", in the order to look at them, with a title of a few words and the full path of the file. The report doesn't have to mention them. When there is nothing to see, return none and begin the report with an example of what happened before and what happens now.
+Show it, as the skill says: the maintainer decides by your pictures and doesn't read the code. Return them in "shown", in the order to look at them, with a title of a few words, the full path of the file, and whether it is from before or now. Without one of each the change can't merge by itself. The report doesn't have to mention them. When there is nothing to see, return none and begin the report with an example of what happened before and what happens now.
 
 Return verified: true only when nothing is in "broken" and nothing the ticket asks for is unchecked. Broken is one line for each thing that is. The report is Markdown, short, and gets published under the pull request: what works, what is broken with the steps to see it, what was broken before, what is odd, what wasn't checked. No paths of this Mac.
 
@@ -473,7 +495,7 @@ ${merged ? `Merged since the last time, as information and not as a task:\n\n${l
 - When something is broken, do it a second time. There is no other version to compare it with, and no pictures to show.
 - Don't change, commit or push anything, and don't write on GitHub or in Linear. Close the simulator when you are done.
 
-Return what is broken in "found", five at most, the worst first, and an empty list when nothing is. The report is Markdown, short: what works, what is broken, what is odd, what wasn't checked. No paths of this Mac.
+Return what is broken in "found", ${atOnce} at most, the worst first, and an empty list when nothing is. The report is Markdown, short: what works, what is broken, what is odd, what wasn't checked. No paths of this Mac.
 
 Each entry in "found" becomes a ticket, ${asTicket(open)}`;
 
@@ -544,6 +566,9 @@ const byItself = workflow(
     for (let n = 1; ; n++) {
       const at = yield* inTurn(step(`change-${n}`, { returns: Change }, change(back)));
       let wrong = at.conflict ? "Something that was merged later builds on it." : "";
+      if (!wrong && !(yield* inTurn(step(`same-${n}`, { returns: Schema.Boolean }, onlyUndoes(at, pr))))) {
+        wrong = "The pull request for it does something else, too, or something that was merged later changed the same lines.";
+      }
       if (!wrong) {
         const checks = yield* inTurn(step(`check-${n}`, { returns: Result }, check(at)));
         if (!checks.ok) wrong = `Without it the checks fail (${checks.text.split(":")[0]}).`;
@@ -632,7 +657,7 @@ const ticket = workflow(
       }
       if (!findings.length && !passed(reviewed)) {
         const result = yield* step(`review-${n}`, { returns: Result }, review(pr, oneMore));
-        risk = /Risk: \*\*(\w+)\*\*/.exec(result.text)?.[1] ?? "red";
+        risk = result.risk ?? "red";
         // The same commit again means that nothing was done about them. That is a failed round, or it would go on for ever.
         little = result.small === true && small !== at.sha;
         if (little) small = at.sha;
@@ -644,23 +669,27 @@ const ticket = workflow(
         enough = result.enough === true;
       }
       if (!findings.length && !passed(looked) && at.files.some(inApp)) {
-        const open = yield* step.try(`known-${n}`, { returns: Known }, known());
-        const { all, titles } = open.outcome === "done" ? open.value : { all: false, titles: [] };
-        const { value: look } = yield* inTurn(
-          agent(`look-${n}`, {
-            project,
-            workspace: { type: "worktree", baseRef: `origin/${at.branch}`, startFromOrigin: true },
-            runtimeMode: "full-access",
-            model: claude,
-            title: `${issue.displayKey} using the app`,
-            issue,
-            returns: Look,
-            timeout: "3 hours",
-            brief: looker(issue, told(said, { notes: false }), pr, at, broken, titles, pages, risk),
+        // All in one turn: two agents that look at the same time would each write a ticket about the same bug.
+        const { look, filed } = yield* inTurn(
+          Effect.gen(function* () {
+            const open = yield* step.try(`known-${n}`, { returns: Known }, known());
+            const { all, titles } = open.outcome === "done" ? open.value : { all: false, titles: [] };
+            const { value: look } = yield* agent(`look-${n}`, {
+              project,
+              workspace: { type: "worktree", baseRef: `origin/${at.branch}`, startFromOrigin: true },
+              runtimeMode: "full-access",
+              model: claude,
+              title: `${issue.displayKey} using the app`,
+              issue,
+              returns: Look,
+              timeout: "3 hours",
+              brief: looker(issue, told(said, { notes: false }), pr, at, broken, titles, pages, risk),
+            });
+            picture = { ...(yield* step(`report-${n}`, { returns: Report }, publish(pr, at, look, pages))), sha: at.sha };
+            const found = `Found by an agent that used the app for ${issue.displayKey}: [its report](${picture.url}).`;
+            return { look, filed: (yield* file(`file-${n}`, found, look.before, all)).lines };
           }),
         );
-        picture = { ...(yield* step(`report-${n}`, { returns: Report }, publish(pr, at, look, pages))), sha: at.sha };
-        const filed = yield* file(`file-${n}`, `Found by an agent that used the app for ${issue.displayKey}: [its report](${picture.url}).`, look.before, all);
         if (filed.length) {
           yield* say(`file-${n}/say`, issue, `Found while [using the app](${picture.url}), but broken before this change, too, so it doesn't hold this ticket up:\n\n${list(filed)}`);
         }
@@ -823,25 +852,29 @@ workflow(
     const { not, sha, night, merged } = now.value;
     if (not) return yield* skip(not);
     yield* title("Going through the app");
-    const open = yield* step.try("known", { returns: Known }, known());
-    const { all, titles } = open.outcome === "done" ? open.value : { all: false, titles: [] };
-    if (!all) return yield* stop("The open tickets couldn't all be read, so there is no telling what is new.");
-    const seen = yield* inTurn(
-      agent.try("look", {
-        project,
-        workspace: { type: "worktree", baseRef: "origin/main", startFromOrigin: true },
-        runtimeMode: "full-access",
-        model: claude,
-        title: "Going through the app",
-        returns: Tour,
-        timeout: "3 hours",
-        brief: guest(sha, merged, titles),
+    return yield* inTurn(
+      Effect.gen(function* () {
+        const open = yield* step.try("known", { returns: Known }, known());
+        const { all, titles } = open.outcome === "done" ? open.value : { all: false, titles: [] };
+        if (!all) return yield* stop("The open tickets couldn't all be read, so there is no telling what is new.");
+        const seen = yield* agent.try("look", {
+          project,
+          workspace: { type: "worktree", baseRef: "origin/main", startFromOrigin: true },
+          runtimeMode: "full-access",
+          model: claude,
+          title: "Going through the app",
+          returns: Tour,
+          timeout: "3 hours",
+          brief: guest(sha, merged, titles),
+        });
+        if (seen.outcome === "failed") return yield* stop(`The agent didn't finish. ${seen.reason}`);
+        const { found, report } = seen.value;
+        const { lines, written } = yield* file("file", "Found at night by an agent that went through the whole app.", found.slice(0, atOnce), all);
+        // Whatever has no ticket now is looked for again the next night.
+        if (written && found.length <= atOnce) yield* step("note", { returns: Schema.Void }, lastTour.set({ sha, night }));
+        yield* title(lines.length ? `Went through the app: ${lines.length} broken` : "Went through the app: nothing broken");
+        return { tickets: lines, report };
       }),
     );
-    if (seen.outcome === "failed") return yield* stop(`The agent didn't finish. ${seen.reason}`);
-    const tickets = yield* file("file", "Found at night by an agent that went through the whole app.", seen.value.found, all);
-    yield* step("note", { returns: Schema.Void }, lastTour.set({ sha, night }));
-    yield* title(tickets.length ? `Went through the app: ${tickets.length} broken` : "Went through the app: nothing broken");
-    return { tickets, report: seen.value.report };
   }),
 );

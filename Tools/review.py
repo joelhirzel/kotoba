@@ -6,7 +6,7 @@
     Tools/review.py --local [folder]  review the last commits of a checkout against main, and only print the result
 
 Exit code 0: nothing to fix. 1: something to fix. 2: no review came about. 3: three rounds failed, the maintainer decides.
-When nothing stops the change and only small things are left to fix, the last line says so (LITTLE). That is no failed round.
+The last line is for the factory: VERDICT, then ok, small or fix, then the risk. "small" is exit code 1 as well, but no failed round.
 
 The reviewer is Codex, because the changes are written with Claude. It works on copies in a temp folder, without network
 and without a view of the home folder. What it goes by is in Tools/review/instructions.md: for a pull request as it is on
@@ -36,7 +36,6 @@ CAREFUL = "gpt-6.3-astra"
 CAREFUL_FILES = r"Kotoba/(App|Model)/.*|Kotoba/Views/(TodayView|SessionView|WordListView|WordRow|SettingsView)\.swift|Data/.*|Tools/build_content\.py"
 MINUTES = 40
 ROUNDS = 3
-LITTLE = "Only small things to fix: this is no failed round."
 # The commit, what came of it, its risk, and how far the reviewer has raised that.
 MARK = re.compile(r"<!-- kotoba-review ([0-9a-f]{40}) (fix|small|ok)(?: (green|yellow|red))?(?: raised to (yellow|red))? -->")
 
@@ -44,7 +43,7 @@ MARK = re.compile(r"<!-- kotoba-review ([0-9a-f]{40}) (fix|small|ok)(?: (green|y
 # Green merges by itself. Yellow and red wait for the maintainer, and red gets the longest look at the app.
 LEVELS = ("green", "yellow", "red")
 SMALL = 80  # lines of the app, added and removed. With more it is no small change
-FIX = 20  # the same for what nobody reviews, because it only mends small things that a review has found
+FIX = 20  # lines of anything, for what nobody reviews because it only mends small things that a review has found
 TEXTS = r"docs/.*|README\.md|\.claude/skills/verify/features\.md"
 RULES = r"docs/(guide|development)\.md|\.claude/skills/verify/features\.md"  # what a change is held against
 CASES = r"KotobaUITests/.*\.swift|Tools/checks/session_rules/main\.swift"
@@ -66,7 +65,9 @@ SAVES = re.compile(r"(?<![(\s,\[]\.)\b(progress|session|store|pass|goal)\b([?!]?
                    r"|\b(way|knew):|\.(way|fixedWay|forget|undo)\b|AppStorage|UserDefaults|FileManager|\.write\(")
 KEPT = re.compile(r"AppStorage(?:\([^)]*\))?\s+(?:private\s+)?var\s+(\w+)")  # a setting, by the name it has in a view
 QUESTION = re.compile(r"\b(confirmationDialog|alert)\(")
-SPOKEN = re.compile(r"\bspeaker\b|\bspeech")  # nobody who checks a change can hear it
+# What is played and said, which nobody who checks a change can hear. Everything about the player but what a page only shows.
+HEARD = re.compile(r"\bspeaker\b|\bspeech|\bListenSources\b|\bplayer\b(?!\.(isPlaying|isDrill|hasQueue|current|currentLine|index|count|unit|step"
+                   r"|source|episode|sentencesOnly|hidesAnswer|sleepEnd)\b(?!\s*=[^=]))")
 
 
 class NoReview(Exception):
@@ -141,7 +142,16 @@ def saving(folder, base, head, path, added, removed):
     return None
 
 
-def risk(folder, base, head="HEAD", most=SMALL):
+def size(folder, base, head="HEAD"):
+    """How many lines come and go. Tests and cases that are added don't count: a finding often asks for one."""
+    count = 0
+    for _, path in changed(folder, base, head):
+        added, removed = added_and_removed(folder, base, head, path)
+        count += len(removed) + (0 if re.fullmatch(CASES, path) else len(added))
+    return count
+
+
+def risk(folder, base, head="HEAD"):
     """How much can go wrong, one of LEVELS, and what makes it so. Whatever isn't known here is red."""
     found, app = [], 0
     for kind, path in changed(folder, base, head):
@@ -166,13 +176,13 @@ def risk(folder, base, head="HEAD", most=SMALL):
                 found.append(("yellow", f"`{path}`: words are answered there"))
             elif not re.fullmatch(SCREENS, path):
                 found.append(("yellow", f"`{path}`: every page shares it"))
-            elif Counter(l for l in added if SPOKEN.search(l)) != Counter(l for l in removed if SPOKEN.search(l)):
-                found.append(("yellow", f"`{path}`: says something else"))
+            elif Counter(l for l in added if HEARD.search(code(l))) != Counter(l for l in removed if HEARD.search(code(l))):
+                found.append(("yellow", f"`{path}`: plays something else"))
             elif Counter(JAPANESE.findall("\n".join(added))) != Counter(JAPANESE.findall("\n".join(removed))):
                 found.append(("yellow", f"`{path}`: Japanese text"))
         else:
             found.append(("red", f"`{path}`"))
-    if app > most:
+    if app > SMALL:
         found.append(("yellow", f"{app} lines of the app"))
     level = max((l for l, _ in found), key=LEVELS.index, default="green")
     return level, [why for l, why in found if l == level]
@@ -262,7 +272,7 @@ def mark(commit, result, level, raised):
 
 
 def report(answer, model, commit, base, level, why, number_of_round, work, raised=None, again=False):
-    """The text, and what came of it. `level` is the risk so far, and `raised` how far a reviewer has raised it before."""
+    """The text, what came of it, and the risk. `level` is the risk so far, and `raised` how far a reviewer has raised it before."""
     if LEVELS.index(answer["risk"]) > LEVELS.index(level):
         raised = answer["risk"]
         level, why = higher(level, why, raised, f"the reviewer: {answer['risk_why'].strip()}")
@@ -307,7 +317,7 @@ def report(answer, model, commit, base, level, why, number_of_round, work, raise
     parts.append("<details><summary>What was checked</summary>\n\n" + lines(answer["checked"]) + "\n\n</details>")
     if answer["not_checked"]:
         parts.append("<details><summary>What wasn't checked</summary>\n\n" + lines(answer["not_checked"]) + "\n\n</details>")
-    return "\n\n".join(parts), result
+    return "\n\n".join(parts), result, level
 
 
 def local(folder):
@@ -323,8 +333,8 @@ def local(folder):
         about = run("git", "-C", folder, "log", "--reverse", "--format=%s%n%n%b", f"{base}..HEAD")
         (work / "about.md").write_text(about, encoding="utf-8")
         model = reviewer(work / "change", base)
-        text, result = report(ask(work, model), model, commit, base, level, why, 1, work)
-    print(text + (f"\n\n{LITTLE}" if result == "small" else ""))
+        text, result, _ = report(ask(work, model), model, commit, base, level, why, 1, work)
+    print(text)
     return 0 if result == "ok" else 1
 
 
@@ -373,32 +383,29 @@ def review(number, one_more, work):
         fields = {"state": state, "context": "review", "description": description[:140], "target_url": url or pr["html_url"]}
         github(f"statuses/{commit}", *(x for k, v in fields.items() for x in ("-f", f"{k}={v}")))
 
-    def end(result, url):
-        """The status that goes with a review, and the exit code. `failed` counts this review too."""
+    def end(result, url, level):
+        """The status that goes with a review, the last line, and the exit code. `failed` counts this review too."""
+        if result == "fix" and failed >= ROUNDS:
+            print(f"{failed} rounds failed. Stop here and tell the maintainer what the reviewer and you disagree on.")
+        print(f"VERDICT {result} {level}")
         if result != "fix":
             status("success", "Nothing to fix" if result == "ok" else "Only small things to fix", url)
-            if result == "ok":
-                return 0
-            print(LITTLE)
-            return 1
+            return 0 if result == "ok" else 1
         status("failure", f"{failed} rounds failed: the maintainer decides" if failed >= ROUNDS else "Something to fix", url)
-        if failed >= ROUNDS:
-            print(f"{failed} rounds failed in a row. Stop here and tell the maintainer what the reviewer and you disagree on.")
-            return 3
-        return 1
+        return 3 if failed >= ROUNDS else 1
 
+    raised = max((r[4] for r in rounds if r and r[4]), key=LEVELS.index, default=None)
     last = max((i for i, r in enumerate(rounds) if r and r[1] == commit), default=None)
     if last is not None and all(rounds[last:]) and not one_more:
-        print(f"This commit has been reviewed, and nothing was said since. Risk: **{rounds[last][3] or 'red'}**. {comments[last]['html_url']}")
-        return end(rounds[last][2], comments[last]["html_url"])
+        print(f"This commit has been reviewed, and nothing was said since: {comments[last]['html_url']}")
+        return end(rounds[last][2], comments[last]["html_url"], higher(rounds[last][3] or "red", [], raised)[0])
     if failed >= ROUNDS and not one_more and not again:
-        return end("fix", pr["html_url"])
+        return end("fix", pr["html_url"], "red")
 
     run("git", "clone", "-q", work / "main", work / "change")
     run("git", "-C", work / "change", "fetch", "-q", URL, commit)
     run("git", "-C", work / "change", "checkout", "-q", "--detach", commit)
     base = run("git", "-C", work / "change", "merge-base", "origin/main", commit).strip()
-    raised = max((r[4] for r in rounds if r and r[4]), key=LEVELS.index, default=None)
     level, why = prepare(work, base, raised)
     (work / "about.md").write_text(f"# {pr['title']}\n\n{pr['body'] or ''}\n", encoding="utf-8")
     if results:
@@ -413,29 +420,31 @@ def review(number, one_more, work):
         # The small things have been seen to. Only when that was more than a small change does it take another review.
         at, reviewed = [(r, c) for r, c in zip(rounds, comments) if r][-1]
         before = with_main(work / "change", at[1], base)
-        if before and not changed(work / "change", before) and not any(r is None for r in rounds[rounds.index(at) + 1:]):
-            print(f"Nothing was done about the last review, and nothing was said. Risk: **{level}**. {reviewed['html_url']}")
-            return end("small", reviewed["html_url"])
-        if before and risk(work / "change", before, most=FIX)[0] == "green":
+        mended = changed(work / "change", before) if before else None
+        if mended == [] and not any(r is None for r in rounds[rounds.index(at) + 1:]):
+            print(f"Nothing was done about the last review, and nothing was said: {reviewed['html_url']}")
+            return end("small", reviewed["html_url"], level)
+        # An answer without a change is for the reviewer to read.
+        if mended and size(work / "change", before) <= FIX and risk(work / "change", before)[0] == "green":
             text = (f"{mark(commit, 'ok', level, raised)}\n\n## Review: the small things are done\n\n"
                     f"Commit {commit[:7]}, round {len(results) + 1}. Risk: **{level}**.\n\n"
                     f"Little has changed since [the review]({reviewed['html_url']}) of {at[1][:7]}, and nothing that has to be reviewed again. "
                     f"So nobody has: [what has changed]({URL}/compare/{at[1]}..{commit}).")
             url = post(text)
             print(f"{text}\n\n{url}")
-            return end("ok", url)
+            return end("ok", url, level)
 
     model = reviewer(work / "change", base)
     status("pending", f"Round {len(results) + 1} is running")
     try:
-        text, result = report(ask(work, model), model, commit, base, level, why, len(results) + 1, work, raised, again)
+        text, result, level = report(ask(work, model), model, commit, base, level, why, len(results) + 1, work, raised, again)
         url = post(text)
     except BaseException:
         status("error", "No review came about")  # why is for the terminal: it can name private paths
         raise
     print(f"{text}\n\n{url}")
     failed += result == "fix"
-    return end(result, url)
+    return end(result, url, level)
 
 
 def main():

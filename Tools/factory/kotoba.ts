@@ -405,8 +405,8 @@ workflow(
           if ((yield* runs({ workflow: ticket, status, limit: 1 })).length) return "";
         }
         const open = yield* issues.list({ project, state: "open", sort: "created", limit: 100 });
-        // Linear's own welcome ticket is in "Todo" too.
-        const issue = open.filter((i) => i.state.name === "Todo" && i.author?.login !== "Linear").at(-1);
+        // Only what a person has written: Linear's own welcome ticket is in "Todo" too.
+        const issue = open.filter((i) => i.state.name === "Todo" && i.author && !i.author.isBot).at(-1);
         if (!issue) return "";
         // With the time in it, a ticket that was stopped and comes back starts a new run.
         yield* start(ticket, issue, { key: `${issue.displayKey}/${issue.updatedAt}`, subject: issue });

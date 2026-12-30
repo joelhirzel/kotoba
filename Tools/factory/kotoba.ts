@@ -1,0 +1,420 @@
+// Brings tickets from Linear to main, one at a time: a T3 Code workflow, described in docs/development.md.
+//
+// It only decides what comes next. What is right is decided by Tools/check.sh, Tools/ui.sh, Tools/review.py and the
+// verify skill, which work without it.
+//
+//   cp Tools/factory/kotoba.ts ~/.t3/workflows/     T3 Code loads it from there, so a change counts only once it is copied
+//
+// A run remembers its steps by their names. Raise `version` when their order or names change while a run is open.
+import { execFile } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const { workflow, step, agent, ask, every, issues, pullRequests, runs, start, store, title, subject, skip, stop, Tick, Issue } = T3;
+
+const project = join(homedir(), "Documents/projects/japanese_learning_app");
+const work = join(homedir(), "Library/Caches/kotoba-factory");
+const repo = "joelhirzel/kotoba";
+const rounds = 3;
+const claude = { instanceId: "claudeAgent", model: "claude-opus-5-6", options: [{ id: "effort", value: "high" }] };
+
+const Made = Schema.Struct({
+  pullRequest: Schema.NullOr(Schema.Number),
+  question: Schema.NullOr(Schema.String),
+  summary: Schema.String,
+});
+const Change = Schema.Struct({
+  sha: Schema.String,
+  branch: Schema.String,
+  title: Schema.String,
+  url: Schema.String,
+  files: Schema.Array(Schema.String),
+  /** The same as long as the change itself is, also after main was merged into its branch. */
+  patch: Schema.String,
+  conflict: Schema.Boolean,
+});
+const Result = Schema.Struct({ ok: Schema.Boolean, text: Schema.String });
+const Look = Schema.Struct({
+  verified: Schema.Boolean,
+  broken: Schema.Array(Schema.String),
+  report: Schema.String,
+});
+
+// MARK: What the steps run
+
+/** Runs a script and gives its exit code and output. It never throws: an error thrown in a callback would end T3 Code's server. */
+const sh = (script, args = [], { cwd = work, minutes = 5 } = {}) =>
+  Effect.tryPromise({
+    try: (signal) =>
+      new Promise((resolve) => {
+        mkdirSync(work, { recursive: true });
+        const options = { cwd, signal, timeout: minutes * 60_000, maxBuffer: 64 * 1024 * 1024 };
+        execFile("/bin/zsh", ["-lc", script, "kotoba", ...args.map(String)], options, (error, out, err) =>
+          resolve({ code: error ? (typeof error.code === "number" ? error.code : 124) : 0, out, err }),
+        );
+      }),
+    catch: (error) => new Error(String(error)),
+  });
+
+/** For what only fails when something is wrong with this Mac or the network. The run pauses then and tries again later. */
+const must = (script, args, options) =>
+  Effect.flatMap(sh(script, args, options), ({ code, out, err }) =>
+    code === 0 ? Effect.succeed(out.trim()) : Effect.fail(new Error(`${script.trim().split("\n")[0]}: ${(err || out).trim().slice(-600)}`)),
+  );
+
+const json = (text) => Effect.try({ try: () => JSON.parse(text), catch: () => new Error(`This is no JSON: ${text.slice(0, 200)}`) });
+
+/** The end of an output, without the name of the home folder: it can land in a public comment. */
+const tail = (text, length = 6000) => text.replaceAll(homedir(), "~").trim().slice(-length);
+
+/** The pull request as it is on GitHub, with main merged into it when it is behind. */
+const change = (pr) =>
+  Effect.gen(function* () {
+    const read = `gh api "repos/$1/pulls/$2"`;
+    let at = yield* Effect.flatMap(must(read, [repo, pr]), json);
+    if (at.state !== "open" || at.base.ref !== "main" || at.head.repo?.full_name !== repo) {
+      return yield* Effect.fail(new Error(`Pull request ${pr} isn't an open one from this repository to main.`));
+    }
+    const fetch = `
+      [[ -d checkout/.git ]] || git clone -q "https://github.com/$1.git" checkout || exit 1
+      cd checkout && git fetch -q origin main "$2" && { git merge-base --is-ancestor origin/main "$2" && print level || print behind }`;
+    let conflict = false;
+    if ((yield* must(fetch, [repo, at.head.sha])) === "behind") {
+      const old = at.head.sha;
+      const update = yield* sh(`gh api -X PUT "repos/$1/pulls/$2/update-branch" -f "expected_head_sha=$3"`, [repo, pr, old]);
+      conflict = update.code !== 0 && /conflict/i.test(update.out + update.err);
+      if (update.code !== 0 && !conflict) return yield* Effect.fail(new Error(tail(update.err, 600)));
+      for (let i = 0; !conflict && at.head.sha === old; i++) {
+        if (i === 20) return yield* Effect.fail(new Error("GitHub didn't merge main into the branch in time."));
+        yield* Effect.sleep("3 seconds");
+        at = yield* Effect.flatMap(must(read, [repo, pr]), json);
+      }
+      yield* must(fetch, [repo, at.head.sha]);
+    }
+    const diff = `cd checkout && git diff --no-renames`;
+    const files = yield* must(`${diff} --name-only "origin/main...$1"`, [at.head.sha]);
+    const patch = yield* must(`${diff} --full-index "origin/main...$1" | git patch-id --stable`, [at.head.sha]);
+    return {
+      sha: at.head.sha,
+      branch: at.head.ref,
+      title: at.title,
+      url: at.html_url,
+      files: files.split("\n").filter(Boolean),
+      patch: patch.split(" ")[0],
+      conflict,
+    };
+  });
+
+/** The checks on a copy of what is on GitHub, so nothing counts that is only on the author's disk. */
+const check = (at) =>
+  Effect.gen(function* () {
+    yield* must(`cd checkout && git checkout -q --force --detach "$1" && git clean -fdq`, [at.sha]);
+    const all = yield* sh(`cd checkout && Tools/check.sh`, [], { minutes: 30 });
+    if (all.code !== 0 || !all.out.includes("ALL CHECKS PASSED")) return { ok: false, text: `Tools/check.sh:\n\n${tail(all.out + all.err)}` };
+    if (!at.files.some((file) => /^(Kotoba|KotobaUITests|Kotoba\.xcodeproj|Tools\/ui)\b/.test(file))) return { ok: true, text: "Tools/check.sh" };
+    const ui = yield* sh(`cd checkout && Tools/ui.sh`, [], { minutes: 45 });
+    return { ok: ui.code === 0, text: ui.code === 0 ? "Tools/check.sh, Tools/ui.sh" : `Tools/ui.sh:\n\n${tail(ui.out + ui.err)}` };
+  });
+
+/** The reviewer as it is on main, never the one a change brings along. */
+const review = (pr, oneMore) =>
+  Effect.gen(function* () {
+    const script = `git -C checkout show origin/main:Tools/review.py > review.py && python3 review.py "$@"`;
+    const { code, out, err } = yield* sh(script, oneMore ? [pr, "--one-more"] : [pr], { minutes: 60 });
+    if (code !== 0 && code !== 1 && code !== 3) return yield* Effect.fail(new Error(tail(err || out, 600)));
+    return { ok: code === 0, text: tail(out, 20_000) };
+  });
+
+/** What GitHub says about the check that main asks for. The other one needs a Mac there, which often isn't to be had. */
+const required = (pr) =>
+  Effect.gen(function* () {
+    const { out, err } = yield* sh(`gh pr checks "$2" -R "$1" --required --json name,bucket,link`, [repo, pr]);
+    const found = yield* json(out || "[]");
+    if (found.length === 0 || found.some((c) => c.bucket === "pending")) {
+      return yield* Effect.fail(new Error(`GitHub's check isn't there yet. ${tail(err, 300)}`));
+    }
+    const bad = found.filter((c) => c.bucket !== "pass");
+    return { ok: bad.length === 0, text: bad.map((c) => `GitHub's check "${c.name}" failed: ${c.link}`).join("\n") };
+  });
+
+/** "merged", or "again" when main or the branch has moved since it was looked at. */
+const merge = (pr, at) =>
+  Effect.gen(function* () {
+    const now = yield* Effect.flatMap(must(`gh api "repos/$1/pulls/$2"`, [repo, pr]), json);
+    if (now.merged) return "merged";
+    if (now.head.sha !== at.sha) return "again";
+    const level = yield* must(`gh api "repos/$1/compare/main...$2" --jq .behind_by`, [repo, at.sha]);
+    if (level !== "0") return "again";
+    yield* must(`gh api -X PUT "repos/$1/pulls/$2/merge" -f "sha=$3" -f merge_method=squash`, [repo, pr, at.sha]);
+    return "merged";
+  });
+
+// MARK: What the agents are told
+
+const author = (issue, ticket) => `Do this ticket, from here to an open pull request.
+
+# ${issue.displayKey}: ${issue.title}
+
+${ticket}
+
+---
+
+How to go about it:
+
+- Read AGENTS.md and what it points to first. For a bug, see it happen before you change anything.
+- Do what the ticket asks and nothing else. Something else that is broken goes under "Noticed" in the pull request.
+- If the ticket can be read in two ways that make a difference to the learner, or if you would have to change something on the list "Ask the maintainer first" in a way the ticket doesn't settle, stop before you change it and return a question: what it is about in plain words, the choices, and which one you would take.
+- Work on a branch of your own whose name begins with ${issue.displayKey.toLowerCase()}. Commit, run Tools/check.sh until it says ALL CHECKS PASSED, and Tools/ui.sh where AGENTS.md asks for it. Push, and open a pull request to main. It says what changes for the learner and how you tested it. The repository is public, so no paths of this Mac.
+- Don't merge, don't run Tools/review.py, don't have another agent verify, and don't wait for GitHub's checks: all of that happens next, without you.
+
+Return the number of the pull request, or your question. The summary is one or two plain sentences for the maintainer.`;
+
+const answered = (reason) => `The maintainer answers: ${reason}
+
+Go on with the ticket. The same rules hold, and you can ask again.`;
+
+const fix = (pr, at, findings) => `Pull request #${pr} isn't through yet. This was found on commit ${at.sha.slice(0, 7)}:
+
+${findings.join("\n\n---\n\n")}
+
+---
+
+- Pull first: main may have been merged into your branch on GitHub.
+- Fix the cause, and only what this is about. Never loosen, skip or delete a check to get past it.
+- Where a finding of the review is wrong, leave the code and answer under the review on GitHub why.
+- Run Tools/check.sh again, and Tools/ui.sh where AGENTS.md asks for it. Push. The rules from the beginning still hold.
+
+Return the number of the pull request, or a question if the maintainer has to decide something.`;
+
+const looker = (issue, ticket, pr, at, earlier) => `Use the app and find out whether this ticket is done, as .claude/skills/verify/SKILL.md says. You didn't write the change. This folder has it, at commit ${at.sha}: check that with git first.
+
+# ${issue.displayKey}: ${issue.title}
+
+${ticket}
+
+---
+
+- It is pull request #${pr}. Don't read its text, its code or its comments before you have used the app.
+- Look at what the ticket is about, at everything that shares a part with it, and take one round through the app in light and dark. Not the whole of features.md.
+${earlier.length ? `- An earlier look at this ticket found the following broken. Begin with it:\n${earlier.map((b) => `  - ${b}`).join("\n")}\n` : ""}- Don't change, commit or push anything, and don't write on GitHub. Close the simulator when you are done.
+
+Return verified: true only when nothing is broken and nothing the ticket asks for is unchecked. Broken is one line for each thing that is. The report is Markdown, short, and gets published under the pull request: what works, what is broken with the steps to see it, what is odd, what wasn't checked. No paths of this Mac.`;
+
+// MARK: A ticket
+
+/** Has an agent work until there is a pull request, and brings its questions to the maintainer. */
+const made = Effect.fn(function* (name, issue, options) {
+  let result = yield* agent(name, { ...options, returns: Made, timeout: "4 hours" });
+  for (let i = 1; result.value.question !== null || result.value.pullRequest === null; i++) {
+    const answer = yield* ask(`${name}/question-${i}`, {
+      kind: "question",
+      title: `${issue.displayKey}: ${result.value.question ?? result.value.summary}`,
+      choices: [
+        { value: "Answer", description: "What you write goes to the agent", requireReason: true },
+        { value: "Stop", description: "The ticket goes back to the backlog" },
+      ],
+      links: [{ label: issue.displayKey, url: issue.url }],
+    });
+    if (Option.isNone(answer) || answer.value.choice === "Stop") return yield* stop("You stopped it at a question.");
+    result = yield* agent(`${name}/answer-${i}`, {
+      thread: result.thread,
+      brief: answered(answer.value.reason),
+      returns: Made,
+      timeout: "4 hours",
+    });
+  }
+  return { pr: result.value.pullRequest, summary: result.value.summary, thread: result.thread };
+});
+
+const ticket = workflow(
+  "kotoba-ticket",
+  {
+    version: 1,
+    payload: Issue,
+    concurrency: 1,
+    asks: { question: "Questions", stuck: "Three failed rounds", merge: "Ready to merge" },
+    onEnd: (issue, end) =>
+      end.outcome === "completed"
+        ? Effect.void
+        : Effect.andThen(
+            issues.setState(issue, "Backlog"),
+            issues.comment(issue, `Stopped: ${end.reason || "no reason given"} Move it to Todo to start over.`),
+          ),
+  },
+  Effect.fn(function* (issue) {
+    yield* title(`${issue.displayKey} ${issue.title}`);
+    yield* subject(issue);
+    yield* step("begin", { returns: Schema.Void }, issues.setState(issue, "In Progress"));
+    const text = yield* step(
+      "read",
+      { returns: Schema.String },
+      Effect.map(issues.read(issue), (all) =>
+        [all.body, ...all.comments.map((c) => `Comment by ${c.author?.login ?? "someone"}:\n${c.body}`)].join("\n\n"),
+      ),
+    );
+
+    let { pr, summary, thread } = yield* made("write", issue, {
+      project,
+      workspace: { type: "worktree", baseRef: "origin/main", startFromOrigin: true },
+      runtimeMode: "full-access",
+      model: claude,
+      title: `${issue.displayKey} ${issue.title}`,
+      issue,
+      brief: author(issue, text),
+    });
+
+    // The patch that got past each stage. When only main has moved, the patch is the same, and the stage isn't repeated.
+    let reviewed = "";
+    let looked = "";
+    let approved = "";
+    let risk = "high";
+    let broken = [];
+    let failed = 0;
+    let oneMore = false;
+
+    for (let n = 1; ; n++) {
+      const at = yield* step(`change-${n}`, { returns: Change }, change(pr));
+      const findings = [];
+      let mayMerge = false;
+
+      if (at.conflict) findings.push("It conflicts with main. Merge origin/main into your branch and solve that.");
+      if (!findings.length) {
+        const checks = yield* step(`check-${n}`, { returns: Result }, check(at));
+        if (!checks.ok) findings.push(checks.text);
+      }
+      if (!findings.length && reviewed !== at.patch) {
+        const result = yield* step(`review-${n}`, { returns: Result }, review(pr, oneMore));
+        risk = /Risk: \*\*(\w+)\*\*/.exec(result.text)?.[1] ?? "high";
+        if (result.ok) reviewed = at.patch;
+        else findings.push(`The review under ${at.url} has something to fix. Read it there, with all the answers.`);
+        mayMerge = !result.ok;
+      }
+      if (!findings.length && looked !== at.patch && at.files.some((file) => file.startsWith("Kotoba/"))) {
+        const { value: look } = yield* agent(`look-${n}`, {
+          project,
+          workspace: { type: "worktree", baseRef: `origin/${at.branch}`, startFromOrigin: true },
+          runtimeMode: "full-access",
+          model: claude,
+          title: `${issue.displayKey} using the app`,
+          issue,
+          returns: Look,
+          timeout: "3 hours",
+          brief: looker(issue, text, pr, at, broken),
+        });
+        yield* step(
+          `report-${n}`,
+          { returns: Schema.Void },
+          pullRequests.comment({ project, url: at.url }, `## Used the app: ${look.verified ? "works" : "not there yet"}\n\nCommit ${at.sha.slice(0, 7)}, by an agent that didn't write the change.\n\n${tail(look.report, 50_000)}`),
+        );
+        broken = [...look.broken];
+        if (look.verified) looked = at.patch;
+        else findings.push(`An agent used the app. Its report is under ${at.url}:\n\n${tail(look.report)}`);
+        mayMerge = !look.verified;
+      }
+      if (!findings.length) {
+        yield* pullRequests.wait(`github-${n}`, { project, url: at.url }, { until: "checks", timeout: "1 hour" });
+        const result = yield* step(`required-${n}`, { returns: Result }, required(pr));
+        if (!result.ok) findings.push(result.text);
+      }
+
+      const links = [
+        { label: `Pull request #${pr}`, url: at.url },
+        { label: issue.displayKey, url: issue.url },
+      ];
+      if (findings.length) {
+        failed++;
+        if (failed >= rounds) {
+          const answer = yield* ask(`stuck-${n}`, {
+            kind: "stuck",
+            title: `${issue.displayKey}: still something to fix after ${failed} rounds. ${findings[0].split("\n")[0]}`,
+            choices: [
+              { value: "Another round", description: "You can add what to do" },
+              ...(mayMerge ? [{ value: "Merge anyway", description: "The checks pass, the review or the look at the app doesn't" }] : []),
+              { value: "Stop", description: "The ticket goes back to the backlog, the pull request stays open" },
+            ],
+            links,
+          });
+          if (Option.isNone(answer) || answer.value.choice === "Stop") return yield* stop(`You stopped it after ${failed} rounds.`);
+          if (answer.value.choice === "Merge anyway") {
+            reviewed = looked = approved = at.patch;
+            continue;
+          }
+          oneMore = true;
+          if (answer.value.reason) findings.unshift(`The maintainer says: ${answer.value.reason}`);
+        }
+        ({ pr, summary, thread } = yield* made(`fix-${n}`, issue, { thread, brief: fix(pr, at, findings) }));
+        continue;
+      }
+
+      if (approved !== at.patch) {
+        // Nothing merges by itself yet. What would have is written down, to see whether it can be trusted.
+        const alone = risk === "low" && failed < rounds;
+        const answer = yield* ask(`merge-${n}`, {
+          kind: "merge",
+          title: `${issue.displayKey} is ready to merge: ${at.title}`,
+          choices: [
+            "Merge",
+            { value: "Change something", description: "What you write goes to the agent", requireReason: true },
+            { value: "Stop", description: "The ticket goes back to the backlog, the pull request stays open" },
+          ],
+          links,
+          data: { summary, risk, "rounds that failed": failed, "would later merge by itself": alone },
+        });
+        const choice = Option.isNone(answer) ? "Stop" : answer.value.choice;
+        yield* step(
+          `note-${n}`,
+          { returns: Schema.Void },
+          store.entry(`kotoba/${issue.displayKey}/${n}`, Schema.Json).set({ pr, risk, failed, alone, choice }),
+        );
+        if (choice === "Stop") return yield* stop("You stopped it before the merge.");
+        if (choice === "Change something") {
+          failed = 0;
+          oneMore = true;
+          ({ pr, summary, thread } = yield* made(`fix-${n}`, issue, {
+            thread,
+            brief: fix(pr, at, [`The maintainer says: ${answer.value.reason}`]),
+          }));
+          continue;
+        }
+        approved = at.patch;
+      }
+
+      if ((yield* step(`merge-${n}/do`, { returns: Schema.String }, merge(pr, at))) === "merged") {
+        yield* step("done", { returns: Schema.Void }, issues.setState(issue, "Done"));
+        yield* step("tell", { returns: Schema.Void }, issues.comment(issue, `Merged: ${at.url}\n\n${summary}`));
+        yield* step("tidy", { returns: Schema.Void }, Effect.asVoid(sh(`gh api -X DELETE "repos/$1/git/refs/heads/$2"`, [repo, at.branch])));
+        return { merged: at.url };
+      }
+    }
+  }),
+);
+
+// MARK: The next ticket
+
+/** Takes the oldest ticket in "Todo" when no other is on its way. A paused one, or one that waits for an answer, still is. */
+workflow(
+  "kotoba-next",
+  { version: 1, payload: Tick, concurrency: 1, triggers: [every("1 minute")] },
+  Effect.fn(function* () {
+    const next = yield* step.try(
+      "look",
+      { returns: Schema.String },
+      Effect.gen(function* () {
+        for (const status of ["running", "waiting", "paused"]) {
+          if ((yield* runs({ workflow: ticket, status, limit: 1 })).length) return "";
+        }
+        const open = yield* issues.list({ project, state: "open", sort: "created", limit: 100 });
+        // Linear's own welcome ticket is in "Todo" too.
+        const issue = open.filter((i) => i.state.name === "Todo" && i.author?.login !== "Linear").at(-1);
+        if (!issue) return "";
+        // With the time in it, a ticket that was stopped and comes back starts a new run.
+        yield* start(ticket, issue, { key: `${issue.displayKey}/${issue.updatedAt}`, subject: issue });
+        return issue.displayKey;
+      }),
+    );
+    if (next.outcome === "failed") return yield* skip(next.reason);
+    if (!next.value) return yield* skip("nothing to start");
+    yield* title(`Started ${next.value}`);
+  }),
+);

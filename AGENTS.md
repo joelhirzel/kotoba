@@ -22,7 +22,7 @@ An iPhone app for learning the words of the JLPT N5, in SwiftUI, with no package
 - `Kotoba/Model/ProgressStore.swift` and `Kotoba/Model/Session.swift`: how progress is saved, graded and planned.
 - Anything that changes a word's id, and `build_content.py --allow-removed`: progress is saved per id.
 - Japanese text, readings and meanings. People learn from them, so a mistake would stick.
-- The checks and the review themselves (`Tools/check.sh`, `Tools/checks/`, `Tools/review.py`, `Tools/review/`), `.github/`, signing, and `Tools/generate_audio.py` without `--dry-run`, which costs money.
+- The checks, the review and the factory themselves (`Tools/check.sh`, `Tools/checks/`, `Tools/review.py`, `Tools/review/`, `Tools/factory/`), `.github/`, signing, and `Tools/generate_audio.py` without `--dry-run`, which costs money.
 
 ## Rules of the house
 

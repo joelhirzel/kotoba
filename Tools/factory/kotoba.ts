@@ -61,7 +61,7 @@ const Look = Schema.Struct({
 
 const Report = Schema.Struct({
   url: Schema.String,
-  /** Every picture the agent wanted to show is there. */
+  /** Every picture the agent wanted to show is there, and there is one when a page looks different. */
   complete: Schema.Boolean,
 });
 const Tour = Schema.Struct({ found: Bugs, report: Schema.String });
@@ -257,7 +257,7 @@ const publish = (pr, at, look, pages) =>
       );
     };
     const missing = look.shown.length - found.length;
-    let complete = missing === 0;
+    let complete = missing === 0 && (look.shown.length > 0 || !pages?.length);
     let done = yield* post(found, [...gallery(found), ...(missing ? [`${missing} of ${look.shown.length} pictures could not be used.`] : [])]);
     if (done.code !== 0 && found.length) {
       complete = false;

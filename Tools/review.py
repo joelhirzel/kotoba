@@ -62,10 +62,11 @@ SHOWN = re.compile(r"\b(progress\.(startedCount|streak|nextReviewText|lastSeenTe
                    r"|@Environment\([^)]*\)\s*(private\s+)?var\s+\w+")
 # Looked up word by word. Harmless too, unless the page saves something: it can decide for which words.
 ASKED = re.compile(r"\b(progress\.(isStarted|level|topLevel|records|wasAnsweredToday)|session\.hasMore|pass\.marks)\b")
-SAVES = re.compile(r"\b(progress|session|store|pass|goal)\b([?!]?\.\w|\s*([,):\]}]|$))|\b(Pass|Session|Goal|Way|ProgressStore)\b\s*[.(]"
+SAVES = re.compile(r"(?<![(\s,\[]\.)\b(progress|session|store|pass|goal)\b([?!]?\.\w|\s*([,):\]}]|$))|\b(Pass|Session|Goal|Way|ProgressStore)\b\s*[.(]"
                    r"|\b(way|knew):|\.(way|fixedWay|forget|undo)\b|AppStorage|UserDefaults|FileManager|\.write\(")
 KEPT = re.compile(r"AppStorage(?:\([^)]*\))?\s+(?:private\s+)?var\s+(\w+)")  # a setting, by the name it has in a view
 QUESTION = re.compile(r"\b(confirmationDialog|alert)\(")
+SPOKEN = re.compile(r"\bspeaker\b|\bspeech")  # nobody who checks a change can hear it
 
 
 class NoReview(Exception):
@@ -103,20 +104,32 @@ def reviewer(folder, base):
     return CAREFUL if any(re.fullmatch(CAREFUL_FILES, path) for _, path in changed(folder, base)) else MODEL
 
 
+def code(line):
+    """A line without its texts and its comment, when it is simple enough to tell them apart. Or as it is."""
+    if line.startswith("//"):
+        return ""
+    if "\\" in line or line.count('"') % 2:
+        return line
+    return re.sub(r"//.*", "", re.sub(r'"[^"]*"', '""', line))
+
+
 def saving(folder, base, head, path, added, removed):
     """What a change to a view does about saved progress: a level and why, or None."""
     def about(lines, *harmless):
-        """The lines that have to do with it, without what is harmless."""
-        for pattern in harmless:
-            lines = [pattern.sub("", l) for l in lines]
-        return Counter(l for l in lines if SAVES.search(l))
+        """The lines that have to do with it, when what is harmless doesn't count."""
+        def left(line):
+            line = code(line)
+            for pattern in harmless:
+                line = pattern.sub("", line)
+            return line
+        return Counter(l for l in lines if SAVES.search(left(l)))
 
     now, before = about(added, SHOWN, ASKED), about(removed, SHOWN, ASKED)
     if now != before:
         return "red", "does something else with progress"
     questions = [{l for l in lines if QUESTION.search(l)} for lines in (added, removed)]
-    if now and not questions[0] & questions[1]:
-        return "yellow", "moves what it does with progress"  # out of the question that asks first, for one
+    if questions[0] != questions[1] or (now and not questions[0]):
+        return "yellow", "asks something else first, or nothing"
     whole = [subprocess.run(["git", "-C", folder, "show", f"{at}:{path}"], capture_output=True, text=True).stdout.split("\n") for at in (base, head)]
     if any(about(lines, SHOWN, ASKED) for lines in whole) and about(added, SHOWN) != about(removed, SHOWN):
         return "yellow", "looks at other words, and saves something"
@@ -140,7 +153,7 @@ def risk(folder, base, head="HEAD", most=SMALL):
                 found.append(("yellow", f"`{path}`: a rule reads differently"))
         elif re.fullmatch(CASES, path):
             # A bug that is fixed gets a case, so adding one has to be fine. Whoever takes one away is asked.
-            if kind == "D" or removed or (kind == "M" and (re.fullmatch(HELPERS, path) or any(OFF.search(l) for l in added))):
+            if kind == "D" or removed or (kind == "M" and (re.fullmatch(HELPERS, path) or any(OFF.search(code(l)) for l in added))):
                 found.append(("red" if path.startswith("Tools/") else "yellow", f"`{path}`: a check that was there changes"))
         elif re.fullmatch(SHARED, path):
             app += len(added) + len(removed)
@@ -153,6 +166,8 @@ def risk(folder, base, head="HEAD", most=SMALL):
                 found.append(("yellow", f"`{path}`: words are answered there"))
             elif not re.fullmatch(SCREENS, path):
                 found.append(("yellow", f"`{path}`: every page shares it"))
+            elif Counter(l for l in added if SPOKEN.search(l)) != Counter(l for l in removed if SPOKEN.search(l)):
+                found.append(("yellow", f"`{path}`: says something else"))
             elif Counter(JAPANESE.findall("\n".join(added))) != Counter(JAPANESE.findall("\n".join(removed))):
                 found.append(("yellow", f"`{path}`: Japanese text"))
         else:

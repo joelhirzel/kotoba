@@ -9,9 +9,9 @@
 //
 // A run remembers its steps by their names. Raise `version` when their order or names change while a run is open.
 import { execFile } from "node:child_process";
-import { copyFileSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 
 const { workflow, step, agent, ask, every, issues, pullRequests, runs, start, store, title, subject, skip, stop, Tick, Issue } = T3;
 
@@ -148,7 +148,7 @@ const review = (pr, oneMore) =>
 
 /**
  * Copies what the agent wants to show into a folder of its own, under simple names. It gets public, so a file counts
- * only when it really lies in the picture folder of a checkout of this commit, and isn't a link to somewhere else.
+ * only when it really lies in the picture folder of a checkout of this commit without private words, and isn't a link.
  */
 const collect = (at, shown) =>
   Effect.gen(function* () {
@@ -156,14 +156,16 @@ const collect = (at, shown) =>
     yield* must(`rm -rf shown && mkdir shown`, []);
     const found = [];
     for (const { title, file } of shown) {
-      const look = dirname(file);
-      const { out } = yield* sh(`cd "$1" && pwd -P && git rev-parse --show-toplevel HEAD`, [look]);
-      const [real, top, sha] = out.split("\n");
+      const { out } = yield* sh(`cd "$1" && pwd -P && git rev-parse --show-toplevel HEAD`, [dirname(file)]);
+      const [folderOfIt, top, sha] = out.split("\n");
+      const real = join(folderOfIt, basename(file)); // from here on only this: the path as given can lead elsewhere
       const name = `${found.length + 1}${extname(file)}`;
       const copied = yield* Effect.sync(() => {
         try {
-          if (sha !== at.sha || real !== join(top, "build/check/look") || !/\.(png|jpg|mp4|mov)$/.test(file) || !lstatSync(file).isFile()) return false;
-          copyFileSync(file, join(folder, name));
+          if (sha !== at.sha || folderOfIt !== join(top, "build/check/look") || existsSync(join(top, "Data/extra"))) return false;
+          const kind = lstatSync(real);
+          if (!/\.(png|jpg|mp4|mov)$/.test(real) || !kind.isFile() || kind.nlink > 1) return false;
+          copyFileSync(real, join(folder, name));
           return true;
         } catch {
           return false;

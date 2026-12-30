@@ -235,6 +235,7 @@ Tools/review.py 12
 
 has Codex review pull request 12 and writes the result under it. The changes are written with Claude, so the reviewer is a model of another maker: it doesn't share the author's reasons or blind spots.
 
+- GPT-6.2 Sol reviews a change, unless it touches one of the files in `CAREFUL_FILES` (`Tools/review.py`): those that save, grade and plan progress, the views that tell them to, and the words. These go to GPT-6.3 Astra, which is stronger and dearer. A new view that calls something in `ProgressStore` that changes progress belongs on that list. On 30 Dec 2026 Sol reviewed a change of the factory again in which Astra had found 12 things to fix. It found ten of them, and two more. It missed two rare ones.
 - It gets the app as it is on `main`, the app with the change, and what the author says. The rules it goes by come from `main`, and so does the script itself, so a change can't bring its own.
 - It works on copies in a temp folder, without network and without a view of the home folder. It can run the rules and add cases of its own there, but not build the app.
 - The status "review" on the commit is green when there is nothing to fix. A commit is reviewed once: a second run on it needs an answer under the review first, or the maintainer's word after three failed rounds. Otherwise it only repeats the result.

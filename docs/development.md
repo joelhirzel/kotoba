@@ -49,6 +49,7 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 | `Tools/ui.sh`, `KotobaUITests/` | Uses the app in a simulator: a whole session, lists, search, Listen, reset, and a picture of every page |
 | `Tools/ui/` | What `Tools/ui.sh` needs, and `state.py`, which puts the app into a known state to look at it |
 | `Tools/review.py`, `Tools/review/` | Has another model review a pull request. What it goes by is in `Tools/review/instructions.md` |
+| `Tools/factory/kotoba.ts` | Brings tickets from Linear to `main`, see [The factory](#the-factory) |
 | `Tools/checks/` | Checks of Today's session on the app's own rules, and a learner simulated over 120 days. See "The rules and the learner" |
 
 ## Changing words
@@ -243,6 +244,27 @@ has Codex review pull request 12 and writes the result under it. The changes are
 - `Tools/review.py --local` reviews the commits of a checkout before there is a pull request, and only prints the result. It goes by the rules in that checkout, so a change to the review can be tried before it counts.
 
 It needs `gh`, signed in as the maintainer, and `codex`. One review runs at a time.
+
+## The factory
+
+`Tools/factory/kotoba.ts` is a [T3 Code workflow](https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md) that takes a ticket from Linear to `main`. It runs on the maintainer's Mac while T3 Code is open.
+
+A ticket in "Todo" that the maintainer wrote is one that may be started. Each minute the workflow looks whether there is one, takes the oldest (of the newest 200 open tickets, more it doesn't see), and works on one at a time:
+
+1. An agent does the ticket in its own copy of the code and opens a pull request. When the ticket can be read in two ways, or touches what the maintainer wants to be asked about, it asks first.
+2. `Tools/check.sh` runs on what is on GitHub, and `Tools/ui.sh` too when the app has changed.
+3. `Tools/review.py` has the other model review it.
+4. When the app has changed, another agent uses it, and its report goes under the pull request.
+5. The maintainer is asked before the merge, and can also have something changed.
+
+Whatever is found goes back to the agent that wrote the change, and it starts again at 2. After three failed rounds the maintainer decides. When `main` has moved, it is merged into the branch and the checks run again, but the rest isn't repeated. A ticket that is stopped goes back to "Backlog".
+
+Questions are in T3 Code under Workflows, "Needs you". Each agent's chat can be opened from its run there, too.
+
+- **Setting it up:** Settings › Labs › Workflows, Linear under Settings › Source control & issues with its team bound to this project, then, in the folder of this repository, `sed "s|REPOSITORY|$PWD|" Tools/factory/kotoba.ts > ~/.t3/workflows/kotoba.ts`. T3 Code runs that copy, so a change counts only once that has run again.
+- **Switching it off:** move `kotoba.ts` out of that folder once no ticket is on its way. In a hurry, turn Workflows off in Labs, which pauses every run.
+- **A run that is paused** couldn't go on: no network, or an allowance is used up. `t3 workflow show <run>` says why. When it was an agent, open its chat first: it may have gone on by itself, and "Resume" would start a second one.
+- **Nothing merges by itself.** What would have merged as low risk is noted at each question: `t3 workflow store list kotoba/`.
 
 ## Sources
 

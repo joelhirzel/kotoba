@@ -234,6 +234,8 @@ final class ProgressStore {
     private let unsaved = Unsaved()
     /// Daily copies, visible in the Files app under On My iPhone › Kotoba › Backups.
     let backupDir: URL
+    /// What "Save a backup…" hands over. Written when Settings opens, and again by a reset or a restore on that page.
+    private(set) var backupURL: URL?
     private var lastSnapshotDay: String?
     /// Read fresh each time: a calendar kept from launch would stay in the old time zone after a flight.
     private var calendar: Calendar { .current }
@@ -676,6 +678,7 @@ final class ProgressStore {
         say = [:]
         days = [:]
         save()
+        writeBackup()
     }
 
     // MARK: Saving and backup
@@ -737,11 +740,11 @@ final class ProgressStore {
     }
 
     /// Writes a dated copy for the share sheet, e.g. to save in iCloud Drive.
-    func writeBackup() -> URL? {
+    func writeBackup() {
         let name = "Kotoba backup \(Self.dayKey(.now)).json"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        guard let data = try? exportData(), (try? data.write(to: url, options: .atomic)) != nil else { return nil }
-        return url
+        let written = (try? exportData().write(to: url, options: .atomic)) != nil
+        backupURL = written ? url : nil
     }
 
     enum ImportError: Error { case noProgress }
@@ -766,6 +769,7 @@ final class ProgressStore {
         saveBlocked = false
         loadProblem = false
         save()
+        writeBackup()
     }
 
     /// A copy of the current state in Backups, before something replaces it. Never pruned.

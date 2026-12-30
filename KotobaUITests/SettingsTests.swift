@@ -6,6 +6,7 @@ final class SettingsTests: AppTest {
         try seed(Array(Self.greetings.prefix(8)))
         launch()
         tap("Settings")
+        wait("a backup can be saved") { offeredBackup == 8 }
         let reset = app.buttons["Reset all progress"]
         for _ in 0..<6 where !reset.isHittable { app.swipeUp() }
         reset.tap()
@@ -22,6 +23,7 @@ final class SettingsTests: AppTest {
         tap("Reset everything")
         wait("everything is reset") { startedCount == 0 }
         XCTAssert(backups.contains { $0.hasPrefix("before reset") }, "no copy in \(backups)")
+        wait("a backup saved now has nothing in it either") { offeredBackup == 0 }
         tap("Back")
         see("words")
         XCTAssert(app.buttons["Start"].waitForExistence(timeout: 10), "a new day can begin")

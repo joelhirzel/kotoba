@@ -14,7 +14,6 @@ struct SettingsView: View {
     @AppStorage(Appearance.key) private var appearance = Appearance.automatic
     @AppStorage(Voices.jaKey) private var jaVoice = ""
     @AppStorage(Voices.enKey) private var enVoice = ""
-    @State private var backupURL: URL?
     @State private var importing = false
     @State private var confirmReset = false
     @State private var message: String?
@@ -62,7 +61,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    if let backupURL {
+                    if let backupURL = progress.backupURL {
                         ShareLink(item: backupURL) {
                             Label("Save a backup…", systemImage: "square.and.arrow.up")
                         }
@@ -115,7 +114,7 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(PageBackground())
         .navigationTitle("Settings")
-        .onAppear { backupURL = progress.writeBackup() }
+        .onAppear { progress.writeBackup() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             guard case .success(let url) = result else { return }
             let scoped = url.startAccessingSecurityScopedResource()

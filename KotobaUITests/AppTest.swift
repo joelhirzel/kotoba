@@ -18,6 +18,7 @@ class AppTest: XCTestCase {
 
     let app = XCUIApplication()
     private var home: URL!
+    private var began = Date.now
     private static let dates = ISO8601DateFormatter()
 
     /// The words of the first list, in the order of the app.
@@ -32,6 +33,7 @@ class AppTest: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
+        began = .now
         home = FileManager.default.temporaryDirectory.appendingPathComponent("home-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
     }
@@ -80,8 +82,21 @@ class AppTest: XCTestCase {
                     due: days(due), recovering: p["recovering"] as? Bool ?? false)
     }
 
-    var startedCount: Int {
-        guard let data = try? Data(contentsOf: progressFile), let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return 0 }
+    var startedCount: Int { wordCount(progressFile) ?? 0 }
+
+    /// How many words are in the file that "Save a backup…" hands over. The app writes it to its own temp folder,
+    /// which lies next to the one of the tests and not in `home`.
+    var offeredBackup: Int? {
+        let apps = URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent()
+        let folders = (try? FileManager.default.contentsOfDirectory(at: apps, includingPropertiesForKeys: nil)) ?? []
+        let files = folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0.appendingPathComponent("tmp"), includingPropertiesForKeys: nil)) ?? [] }
+        // Only those written since the test began, when no other app was in use: older ones can be from another day or another app.
+        func written(_ file: URL) -> Date { (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date) ?? .distantPast }
+        return files.filter { $0.lastPathComponent.hasPrefix("Kotoba backup ") && written($0) >= began }.max { written($0) < written($1) }.flatMap(wordCount)
+    }
+
+    private func wordCount(_ file: URL) -> Int? {
+        guard let data = try? Data(contentsOf: file), let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         return Set((root["words"] as? [String: Any] ?? [:]).keys).union((root["say"] as? [String: Any] ?? [:]).keys).count
     }
 

@@ -7,8 +7,8 @@ An iPhone app for learning the words of the JLPT N5, in SwiftUI, with no package
 `Tools/check.sh` runs every check in about two minutes. Nothing is done before it says `ALL CHECKS PASSED`. For a merge GitHub only asks for the word data and the rules, so a green pull request doesn't mean that the app builds.
 
 - A check that fails is right until proven otherwise. Fix the cause. Don't loosen, skip or delete a check to get past it.
-- A new rule or a fixed bug gets a case in `Tools/checks/session_rules/main.swift`. See it fail once without your change.
-- `Tools/ui.sh` uses the app in a simulator, in about five minutes. Run it after a change to a view, the session or how progress is saved. Then look at `build/check/screens/light.png` and `dark.png`: the tests can't tell whether a page is pretty.
+- A new rule or a fixed bug gets a case in `Tools/checks/session_rules/main.swift`, or in `KotobaUITests/` when only a screen shows it. See it fail once without your change.
+- `Tools/ui.sh` uses the app in a simulator, in about five minutes. Run it after a change to a view, the session or how progress is saved. Then look at `build/check/screens/light.png` and `dark.png`: the tests can't tell whether a page is pretty. `Tools/ui.sh compare` names the pages that look different from `main`: each of them has to be one you meant to change.
 - Whoever made a change isn't the one who says it works. Another agent uses the app as in `.claude/skills/verify/SKILL.md`, and its report goes into the pull request.
 - A pull request is written for a maintainer who decides without reading code. It begins with what changes for the learner. What one can see is shown: pictures before and now, and a short video when something moves (`gh pr comment <number> --attach file`). What one can't see gets an example: what happened before, what happens now.
 - `Tools/review.py <number>` has another model review the pull request, in one to five minutes. Fix what it finds, or answer under the review why it is wrong, push, and run it again. After three failed rounds stop and ask the maintainer.

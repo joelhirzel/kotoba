@@ -42,6 +42,8 @@ const Result = Schema.Struct({
   text: Schema.String,
   /** The reviewer has said no often enough: the maintainer comes next, not the author. */
   enough: Schema.optional(Schema.Boolean),
+  /** The pages that look different from main, when they were compared. */
+  pages: Schema.optional(Schema.Array(Schema.String)),
 });
 const Known = Schema.Struct({ all: Schema.Boolean, titles: Schema.Array(Schema.String) });
 const Look = Schema.Struct({
@@ -138,8 +140,20 @@ const check = (at) =>
     if (all.code !== 0 || !all.out.includes("ALL CHECKS PASSED")) return { ok: false, text: `Tools/check.sh:\n\n${tail(all.out + all.err)}` };
     if (!at.files.some((file) => inApp(file) || /^(KotobaUITests\/|Tools\/ui)/.test(file))) return { ok: true, text: "Tools/check.sh" };
     const ui = yield* sh(`cd checkout && Tools/ui.sh`, [], { minutes: 45 });
-    return { ok: ui.code === 0, text: ui.code === 0 ? "Tools/check.sh, Tools/ui.sh" : `Tools/ui.sh:\n\n${tail(ui.out + ui.err)}` };
+    if (ui.code !== 0) return { ok: false, text: `Tools/ui.sh:\n\n${tail(ui.out + ui.err)}` };
+    // Whether a page may look different is for who uses the app and for the maintainer to say, so this can't fail a change.
+    const compared = yield* sh(`cd checkout && Tools/ui.sh compare`, [], { minutes: 45 });
+    const pages = [...compared.out.matchAll(/^(changed|new|gone) +\d+-(.+)-(light|dark)$/gm)].map(([, what, page, look]) => `${page}, ${look}${what === "changed" ? "" : ` (${what})`}`);
+    return { ok: true, text: "Tools/check.sh, Tools/ui.sh", ...(compared.code === 0 ? { pages } : {}) };
   });
+
+/** What the pictures say, for the report and for who uses the app. */
+const different = (pages) =>
+  !pages
+    ? "Whether other pages look different from before couldn't be found out."
+    : pages.length
+      ? `Pages that look different from before: ${pages.join("; ")}. The others look the same.`
+      : "None of the nine main pages looks different from before.";
 
 /** The reviewer as it is on main, never the one a change brings along. */
 const review = (pr, oneMore) =>
@@ -203,7 +217,7 @@ const gallery = (found) => {
 };
 
 /** Puts the report under the pull request, beginning with the pictures, and gives its address. */
-const publish = (pr, at, look) =>
+const publish = (pr, at, look, pages) =>
   Effect.gen(function* () {
     const found = yield* collect(at, look.shown);
     const post = (files, parts) => {
@@ -211,6 +225,7 @@ const publish = (pr, at, look) =>
         `## Used the app: ${look.verified ? "works" : "not there yet"}`,
         `Commit ${at.sha.slice(0, 7)}, by an agent that didn't write the change.`,
         ...parts,
+        different(pages),
         tail(look.report, 50_000),
       ];
       return Effect.andThen(
@@ -361,7 +376,7 @@ ${findings.join("\n\n---\n\n")}
 
 Return the number of the pull request, or a question if the maintainer has to decide something.`;
 
-const looker = (issue, ticket, pr, at, earlier, open) => `Use the app and find out whether this ticket is done, as .claude/skills/verify/SKILL.md says. You didn't write the change. This folder has it, at commit ${at.sha}: check that with git first.
+const looker = (issue, ticket, pr, at, earlier, open, pages) => `Use the app and find out whether this ticket is done, as .claude/skills/verify/SKILL.md says. You didn't write the change. This folder has it, at commit ${at.sha}: check that with git first.
 
 # ${issue.displayKey}: ${issue.title}
 
@@ -371,6 +386,7 @@ ${ticket}
 
 - It is pull request #${pr}. Don't read its text, its code or its comments before you have used the app.
 - Look at what the ticket is about, at everything that shares a part with it, and take one round through the app in light and dark. Not the whole of features.md.
+- A comparison of pictures says: ${different(pages)} Look at each of these. One that the ticket isn't about is broken.
 ${earlier.length ? `- An earlier look at this ticket found the following broken. Begin with it:\n${earlier.map((b) => `  - ${b}`).join("\n")}\n` : ""}- When something is broken, do the same steps on main, which you build for the pictures of before anyway. If it ends the same way there and the ticket isn't about it, this change didn't break it. Then it goes into "before" and not into "broken", and doesn't count against the change.
 - Don't change, commit or push anything, and don't write on GitHub or in Linear. Close the simulator when you are done.
 
@@ -461,6 +477,7 @@ const ticket = workflow(
       let why = ""; // the finding in short, for the ticket
       const passed = (commit) => at.same.includes(commit);
       let enough = false;
+      let pages; // that look different from main
       let missing = ""; // the only stage without a yes, which the maintainer can do without
 
       if (at.conflict) {
@@ -469,6 +486,7 @@ const ticket = workflow(
       }
       if (!findings.length) {
         const checks = yield* step(`check-${n}`, { returns: Result }, check(at));
+        pages = checks.pages;
         if (!checks.ok) findings.push(checks.text);
         why = checks.ok ? "" : `The checks failed (${checks.text.split(":")[0]}).`;
       }
@@ -493,9 +511,9 @@ const ticket = workflow(
           issue,
           returns: Look,
           timeout: "3 hours",
-          brief: looker(issue, told(said, { notes: false }), pr, at, broken, titles),
+          brief: looker(issue, told(said, { notes: false }), pr, at, broken, titles, pages),
         });
-        picture = { url: yield* step(`report-${n}`, { returns: Schema.String }, publish(pr, at, look)), sha: at.sha };
+        picture = { url: yield* step(`report-${n}`, { returns: Schema.String }, publish(pr, at, look, pages)), sha: at.sha };
         const filed = yield* file(`file-${n}`, issue, picture.url, look.before, all);
         if (filed.length) {
           yield* say(`file-${n}/say`, issue, `Found while [using the app](${picture.url}), but broken before this change, too, so it doesn't hold this ticket up:\n\n${list(filed)}`);

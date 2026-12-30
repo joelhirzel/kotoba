@@ -45,7 +45,7 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 | `Data/episode_words.json` | Generated: the words each episode uses. Don't edit by hand |
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
 | `Tools/sentence_words.py` | Works out `Data/sentence_words.json` and `Data/episode_words.json`, then runs the build |
-| `Tools/check.sh` | Runs every check: word data, rules, learner, app build |
+| `Tools/check.sh` | Runs every check: word data, house rules, rules, learner, app build |
 | `Tools/ui.sh`, `KotobaUITests/` | Uses the app in a simulator: a whole session, lists, search, Listen, reset, and a picture of every page |
 | `Tools/ui/` | What `Tools/ui.sh` needs, and `state.py`, which puts the app into a known state to look at it |
 | `Tools/review.py`, `Tools/review/` | Has another model review a pull request. What it goes by is in `Tools/review/instructions.md` |
@@ -190,11 +190,16 @@ A new style is a case in `Music` (`Kotoba/Audio/Music.swift`) and its file. `Mus
 Tools/check.sh
 ```
 
-runs all of them and takes about two minutes: the word data builds and no word id is gone, the rules and the simulated learner below, and the app builds with that word data in it.
+runs all of them and takes about two minutes:
+
+- The word data builds, and no word id is gone.
+- `Tools/checks/house.py`: there is no emoji in the app, every colour comes from the theme, and each text colour of the theme can be read on what it stands on, in light and dark (4.5 to 1, as WCAG asks for small text). A colour that a view makes paler with `opacity` isn't seen.
+- The rules and the simulated learner below.
+- The app and its UI tests build without a warning, with that word data in the app.
 
 GitHub does this for every pull request and every push to `main` (`.github/workflows/checks.yml`), in two halves:
 
-- **checks**, required for a merge: `Tools/check.sh rules` on Linux. The word data, the rules and the learner need no Mac.
+- **checks**, required for a merge: `Tools/check.sh rules` on Linux. The word data, the house rules, the rules and the learner need no Mac.
 - **app**, not required: `Tools/check.sh app` on one of GitHub's Macs. Often none is free, and then it is cancelled after a while. That is why the whole of `Tools/check.sh`, and `Tools/ui.sh` for what can be seen, run on the maintainer's Mac before a merge.
 
 ### Using the app
@@ -207,6 +212,8 @@ taps and swipes through the app in a simulator of its own, "Kotoba checks", and 
 
 - Each test starts the app in a throwaway folder with progress made for it (`KOTOBA_HOME`, debug builds only), so it never touches saved progress.
 - Settings are given at the start, such as ten words a day, and nothing is remembered between tests.
+- On every page Xcode looks for buttons without a name for VoiceOver and for buttons too small for a finger. What it says about contrast and cut-off text isn't asked for: tried on 30 Dec 2026, it reported text that is fine, and called text that is too pale nearly good enough.
+- `Tools/ui.sh compare` then takes the same pictures of `main` and names the pages that look different, with both side by side in `build/check/changed.png`. Two runs of the same app give the same pictures. Only where something moves by itself a small change goes unnoticed: in the garden, and on Listen, where the onigiri blinks. The pictures of `main` are kept for a day.
 - `python3 Tools/ui/state.py prepare weeks` puts the same simulator into a known state to look around by hand, and `state.py saved` shows what changed. How an agent does that is in `.claude/skills/verify/`.
 
 ### The rules and the learner
@@ -252,7 +259,7 @@ It needs `gh`, signed in as the maintainer, and `codex`. One review runs at a ti
 A ticket in "Todo" that the maintainer wrote is one that may be started. Each minute the workflow looks whether there is one, takes the oldest (of the newest 200 open tickets, more it doesn't see), and works on one at a time:
 
 1. An agent does the ticket in its own copy of the code and opens a pull request. When the ticket can be read in two ways, or touches what the maintainer wants to be asked about, it asks first.
-2. `Tools/check.sh` runs on what is on GitHub, and `Tools/ui.sh` too when the app has changed.
+2. `Tools/check.sh` runs on what is on GitHub, and `Tools/ui.sh` too when the app has changed. Which pages look different from `main` is passed on to 4 and shown in its report.
 3. `Tools/review.py` has the other model review it.
 4. When the app has changed, another agent uses it. Its report goes under the pull request. It begins with what the maintainer decides by: pictures of the page before and now, with a short video when something moves, or an example when there is nothing to see. A bug that is on `main` in the same way, and that the ticket isn't about, doesn't count against the change. Unless it has a ticket it gets one in "Backlog", where it waits until the maintainer moves it to "Todo". No ticket is written when the open ones can't all be read, because there are 200 or more or Linear doesn't answer, or when Linear doesn't take the new one. The comment under the first ticket then names the bug, and it takes someone to write the ticket.
 5. The maintainer is asked before the merge, and can also have something changed.

@@ -79,7 +79,7 @@ struct TodayView: View {
                 }
                 GardenGround(garden: garden)
                     // Moonlight: the same hill, blue and dark.
-                    .colorMultiply(night ? Color(hex: 0x40588F) : .white)
+                    .colorMultiply(Theme.overGarden)
                 if night { GardenGlow(garden: garden) }
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { frame in
                     let time = frame.date.timeIntervalSince(opened)
@@ -89,7 +89,7 @@ struct TodayView: View {
                     }
                 }
                 GardenMarkers(garden: garden, selected: selected)
-                    .colorMultiply(night ? Color(hex: 0xA9A6DC) : .white)
+                    .colorMultiply(Theme.overMarkers)
                 Walker(share: walked ?? session.walked, fit: fit, night: night)
             }
             .contentShape(Rectangle())

@@ -32,13 +32,14 @@ word_data() {
 
 app() {
   xcodebuild -project Kotoba.xcodeproj -scheme Kotoba -destination 'generic/platform=iOS Simulator' \
-    -derivedDataPath $logs/DerivedData CODE_SIGNING_ALLOWED=NO -quiet build || return 1
+    -derivedDataPath $logs/DerivedData CODE_SIGNING_ALLOWED=NO SWIFT_TREAT_WARNINGS_AS_ERRORS=YES -quiet build-for-testing || return 1
   cmp Kotoba/Resources/content.json $logs/DerivedData/Build/Products/Debug-iphonesimulator/Kotoba.app/content.json
 }
 
 step "word data" word_data
 # The other steps read the word data. Without it they would check an old copy.
 (( $#failed )) && { print "\nFAILED: $failed. The rest was not checked"; exit 1 }
+[[ $1 == app ]] || step "house rules" Tools/checks/house.py
 [[ $1 == app ]] || step "rules and learner" Tools/checks/run.sh learner
 [[ $1 == rules ]] || step "app" app
 

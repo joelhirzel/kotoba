@@ -160,6 +160,19 @@ class AppTest: XCTestCase {
         }
     }
 
+    /// Every button on the page has a name for VoiceOver and is big enough for a finger. What Xcode says about contrast and
+    /// cut-off text is left out, because it also reports text that is fine. Contrast is checked in Tools/checks/house.py.
+    func buttonsAreUsable(file: StaticString = #filePath, line: UInt = #line) throws {
+        var problems: [String] = []
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .trait, .hitRegion]) { issue in
+            // Xcode's own message doesn't say where it is.
+            let element = issue.element.map { "\"\($0.label)\" at \($0.frame)" } ?? "somewhere"
+            problems.append("\(issue.compactDescription): \(element)")
+            return true
+        }
+        XCTAssert(problems.isEmpty, problems.joined(separator: "; "), file: file, line: line)
+    }
+
     /// A picture for whoever looks at the run afterwards.
     func photo(_ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())

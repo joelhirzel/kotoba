@@ -80,13 +80,23 @@ class AppTest: XCTestCase {
                     due: days(due), recovering: p["recovering"] as? Bool ?? false)
     }
 
-    var startedCount: Int {
-        guard let data = try? Data(contentsOf: progressFile), let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return 0 }
-        return Set((root["words"] as? [String: Any] ?? [:]).keys).union((root["say"] as? [String: Any] ?? [:]).keys).count
+    var startedCount: Int { wordCount(progressFile) ?? 0 }
+
+    /// How many words are in the file that "Save a backup…" hands over. The app writes it to its own temp folder,
+    /// which lies next to the one of the tests and not in `home`.
+    var offeredBackup: Int? {
+        let apps = URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent()
+        let folders = (try? FileManager.default.contentsOfDirectory(at: apps, includingPropertiesForKeys: nil)) ?? []
+        let files = folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0.appendingPathComponent("tmp"), includingPropertiesForKeys: nil)) ?? [] }
+        // One from an earlier day may still be there.
+        func written(_ file: URL) -> Date { (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date) ?? .distantPast }
+        return files.filter { $0.lastPathComponent.hasPrefix("Kotoba backup ") }.max { written($0) < written($1) }.flatMap(wordCount)
     }
 
-    /// The size of progress.json.
-    var savedBytes: Int { (try? Data(contentsOf: progressFile))?.count ?? 0 }
+    private func wordCount(_ file: URL) -> Int? {
+        guard let data = try? Data(contentsOf: file), let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return Set((root["words"] as? [String: Any] ?? [:]).keys).union((root["say"] as? [String: Any] ?? [:]).keys).count
+    }
 
     // MARK: The app
 

@@ -193,7 +193,7 @@ Tools/check.sh
 runs all of them and takes about two minutes:
 
 - The word data builds, and no word id is gone.
-- `Tools/checks/house.py`: there is no emoji in the app, every colour comes from the theme, and each text colour of the theme can be read on what it stands on, in light and dark (4.5 to 1, as WCAG asks for small text). A colour that a view makes paler with `opacity` isn't seen.
+- `Tools/checks/house.py`: there is no emoji in the app, every colour comes from the theme, and the text colours of the theme can be read on what they stand on, in light and dark (4.5 to 1, as WCAG asks for small text). The pairs are listed in the script, so a new one has to be added there, and a colour that a view makes paler with `opacity` isn't seen. White on the colour of a list, as on the chips in All words, is too pale in the light look today. The script knows these seven pairs and only lets them get better (KOT-17).
 - The rules and the simulated learner below.
 - The app and its UI tests build without a warning, with that word data in the app.
 
@@ -212,8 +212,8 @@ taps and swipes through the app in a simulator of its own, "Kotoba checks", and 
 
 - Each test starts the app in a throwaway folder with progress made for it (`KOTOBA_HOME`, debug builds only), so it never touches saved progress.
 - Settings are given at the start, such as ten words a day, and nothing is remembered between tests.
-- On every page Xcode looks for buttons without a name for VoiceOver and for buttons too small for a finger. What it says about contrast and cut-off text isn't asked for: tried on 30 Dec 2026, it reported text that is fine, and called text that is too pale nearly good enough.
-- `Tools/ui.sh compare` then takes the same pictures of `main` and names the pages that look different, with both side by side in `build/check/changed.png`. Two runs of the same app give the same pictures. Only where something moves by itself a small change goes unnoticed: in the garden, and on Listen, where the onigiri blinks. The pictures of `main` are kept for a day.
+- On the nine main pages, which `ScreenTests` goes through in light and dark, Xcode looks for buttons without a name for VoiceOver and for buttons too small for a finger. What it says about contrast and cut-off text isn't asked for: tried on 30 Dec 2026, it reported text that is fine, and called text that is too pale nearly good enough.
+- `Tools/ui.sh compare` then takes the same pictures of `main` and names those of these pages that look different, be it by one pixel, with both side by side in `build/check/changed.png`. Only where something moves by itself a small change goes unnoticed: in the garden, and on Listen at the onigiri, which blinks, and at the waves beside what is playing. The pictures of `main` are kept for a day. It needs a checkout without recordings and words of its own, such as a worktree.
 - `python3 Tools/ui/state.py prepare weeks` puts the same simulator into a known state to look around by hand, and `state.py saved` shows what changed. How an agent does that is in `.claude/skills/verify/`.
 
 ### The rules and the learner
@@ -259,7 +259,7 @@ It needs `gh`, signed in as the maintainer, and `codex`. One review runs at a ti
 A ticket in "Todo" that the maintainer wrote is one that may be started. Each minute the workflow looks whether there is one, takes the oldest (of the newest 200 open tickets, more it doesn't see), and works on one at a time:
 
 1. An agent does the ticket in its own copy of the code and opens a pull request. When the ticket can be read in two ways, or touches what the maintainer wants to be asked about, it asks first.
-2. `Tools/check.sh` runs on what is on GitHub, and `Tools/ui.sh` too when the app has changed. Which pages look different from `main` is passed on to 4 and shown in its report.
+2. `Tools/check.sh` runs on what is on GitHub, and `Tools/ui.sh` too when the app has changed. Which of the main pages look different from `main` is passed on to 4 and shown in its report.
 3. `Tools/review.py` has the other model review it.
 4. When the app has changed, another agent uses it. Its report goes under the pull request. It begins with what the maintainer decides by: pictures of the page before and now, with a short video when something moves, or an example when there is nothing to see. A bug that is on `main` in the same way, and that the ticket isn't about, doesn't count against the change. Unless it has a ticket it gets one in "Backlog", where it waits until the maintainer moves it to "Todo". No ticket is written when the open ones can't all be read, because there are 200 or more or Linear doesn't answer, or when Linear doesn't take the new one. The comment under the first ticket then names the bug, and it takes someone to write the ticket.
 5. The maintainer is asked before the merge, and can also have something changed.

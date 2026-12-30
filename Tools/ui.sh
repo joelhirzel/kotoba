@@ -3,7 +3,7 @@
 #
 #   Tools/ui.sh                    all of it, about five minutes
 #   Tools/ui.sh SessionTests       one class of KotobaUITests, or SessionTests/testADayFromStartToEnd
-#   Tools/ui.sh compare            after a run: which pages look different from main. Two minutes, less the next time
+#   Tools/ui.sh compare            after a run: which pages look different from main. Three minutes, less the next time
 #
 # Runs in a simulator of its own, "Kotoba checks", so nobody's open simulator is touched.
 # The pictures of the run are in build/check/screens, all on one sheet in light.png and dark.png.
@@ -14,6 +14,9 @@ mkdir -p $out
 
 if [[ $1 == compare ]]; then
   [[ -f $out/screens/light.png ]] || { print "Run Tools/ui.sh first: there are no pictures to compare"; exit 2 }
+  # main is taken from git, and there is none of this in it. Pages would look different because of that alone.
+  own=(Kotoba/Resources/Audio(N) Data/audio.json(N) Data/extra(N))
+  (( $#own == 0 )) || { print "Not in this checkout: it has recordings or words of its own ($own). Use a worktree or a clone"; exit 2 }
   before=$out/before
   main=$(git merge-base origin/main HEAD)
   # A page can look different on another day, so the pictures of main are good for one.

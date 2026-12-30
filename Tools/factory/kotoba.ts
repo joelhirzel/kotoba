@@ -150,9 +150,9 @@ const check = (at) =>
 /** What the pictures say, for the report and for who uses the app. */
 const different = (pages) =>
   !pages
-    ? "Whether other pages look different from before couldn't be found out."
+    ? "Whether the main pages look different from before couldn't be found out."
     : pages.length
-      ? `Pages that look different from before: ${pages.join("; ")}. The others look the same.`
+      ? `Main pages that look different from before: ${pages.join("; ")}. The others look the same.`
       : "None of the nine main pages looks different from before.";
 
 /** The reviewer as it is on main, never the one a change brings along. */
@@ -386,7 +386,7 @@ ${ticket}
 
 - It is pull request #${pr}. Don't read its text, its code or its comments before you have used the app.
 - Look at what the ticket is about, at everything that shares a part with it, and take one round through the app in light and dark. Not the whole of features.md.
-- A comparison of pictures says: ${different(pages)} Look at each of these. One that the ticket isn't about is broken.
+- A comparison of pictures says: ${different(pages)} Go to each of these and find out what is different and why. It only says that something is, not whether it is right.
 ${earlier.length ? `- An earlier look at this ticket found the following broken. Begin with it:\n${earlier.map((b) => `  - ${b}`).join("\n")}\n` : ""}- When something is broken, do the same steps on main, which you build for the pictures of before anyway. If it ends the same way there and the ticket isn't about it, this change didn't break it. Then it goes into "before" and not into "broken", and doesn't count against the change.
 - Don't change, commit or push anything, and don't write on GitHub or in Linear. Close the simulator when you are done.
 

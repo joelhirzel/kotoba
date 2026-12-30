@@ -2,23 +2,35 @@
 //
 //   compare <pictures before> <pictures now> <sheet.png>
 //
-// Tools/ui.sh compare builds and runs it. Two runs of the same app give the same pictures, but for the clock, the bar at
-// the bottom of the screen, and what moves by itself.
+// Tools/ui.sh compare builds and runs it. Two runs of the same app give the same pictures to the last pixel, but for the
+// clock, the bar at the bottom of the screen, and what moves by itself.
 import AppKit
 
 let arguments = CommandLine.arguments
 let (before, now, sheet) = (URL(fileURLWithPath: arguments[1]), URL(fileURLWithPath: arguments[2]), URL(fileURLWithPath: arguments[3]))
-/// Pictures are compared in squares of this many pixels, about the size of a comma. One is different when a colour in it
-/// is on average this much (of 255) lighter or darker.
-let square = 9, step = 16
-/// How many squares may be different, because something moves there: the garden comes to about a hundred at night, the
-/// onigiri on Listen to eleven when it blinks, and the waves beside what is playing to seven.
-func allowed(_ page: String) -> Int {
-    if page.hasPrefix("1-today") { return 250 }
-    return page.hasPrefix("8-listen") || page.hasPrefix("9-topics-playing") ? 20 : 0
-}
 /// The part of the height that is compared: not the clock, not the bar at the bottom.
 let compared = 0.07...0.98
+/// By how much (of 255) a colour may be lighter or darker.
+let same = 2
+
+/// Something on a page that moves by itself. There the pictures are compared in squares of nine pixels, about the size of a
+/// comma. One is different when a colour in it is on average more than 16 (of 255) lighter or darker, and so many may be.
+struct Moving {
+    /// Where it is, as shares of the width and the height.
+    let area: CGRect
+    let allowed: Int
+    static let square = 9, step = 16
+}
+
+func moving(_ page: String) -> Moving? {
+    // Plants, clouds and fireflies: about a hundred squares at night.
+    if page.hasPrefix("1-today") { return Moving(area: CGRect(x: 0, y: 0.11, width: 1, height: 0.72), allowed: 250) }
+    // The onigiri blinks: eleven squares.
+    if page.hasPrefix("8-listen") { return Moving(area: CGRect(x: 0.82, y: 0.08, width: 0.15, height: 0.065), allowed: 20) }
+    // The waves beside what is playing: seven squares.
+    if page.hasPrefix("9-topics-playing") { return Moving(area: CGRect(x: 0.87, y: 0.205, width: 0.05, height: 0.045), allowed: 20) }
+    return nil
+}
 
 /// The pages of the round through the app: "2-settings-light.png". Other tests take pictures too, of what they are about.
 func pages(_ folder: URL) -> Set<String> {
@@ -41,26 +53,38 @@ struct Picture {
     }
 }
 
-/// How many squares are different. All of them when the size is another one.
-func difference(_ a: Picture, _ b: Picture) -> Int {
-    let width = a.image.width, across = width / square, down = a.image.height / square
-    guard width == b.image.width, a.image.height == b.image.height else { return across * down }
-    let rows = Int(Double(down) * compared.lowerBound)..<Int(Double(down) * compared.upperBound)
+func isDifferent(_ a: Picture, _ b: Picture, _ page: String) -> Bool {
+    let width = a.image.width, height = a.image.height
+    guard width == b.image.width, height == b.image.height else { return true }
+    let rows = Int(Double(height) * compared.lowerBound)..<Int(Double(height) * compared.upperBound)
+    let moving = moving(page)
+    let columns = moving.map { Int($0.area.minX * Double(width))..<Int($0.area.maxX * Double(width)) } ?? 0..<0
+    let lines = moving.map { Int($0.area.minY * Double(height))..<Int($0.area.maxY * Double(height)) } ?? 0..<0
     return a.pixels.withUnsafeBufferPointer { a in
         b.pixels.withUnsafeBufferPointer { b in
-            func isDifferent(_ x: Int, _ y: Int) -> Bool {
-                (0..<3).contains { colour in
-                    var sum = 0
-                    for i in 0..<square {
-                        for j in 0..<square {
-                            let at = ((y * square + i) * width + x * square + j) * 4 + colour
-                            sum += Int(a[at]) - Int(b[at])
-                        }
-                    }
-                    return abs(sum) > step * square * square
+            func difference(_ x: Int, _ y: Int, _ colour: Int) -> Int {
+                let at = (y * width + x) * 4 + colour
+                return Int(a[at]) - Int(b[at])
+            }
+            for y in rows {
+                for x in 0..<width where !(lines.contains(y) && columns.contains(x)) {
+                    if (0..<3).contains(where: { abs(difference(x, y, $0)) > same }) { return true }
                 }
             }
-            return rows.reduce(0) { count, y in count + (0..<across).count { isDifferent($0, y) } }
+            guard let moving else { return false }
+            let square = Moving.square
+            var count = 0
+            for top in stride(from: lines.lowerBound, to: lines.upperBound - square, by: square) {
+                for left in stride(from: columns.lowerBound, to: columns.upperBound - square, by: square) {
+                    let changed = (0..<3).contains { colour in
+                        var sum = 0
+                        for y in top..<top + square { for x in left..<left + square { sum += difference(x, y, colour) } }
+                        return abs(sum) > Moving.step * square * square
+                    }
+                    if changed { count += 1 }
+                }
+            }
+            return count > moving.allowed
         }
     }
 }
@@ -75,7 +99,7 @@ for name in old.union(new).sorted(by: { $0.localizedStandardCompare($1) == .orde
     let page = name.dropLast(4)
     guard let a = Picture(before.appendingPathComponent(name)) else { print("new      \(page)"); continue }
     guard let b = Picture(now.appendingPathComponent(name)) else { print("gone     \(page)"); continue }
-    guard difference(a, b) > allowed(name) else { continue }
+    guard isDifferent(a, b, name) else { continue }
     print("changed  \(page)")
     changed.append((a, b))
 }

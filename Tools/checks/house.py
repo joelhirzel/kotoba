@@ -4,9 +4,9 @@ them that can be read in light and dark.
 
     Tools/checks/house.py       prints each line that breaks one. Exit code 0 only when there is none
 
-A colour is made in Kotoba/Design: in Theme.swift, or right where the garden, the plants and the onigiri are drawn.
-Everything else uses its name. Text and what is behind it have to differ by 4.5 to 1, as WCAG asks for small text. That is
-calculated from the theme, so it doesn't see a colour that a view makes paler.
+A colour is made in Theme.swift, or right where something is drawn (DRAWINGS). Everything else uses its name. Text and what
+is behind it have to differ by 4.5 to 1, as WCAG asks for small text. That is calculated from the theme for the pairs that
+the views use, so it doesn't see a colour that a view makes paler, nor a new pair before it is added here.
 """
 import re
 import subprocess
@@ -21,8 +21,13 @@ EMOJI = re.compile("[\U0001F000-\U0001FAFF️⃣⌚⌛⏩-⏬⏰⏳◽◾☔☕�
                    "❓-❕❗➕-➗➰➿⬛⬜⭐⭕]")
 ESCAPED = re.compile(r"\\u\{([0-9A-Fa-f]{1,8})\}")
 
+# The theme, and the files that draw a picture: the garden, a word's plant and the onigiri.
+DRAWINGS = {"Theme.swift", "GardenScene.swift", "WordPlant.swift", "Mascot.swift"}
 NAMES = "red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|white|black|gray"
-COLOUR = re.compile(rf"\b(UI|CG)?Color\s*\(|\b(UI)?Color\.(?!clear\b)\w+|#colorLiteral|(?<![\w)\]?!])\.({NAMES})\b")
+COLOUR = re.compile(rf"\b(UI|CG)?Color\s*\(|\b(UI)?Color\.(?!clear\b)\w+|#colorLiteral|(?<![\w)\]?!])\.({NAMES})\b"
+                    r"|\.init\(\s*(hex|red|white|hue|uiColor|cgColor|\.sRGB|0x)")
+# The palettes of the lists have names, too, and one of them is the name of a colour.
+PALETTE = re.compile(r"\bpalette(:| =) \.\w+")
 STRING = re.compile(r'"(?:\\.|[^"\\])*"')
 
 
@@ -31,14 +36,14 @@ def emoji(line):
 
 
 def colour(line):
-    return COLOUR.search(STRING.sub('""', line).split("//")[0]) is not None
+    return COLOUR.search(PALETTE.sub("", STRING.sub('""', line).split("//")[0])) is not None
 
 
 # So that this check can't stop finding anything without somebody noticing.
 EXAMPLES = [
     (emoji, ['Text("Well done 🎉")', r'Text("\u{1F331}")', "greetings\tGreetings 👋", "❤️"], ['Text("♪ → ✓ ★")', "ぜんぶの ことば"]),
-    (colour, [".foregroundStyle(.red)", "Color(hex: 0x40588F)", "Color.white", "Color(0xFFFFFF, dark: 0)", "UIColor(white: 1, alpha: 1)", "night ? a : .white"],
-     [".foregroundStyle(Theme.missed)", "Color.clear", "let color: Color", 'Text("Color(red)")', "parts.blue", "// .red", ".foregroundStyle(.secondary)", "color(knew)"]),
+    (colour, [".foregroundStyle(.red)", "Color(hex: 0x40588F)", "Color.white", "Color(0xFFFFFF, dark: 0)", "UIColor(white: 1, alpha: 1)", "night ? a : .white", ".tint(.init(hex: 0x40588F))"],
+     [".foregroundStyle(Theme.missed)", "Color.clear", "let color: Color", 'Text("Color(red)")', "parts.blue", "// .red", ".foregroundStyle(.secondary)", "color(knew)", "ListRow(palette: .teal)", "Row.init(id: 1)"]),
 ]
 for rule, wrong, right in EXAMPLES:
     for line, found in [(l, True) for l in wrong] + [(l, False) for l in right]:
@@ -58,22 +63,34 @@ for file in files:
     for n, line in enumerate(lines, 1):
         if emoji(line):
             problems.append(f"{name}:{n}: an emoji. Kotoba has none: {line.strip()[:100]}")
-        if file.suffix == ".swift" and name.parts[1] != "Design" and colour(line):
+        if file.suffix == ".swift" and file.name not in DRAWINGS and colour(line):
             problems.append(f"{name}:{n}: a colour of its own. Give it a name in Kotoba/Design/Theme.swift, with a light and a dark side: {line.strip()[:100]}")
 
 # The theme by name, each colour with its light and its dark side.
 theme = (ROOT / "Kotoba/Design/Theme.swift").read_text(encoding="utf-8")
 SIDES = r"Color\(0x(\w{6}), dark: 0x(\w{6})\)"
 colours = {name: sides for name, *sides in re.findall(rf"static let (\w+) = {SIDES}", theme)}
-palettes = {name: {part: sides for part, *sides in re.findall(rf"(\w+): {SIDES}", rest)}
-            for name, rest in re.findall(r"static let (\w+) = Palette\((.*)\)", theme)}
+colours |= {name: (side, side) for name, side in re.findall(r"static let (\w+) = Color\(hex: 0x(\w{6})\)", theme)}
+palettes = re.findall(r"static let (\w+) = Palette\(", theme)
+for name in palettes:
+    for part in ("tint", "deep", "fill"):
+        found = re.search(rf"static let {name} = Palette\((?:(?!static let)[\s\S])*?\b{part}:\s*(?:{SIDES}|Theme\.(\w+))", theme)
+        if not found:
+            sys.exit(f"This check can't read the {part} of the palette {name} in Theme.swift")
+        colours[f"{name}.{part}"] = colours[found[3]] if found[3] else (found[1], found[2])
+
 # The colours of text, and what each of them stands on.
 pairs = [(text, behind) for text in ("ink", "ink2", "ink3", "ube", "ubeDeep", "knew", "missed") for behind in ("page", "card")]
-pairs += [("onFill", "ube"), ("onFill", "knew"), ("onFill", "missed"), ("ubeDeep", "ubeTint")]
-for name, palette in palettes.items():
-    if palette:  # "cover" is made of the colours above
-        colours |= {f"{name}.{part}": sides for part, sides in palette.items()}
-        pairs += [(f"{name}.deep", behind) for behind in (f"{name}.tint", "card", "page")]
+pairs += [("onFill", "ube"), ("onFill", "knew"), ("onFill", "missed"), ("ubeDeep", "ubeTint"), ("sunInk", "sun")]
+for name in palettes:
+    pairs += [(f"{name}.deep", behind) for behind in (f"{name}.tint", "card", "page")]
+    pairs += [("onFill", f"{name}.deep"), ("onFill", f"{name}.fill")]
+if missing := {colour for pair in pairs for colour in pair} - set(colours):
+    sys.exit(f"This check can't find in Theme.swift: {', '.join(sorted(missing))}")
+
+# Too pale on main already, in the light look: the chip that is picked in All words, in the colour of a list. KOT-17 is about
+# it. Until then none may get worse, and one that is better has to leave this list.
+KNOWN = {"persimmon.fill": 2.5, "matcha.fill": 2.6, "sky.fill": 2.6, "yuzu.fill": 1.9, "sakura.fill": 2.9, "lavender.fill": 3.8, "teal.fill": 2.6}
 
 
 def light(colour):
@@ -85,8 +102,11 @@ for text, behind in pairs:
     for look, a, b in zip(("light", "dark"), colours[text], colours[behind]):
         dark, bright = sorted((light(a), light(b)))
         contrast = (bright + 0.05) / (dark + 0.05)
-        if contrast < 4.5:
-            problems.append(f"Kotoba/Design/Theme.swift: {text} on {behind} is hard to read in the {look} look: {contrast:.1f} to 1, not 4.5")
+        known = KNOWN.get(behind) if (text, look) == ("onFill", "light") else None
+        if known and contrast >= 4.5:
+            problems.append(f"Tools/checks/house.py: {text} on {behind} can be read now. Take it out of KNOWN")
+        elif contrast < (known or 4.5):
+            problems.append(f"Kotoba/Design/Theme.swift: {text} on {behind} is hard to read in the {look} look: {contrast:.1f} to 1, not {known or 4.5}")
 
-print("\n".join(problems) or f"{read} files keep the rules of the house, {len(pairs)} pairs of colours can be read")
+print("\n".join(problems) or f"{read} files keep the rules of the house, {len(pairs) - len(KNOWN)} pairs of colours can be read, {len(KNOWN)} are known to be too pale in the light look")
 sys.exit(1 if problems or not read else 0)

@@ -102,11 +102,12 @@ class AppTest: XCTestCase {
 
     // MARK: The app
 
-    /// Starts the app, or starts it again with what it has saved. Ten words a day keep a test short.
-    func launch(words: Int = 10, dark: Bool = false) {
+    /// Starts the app, or starts it again with what it has saved. Ten words a day keep a test short. `still` is for pictures
+    /// that are compared: nothing moves by itself.
+    func launch(words: Int = 10, dark: Bool = false, still: Bool = false) {
         app.launchEnvironment["KOTOBA_HOME"] = home.path
         app.launchArguments = ["-day.words", "<integer>\(words)</integer>", "-swipe.shown", "<true/>", "-list.sound", "<false/>",
-                               "-look.appearance", dark ? "Dark" : "Light", "-debug.daypart", "day", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                               "-look.appearance", dark ? "Dark" : "Light", "-debug.daypart", "day", "-debug.still", still ? "<true/>" : "<false/>", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
     }
 

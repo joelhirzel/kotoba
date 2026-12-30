@@ -16,7 +16,7 @@ final class ScreenTests: AppTest {
             }
         }
         try seed(words)
-        launch(words: 20, dark: dark)
+        launch(words: 20, dark: dark, still: true)
         XCTAssert(app.buttons["Start"].waitForExistence(timeout: 20))
         try page("1-today-\(look)")
         tap("Settings")

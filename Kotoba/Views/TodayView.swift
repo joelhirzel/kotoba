@@ -26,6 +26,9 @@ struct TodayView: View {
         reduceMotion || scenePhase != .active || router.tab != .today || !router.todayPath.isEmpty || router.playerOpen
     }
 
+    /// How long the garden has been moving.
+    private func time(at date: Date) -> Double { Still.isOn ? 0 : date.timeIntervalSince(opened) }
+
     private var goal: Goal? { Goal(on: goalOn, noon: goalDay, scope: goalScope) }
 
     var body: some View {
@@ -75,14 +78,14 @@ struct TodayView: View {
             ZStack {
                 GardenSky(part: part, night: night)
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { frame in
-                    GardenClouds(time: frame.date.timeIntervalSince(opened), night: night)
+                    GardenClouds(time: time(at: frame.date), night: night)
                 }
                 GardenGround(garden: garden)
                     // Moonlight: the same hill, blue and dark.
                     .colorMultiply(Theme.overGarden)
                 if night { GardenGlow(garden: garden) }
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { frame in
-                    let time = frame.date.timeIntervalSince(opened)
+                    let time = time(at: frame.date)
                     ZStack {
                         GardenPlants(garden: garden, time: time, butterflies: part != .evening && !night, night: night)
                         if night { Fireflies(time: time) }

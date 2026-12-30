@@ -27,7 +27,11 @@ ROOT = Path(__file__).resolve().parent.parent
 OWN = Path(__file__).resolve().parent / "review"
 REPO = "joelhirzel/kotoba"
 URL = f"https://github.com/{REPO}"
-MODEL, EFFORT = "gpt-6.3-astra", "high"
+MODEL, EFFORT = "gpt-6.2-sol", "high"
+# Where a mistake costs people their progress or teaches them a wrong word, the stronger model reviews: how progress is
+# saved, graded and planned, the swipe that answers, and the words with their ids.
+CAREFUL = "gpt-6.3-astra"
+CAREFUL_FILES = r"Kotoba/(App|Model)/.*|Kotoba/Views/WordRow\.swift|Data/.*|Tools/build_content\.py"
 MINUTES = 40
 ROUNDS = 3
 MARK = re.compile(r"<!-- kotoba-review ([0-9a-f]{40}) (fix|ok) -->")
@@ -58,12 +62,21 @@ def github(path, *options, **more):
     return json.loads(run("gh", "api", f"repos/{REPO}/{path}", *options, **more))
 
 
+def changed(folder, base):
+    """Each changed file with what happened to it: A for added, M, D. Without renames: a moved file counts at both places."""
+    parts = run("git", "-C", folder, "diff", "--name-status", "--no-renames", "-z", f"{base}...HEAD").split("\0")
+    return list(zip(parts[::2], parts[1::2]))
+
+
+def reviewer(folder, base):
+    """The model for this change, by the files it touches."""
+    return CAREFUL if any(re.fullmatch(CAREFUL_FILES, path) for _, path in changed(folder, base)) else MODEL
+
+
 def risk(folder, base):
     """The highest risk of all changed files, and the files that make it so."""
     found = {}
-    # Without renames: a moved file counts at both places.
-    parts = run("git", "-C", folder, "diff", "--name-status", "--no-renames", "-z", f"{base}...HEAD").split("\0")
-    for kind, path in zip(parts[::2], parts[1::2]):
+    for kind, path in changed(folder, base):
         level = next((level for level, pattern in RISKS if re.fullmatch(pattern, path)), "high")
         if level == "low if new":
             level = "low" if kind == "A" else "high"
@@ -71,7 +84,7 @@ def risk(folder, base):
     return next(((level, found[level]) for level in ("high", "medium", "low") if level in found), ("low", []))
 
 
-def ask(work):
+def ask(work, model):
     """Lets the reviewer loose on the copies in this folder and returns its answer."""
     codex = shutil.which("codex")
     if not codex:
@@ -104,7 +117,7 @@ def ask(work):
     # The answer lands beside its folder, where only Codex itself can write.
     with tempfile.TemporaryDirectory(prefix="kotoba-answer-") as temp:
         answer = Path(temp) / "answer.json"
-        command += ["-m", MODEL, "--effort", EFFORT, "--output-schema", OWN / "answer.json", "-o", answer, "-"]
+        command += ["-m", model, "--effort", EFFORT, "--output-schema", OWN / "answer.json", "-o", answer, "-"]
         try:
             done = subprocess.run([str(c) for c in command], cwd=work, input=(OWN / "instructions.md").read_text(encoding="utf-8"),
                                   capture_output=True, text=True, timeout=MINUTES * 60, env={**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null"})
@@ -126,7 +139,7 @@ def prepare(work, base):
     (work / "change.diff").write_text(diff, encoding="utf-8")
 
 
-def report(answer, commit, base, level, files, number_of_round, work):
+def report(answer, model, commit, base, level, files, number_of_round, work):
     fixes = [f for f in answer["findings"] if f["kind"] == "fix"]
     notes = [f for f in answer["findings"] if f["kind"] == "note"]
 
@@ -148,7 +161,7 @@ def report(answer, commit, base, level, files, number_of_round, work):
     named = ", ".join(f"`{f}`" for f in files[:4]) + (f" and {len(files) - 4} more" if len(files) > 4 else "")
     parts = [f"<!-- kotoba-review {commit} {'fix' if fixes else 'ok'} -->",
              f"## Review: {title}",
-             f"Commit {commit[:7]}, round {number_of_round}, by {MODEL}, which didn't write the change. Risk: **{level}** ({named}).",
+             f"Commit {commit[:7]}, round {number_of_round}, by {model}, which didn't write the change. Risk: **{level}** ({named}).",
              text(answer["does"])]
     for i, f in enumerate(fixes, 1):
         parts.append(f"### {i}. {text(f['title'])}\n\n{place(f)}\n\n{text(f['happens'])}\n\n**How it was found:** {text(f['proof'])}")
@@ -175,7 +188,8 @@ def local(folder):
         about = run("git", "-C", folder, "log", "--reverse", "--format=%s%n%n%b", f"{base}..HEAD")
         (work / "about.md").write_text(about, encoding="utf-8")
         level, files = risk(work / "change", base)
-        text, fixes = report(ask(work), commit, base, level, files, 1, work)
+        model = reviewer(work / "change", base)
+        text, fixes = report(ask(work, model), model, commit, base, level, files, 1, work)
     print(text)
     return 1 if fixes else 0
 
@@ -253,9 +267,10 @@ def review(number, one_more, work):
         for r in filter(None, rounds):  # gone from the branch after a rebase, but GitHub still has them
             subprocess.run(["git", "-C", work / "change", "fetch", "-q", URL, r[1]], capture_output=True)
     level, files = risk(work / "change", base)
+    model = reviewer(work / "change", base)
     status("pending", f"Round {len(results) + 1} is running")
     try:
-        text, fixes = report(ask(work), commit, base, level, files, len(results) + 1, work)
+        text, fixes = report(ask(work, model), model, commit, base, level, files, len(results) + 1, work)
         url = github(f"issues/{number}/comments", "--input", "-", input=json.dumps({"body": text}))["html_url"]
     except BaseException:
         status("error", "No review came about")  # why is for the terminal: it can name private paths

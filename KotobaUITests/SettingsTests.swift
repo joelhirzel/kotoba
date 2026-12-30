@@ -11,6 +11,8 @@ final class SettingsTests: AppTest {
         reset.tap()
         XCTAssert(app.buttons["Reset everything"].waitForExistence(timeout: 5))
         XCTAssertEqual(startedCount, 8, "nothing happens before the answer")
+        let gap = reset.frame.minY - app.buttons["Reset everything"].frame.maxY
+        XCTAssert((0..<60).contains(gap), "the question isn't right above its button, but \(gap) points away")
         photo("settings-reset")
         app.staticTexts["About"].tap()
         wait("the question is gone") { !app.buttons["Reset everything"].exists }

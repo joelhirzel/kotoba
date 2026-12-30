@@ -26,10 +26,10 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 | Path | What |
 |---|---|
 | `Kotoba/App` | App entry, tabs, navigation |
-| `Kotoba/Model` | Word lists (`Content`), progress and spaced review (`ProgressStore`), the day's session (`Session`), the goal date (`Goal`), filters and orders of All words (`WordBook`) |
+| `Kotoba/Model` | Word lists (`Content`), progress and spaced review (`ProgressStore`), the day's session (`Session`), the goal date (`Goal`), what the Progress page shows (`History`) and the study time (`StudyTime`), filters and orders of All words (`WordBook`) |
 | `Kotoba/Audio` | Voices, tap-to-play (`Speaker`), the podcast loop (`PodcastPlayer`, `AudioEngine`), the music under it (`Music`), what can be played (`ListenSources`) |
 | `Kotoba/Design` | Colours, fonts, the onigiri, small components, the garden picture (`GardenScene.swift`) |
-| `Kotoba/Views` | Today with the garden, Today's session, Lists, a list, search, All words, Listen, the player, Settings |
+| `Kotoba/Views` | Today with the garden, Today's session, Progress, Lists, a list, search, All words, Listen, the player, Settings |
 | `Kotoba/Resources/content.json` | Generated word data, made by `Tools/build_content.py`. Not in the repository |
 | `Data/lists.tsv` | The 28 N5 lists |
 | `Data/n5/*.tsv` | N5 words with example sentences |
@@ -46,7 +46,7 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 | `Tools/build_content.py` | Builds `content.json` from `Data/` |
 | `Tools/sentence_words.py` | Works out `Data/sentence_words.json` and `Data/episode_words.json`, then runs the build |
 | `Tools/check.sh` | Runs every check: word data, house rules, rules, learner, app build |
-| `Tools/ui.sh`, `KotobaUITests/` | Uses the app in a simulator: a whole session, lists, search, Listen, reset, and a picture of every page |
+| `Tools/ui.sh`, `KotobaUITests/` | Uses the app in a simulator: a whole session, lists, search, Listen, Progress, reset, and a picture of every page |
 | `Tools/ui/` | What `Tools/ui.sh` needs, and `state.py`, which puts the app into a known state to look at it |
 | `Tools/review.py`, `Tools/review/` | Has another model review a pull request. What it goes by is in `Tools/review/instructions.md` |
 | `Tools/factory/kotoba.ts` | Brings tickets from Linear to `main`, see [The factory](#the-factory) |
@@ -116,6 +116,7 @@ Each file becomes a list of its own. To sort the words into topics instead, add 
 - Due dates are days, not moments: after a move to another time zone a word is still due on the same calendar day.
 - Answers are written to the file off the main thread, the newest state only, and at the latest when the app leaves the screen. A quick run of swipes never waits for the disk.
 - `session.json` beside it holds the day's chunks and which rounds are done. It is made new every day and holds no progress: without it only the day's place is lost.
+- `study.json` holds the seconds of study of each day. It is apart from `progress.json`, so a backup doesn't have it, and Reset and Restore leave it alone. Without it only the study time is lost.
 
 ## Voices
 
@@ -212,7 +213,7 @@ taps and swipes through the app in a simulator of its own, "Kotoba checks", and 
 
 - Each test starts the app in a throwaway folder with progress made for it (`KOTOBA_HOME`, debug builds only), so it never touches saved progress.
 - Settings are given at the start, such as ten words a day, and nothing is remembered between tests.
-- On the nine main pages, which `ScreenTests` goes through in light and dark, Xcode looks for buttons without a name for VoiceOver and for buttons too small for a finger. What it says about contrast and cut-off text isn't asked for: tried on 30 Dec 2026, it reported text that is fine, and called text that is too pale nearly good enough.
+- On the ten main pages, which `ScreenTests` goes through in light and dark, Xcode looks for buttons without a name for VoiceOver and for buttons too small for a finger. What it says about contrast and cut-off text isn't asked for: tried on 30 Dec 2026, it reported text that is fine, and called text that is too pale nearly good enough.
 - `Tools/ui.sh compare` then takes the same pictures of `main` and names those of these pages that look different, with both side by side in `build/check/changed.png`. One pixel is enough, unless it is only the least bit lighter or darker. For that the app stands still while the pictures are taken (`-debug.still`, debug builds only): no wind in the garden, no blinking. The pictures of `main` are kept for a day. It needs a checkout without recordings and words of its own, such as a worktree.
 - `python3 Tools/ui/state.py prepare weeks` puts the same simulator into a known state to look around by hand, and `state.py saved` shows what changed. How an agent does that is in `.claude/skills/verify/`.
 
@@ -224,7 +225,7 @@ taps and swipes through the app in a simulator of its own, "Kotoba checks", and 
 Tools/checks/run.sh
 ```
 
-- The rules, one case each: how plants and waits move, which side an answer counts for, what a day holds, keeping going, a new day, a file from before version 3, polite forms.
+- The rules, one case each: how plants and waits move, which side an answer counts for, what a day holds, keeping going, a new day, a file from before version 3, polite forms, the history and the outlook of the Progress page, study time.
 
 ```bash
 Tools/checks/run.sh learner

@@ -12,6 +12,7 @@ class AppTest: XCTestCase {
         var reviewed = -8
         var due = 0
         var recovering = false
+        var started = -40
     }
 
     enum Way: String { case understand = "words", say }
@@ -60,13 +61,18 @@ class AppTest: XCTestCase {
         try seed(Dictionary(uniqueKeysWithValues: words.map { ($0, side) }))
     }
 
-    func seed(_ words: [String: Side]) throws {
+    /// `added` is how many new words the log has for a day, in days from today.
+    func seed(_ words: [String: Side], added: [Int: Int] = [:]) throws {
         let track = words.mapValues { s -> [String: Any] in
             ["level": s.level, "wait": s.wait, "recovering": s.recovering, "reviews": s.level, "lapses": 0, "recent": [Bool](),
-             "due": Self.dates.string(from: Self.day(s.due)), "started": Self.dates.string(from: Self.day(-40)),
+             "due": Self.dates.string(from: Self.day(s.due)), "started": Self.dates.string(from: Self.day(s.started)),
              "last": Self.dates.string(from: Self.day(s.reviewed)), "reviewed": Self.dates.string(from: Self.day(s.reviewed))]
         }
-        let root: [String: Any] = ["version": 3, "words": track, "say": track, "days": [String: Any]()]
+        let days = Dictionary(uniqueKeysWithValues: added.map { day, count -> (String, Any) in
+            let date = Calendar.current.dateComponents([.year, .month, .day], from: Self.day(day))
+            return (String(format: "%04d-%02d-%02d", date.year!, date.month!, date.day!), ["added": count])
+        })
+        let root: [String: Any] = ["version": 3, "words": track, "say": track, "days": days]
         try JSONSerialization.data(withJSONObject: root).write(to: progressFile)
     }
 
@@ -80,6 +86,13 @@ class AppTest: XCTestCase {
         return Side(level: p["level"] as? Int ?? -1, wait: p["wait"] as? Int ?? -1,
                     reviewed: (p["reviewed"] as? String).flatMap(Self.dates.date).map(days) ?? -999,
                     due: days(due), recovering: p["recovering"] as? Bool ?? false)
+    }
+
+    /// Seconds on pages with words, as saved. Nil before anything is.
+    var studied: Double? {
+        guard let data = try? Data(contentsOf: support.appendingPathComponent("study.json")),
+              let days = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Double]] else { return nil }
+        return days.values.reduce(0) { $0 + ($1["words"] ?? 0) }
     }
 
     var startedCount: Int { wordCount(progressFile) ?? 0 }
@@ -103,10 +116,11 @@ class AppTest: XCTestCase {
     // MARK: The app
 
     /// Starts the app, or starts it again with what it has saved. Ten words a day keep a test short. `still` is for pictures
-    /// that are compared: nothing moves by itself.
-    func launch(words: Int = 10, dark: Bool = false, still: Bool = false) {
+    /// that are compared: nothing moves by itself. `goal` is a date to finish by, in days from today.
+    func launch(words: Int = 10, dark: Bool = false, still: Bool = false, goal: Int? = nil) {
         app.launchEnvironment["KOTOBA_HOME"] = home.path
         app.launchArguments = ["-day.words", "<integer>\(words)</integer>", "-swipe.shown", "<true/>", "-list.sound", "<false/>",
+                               "-goal.on", goal == nil ? "<false/>" : "<true/>", "-goal.day", "<real>\(Self.day(goal ?? 0).timeIntervalSinceReferenceDate + 12 * 3600)</real>",
                                "-look.appearance", dark ? "Dark" : "Light", "-debug.daypart", "day", "-debug.still", still ? "<true/>" : "<false/>", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
     }

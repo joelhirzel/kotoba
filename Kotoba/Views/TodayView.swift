@@ -166,22 +166,33 @@ struct TodayView: View {
                 Text(greeting(part))
                     .font(.kana(25))
                     .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .transition(.opacity)
                 if progress.streak >= 2 {
                     Sticker(text: "\(progress.streak)-day streak")
+                        .fixedSize()
                 }
             }
             Spacer(minLength: 0)
-            NavigationLink(value: Route.settings) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 44, height: 44)
+            HStack(spacing: 0) {
+                button("chart.bar.xaxis", "Progress", .progress)
+                button("gearshape", "Settings", .settings)
             }
-            .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityLabel("Settings")
+            .glassEffect(.regular.interactive(), in: .capsule)
         }
         .frame(height: 46)
+    }
+
+    private func button(_ symbol: String, _ name: String, _ route: Route) -> some View {
+        NavigationLink(value: route) {
+            Image(systemName: symbol)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(name)
     }
 
     /// The day's words and the one button. Once they are done it offers more.

@@ -56,6 +56,12 @@ final class ScreenTests: AppTest {
         open("Greetings")
         XCTAssert(app.buttons["Pause"].waitForExistence(timeout: 10))
         try page("9-topics-playing-\(look)")
+        // Without the player's bar, which stands on every page while something plays.
+        app.terminate()
+        launch(words: 20, dark: dark, still: true)
+        tap("Progress")
+        see("Last 4 weeks")
+        try page("10-progress-\(look)")
     }
 
     private func page(_ name: String) throws {

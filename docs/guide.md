@@ -135,6 +135,23 @@ Adding one:
 - A date never makes a day longer and never limits one. To go faster, choose more words a day or keep going.
 - The date is a setting on the phone, not part of `progress.json`, so a backup doesn't carry it.
 
+## Progress
+
+The chart next to the gear on Today opens it. The page only shows: nothing on it changes a word or a day.
+
+- **N5 words:** how many are started, and the way to all of them. The line goes on, dotted, at the pace of the last four weeks, with three weeks of reviews after the last new word. The date at its end is the day all of them are learned. With a goal for all word lists it is about those.
+  - The pace is the new words a day, days without any included. Kanji and words marked as already known aren't counted in it.
+  - With a goal date its flag stands under the picture. The label says "On track" when the dotted line ends by then, else how many days behind it is. It says only "Behind" when that is a hundred days or more, or when there was no new word for four weeks.
+  - A tap on the label opens Settings, where the date is. Without one it says "Set a date".
+- **Known and Started:** how many words were started and how many were known on each day since the first. Known is what All words calls "Buds & flowers": every side that is started is a bud or further.
+- **Last 4 weeks:** a bar for each day.
+  - New words, kanji included.
+  - Study time, on pages with words (the session, a list, All words) and listening. Listening in Sleep mode or with the sleep timer isn't counted. Two minutes without an answer, and the time stands still until the next one.
+  - Reviews: how many words were known and how many missed, and the share that was known. A word missed in one of its two ways counts as missed. Practice isn't counted.
+- The past is read from what was saved all along, so the page is full from the start. Only study time begins with the version that brought it.
+- Study time isn't in a backup, and a reset leaves it as it is.
+- The rules are `History`, `Outlook` and `StudyTime`, the page is `ProgressPage`.
+
 ## Garden
 
 - Today is one picture of everything learned: a hillside with a bed for each list and a cherry tree for the kanji list. The 28 N5 lists have the large beds, first lists at the front. The 14 extra topic lists have two rows of small beds behind them, at the top of the hill.

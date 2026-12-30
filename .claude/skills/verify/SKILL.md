@@ -21,7 +21,7 @@ When checking someone's change, don't read their explanation or their code befor
 python3 Tools/ui/state.py prepare day
 ```
 
-It builds this checkout, installs it freshly in the simulator "Kotoba checks" and saves progress to begin with. Without a state it lists them: `empty`, `day`, `weeks`, `behind`. Add `--no-build` to start over with the same build. It prints the simulator's id. Don't run `Tools/ui.sh` at the same time, and don't use any other simulator: it may be someone's own.
+It builds this checkout, installs it freshly in the simulator "Kotoba checks" and saves progress to begin with. Without a state it lists them: `empty`, `day`, `weeks`, `months`, `behind`. Add `--no-build` to start over with the same build. It prints the simulator's id. Don't run `Tools/ui.sh` at the same time, and don't use any other simulator: it may be someone's own.
 
 ## Use it
 

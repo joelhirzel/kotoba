@@ -342,5 +342,87 @@ replaced.prepare(content: content, progress: s, goal: goal, words: 20)
 check(replaced.chunks(.review).isEmpty && !replaced.chunks(.fresh).isEmpty && replaced.doneRounds == 0, "the new plan starts with new words only")
 s.flush()
 
+print("M. how the words have grown")
+func grownSide(_ level: Int, started: Int, recovering: Bool = false) -> String {
+    "{\"level\":\(level),\"wait\":8,\"due\":\"\(day(3))\",\"started\":\"\(day(started))\",\"reviews\":3,\"last\":\"\(day(-1))\",\"reviewed\":\"\(day(-1))\",\"recovering\":\(recovering)}"
+}
+func dayLog(_ n: Int, _ r: [String: Bool] = [:], say: [String: Bool] = [:], added: Int = 0) -> String {
+    let side = { (d: [String: Bool]) in d.map { "\"\($0.key)\":\($0.value)" }.joined(separator: ",") }
+    return "\"\(key(n))\":{\"results\":{\(side(r))},\"sayResults\":{\(side(say))},\"added\":\(added)}"
+}
+let (rose, lily, iris, fern) = (n5[0], n5[1], n5[2], n5[3])
+write(words: [rose: grownSide(3, started: -20), lily: grownSide(3, started: -20), iris: grownSide(3, started: -10), fern: grownSide(1, started: -5), kanji[0]: grownSide(0, started: -4)],
+      say: [rose: grownSide(3, started: -20), lily: grownSide(2, started: -20)],
+      days: "{" + [dayLog(-20, added: 2), dayLog(-19, [rose: true, lily: true], say: [rose: true, lily: true]), dayLog(-16, [rose: true, lily: true], say: [rose: false, lily: true]),
+                   dayLog(-15, say: [rose: true]), dayLog(-12, [lily: true], say: [rose: true]), dayLog(-8, [rose: true]), dayLog(-6, say: [rose: true]), dayLog(-5, added: 1), dayLog(-4, [fern: true], added: 1)].joined(separator: ",") + "}")
+s = load()
+let grew = History(of: n5, in: s)
+func at(_ n: Int) -> History.Day { grew.days[grew.days.count - 1 + n] }
+check(grew.days.count == 21 && grew.days.first?.date == date(-20) && grew.days.last?.date == today, "every day from the first one until today")
+check([-20, -11, -10, -6, -5, 0].map { at($0).started } == [2, 2, 3, 3, 4, 4], "the words started up to each day, without the kanji")
+check([-20, -11, -10, -7, -6, 0].map { at($0).known } == [0, 0, 1, 1, 2, 2], "known from the day both sides are a bud: a miss and the first time after it don't count, a word marked as known counts at once")
+check(grew.days.last?.known == WordBook.counts(n5, records: s.records)[.grown], "today it is as many as Buds & flowers on the All words page")
+check(at(-16).right == 1 && at(-16).missed == 1 && at(-19).right == 2 && at(-15).right == 1 && at(-14).right == 0, "a word that is reviewed both ways counts once, and as missed when one way was")
+check(at(-4).new == 1 && at(-10).new == 0 && at(-10).pace == 0 && at(-5).pace == 1, "new words: with kanji, without words marked as known. The pace is without both")
+check(grew.recent(28).count == 28 && grew.recent(28).last == grew.days.last && grew.recent(28).first?.date == date(-27) && grew.recent(5) == Array(grew.days.suffix(5)), "the last weeks are filled up with empty days")
+write(words: [:])
+let nothing = History(of: n5, in: load())
+check(nothing.days.isEmpty && nothing.recent(28).isEmpty && Outlook(nothing, total: 814, goal: goal).status == nil, "nothing started: nothing to show, and nobody is behind")
+
+print("N. on track")
+/// Five new words a day on each of these days.
+func fives(_ on: [Int]) -> History {
+    var words: [String: String] = [:]
+    for (i, n) in on.enumerated() { for id in n5[(i * 5)..<(i * 5 + 5)] { words[id] = grownSide(0, started: n) } }
+    write(words: words, days: "{" + on.map { dayLog($0, added: 5) }.joined(separator: ",") + "}")
+    return History(of: n5, in: load())
+}
+func by(_ n: Int) -> Goal { Goal(on: true, noon: Goal.noon(of: date(n)), scope: "n5")! }
+let ten = fives(Array(-10 ... -1))
+let way = Outlook(ten, total: 100, goal: by(30))
+check(way.perDay == 5 && way.lastNew == date(9) && way.ready == date(30), "50 words left at five a day, today still to come: the last ones in 9 days, learned three weeks later")
+check(way.status == .onTrack && Outlook(ten, total: 100, goal: by(29)).status == .behind(days: 1), "on track up to that day, and a day behind when the goal is one earlier")
+let asked = by(30).plan(for: Array(n5.prefix(100)), in: loaded!)
+check(asked.perDay == 5 && by(29).plan(for: Array(n5.prefix(100)), in: loaded!).perDay == 6, "Settings asks for the same pace: \(asked.perDay)")
+check(Outlook(fives(Array(-9 ... 0)), total: 100, goal: nil).lastNew == date(10), "today's words done: the next ones are for tomorrow")
+check(Outlook(fives([-10, -8, -6, -4, -2]), total: 100, goal: nil).perDay == 2.5, "days without new words make the pace slower")
+check(Outlook(ten, total: 100, goal: nil).status == nil && Outlook(ten, total: 50, goal: by(-3)).status == .onTrack, "no goal: nothing to say. Every word started: on track, whatever the date")
+check(Outlook(fives([-60]), total: 100, goal: by(30)).status == .behind(days: nil), "no new word for four weeks: behind, and no day to name")
+var early = many(5, from: n5)
+early = early.mapValues { _ in grownSide(3, started: 0) }
+write(words: early)
+check(Outlook(History(of: n5, in: load()), total: 100, goal: by(300)).status == nil, "only words marked as known, on the first day: too soon to say")
+
+print("O. study time")
+let studyFile = support.appendingPathComponent("study.json")
+try? fm.removeItem(at: studyFile)
+let noon = date(0).addingTimeInterval(12 * 3600)
+func after(_ seconds: Double) -> Date { noon.addingTimeInterval(seconds) }
+var study = StudyTime()
+var spent: StudyTime.Day { study.days[key(0)] ?? .init() }
+study.stillHere(now: noon)
+check(study.days.isEmpty, "an answer alone starts nothing")
+study.words(true, now: noon)
+study.stillHere(now: after(50))
+study.stillHere(now: after(90))
+study.words(false, now: after(100))
+check(spent.words == 100 && spent.listening == 0, "the time on a page with words: \(spent.words)")
+study.stillHere(now: after(150))
+study.words(true, now: after(200))
+study.words(false, now: after(4000))
+check(spent.words == 220, "a phone put down for an hour counts for two minutes")
+study.listening(true, now: after(5000))
+study.listening(true, now: after(5060))
+study.words(true, now: after(5070))
+study.words(false, now: after(5100))
+study.listening(false, now: after(5110))
+check(spent.listening == 80 && spent.words == 250, "listening has its own time, and in a list nothing counts twice")
+study.listening(false, now: after(6000))
+check(StudyTime().days == study.days, "all of it is in the file")
+try! "{\"\(key(-1))\":{\"words\":60}}".write(to: studyFile, atomically: true, encoding: .utf8)
+study = StudyTime()
+check(study.days[key(-1)]?.total == 60, "a file with a field less still opens")
+loaded?.flush()
+
 print(failures == 0 ? "ALL \(total) PASSED" : "\(failures) of \(total) FAILED")
 exit(failures == 0 ? 0 : 1)

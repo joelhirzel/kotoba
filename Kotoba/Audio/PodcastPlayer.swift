@@ -100,6 +100,10 @@ final class PodcastPlayer {
     private var settingsStamp = 0
     /// Lets the engine go a minute after a pause.
     private var idle: Task<Void, Never>?
+    /// Told whenever something starts, stops or goes on to the next word, also with the screen locked: whether it is played
+    /// to learn. Falling asleep to it isn't.
+    @ObservationIgnored var onListening: ((Bool) -> Void)?
+
     /// Playing when a call or an alarm cut in, so it picks up again afterwards.
     private var interrupted = false
 
@@ -295,6 +299,7 @@ final class PodcastPlayer {
         episode = nil
         source = nil
         sleepEnd = nil
+        onListening?(false)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -489,6 +494,7 @@ final class PodcastPlayer {
     }
 
     private func updateNowPlaying() {
+        onListening?(isPlaying && sleepEnd == nil && !(isDrill && mode == .sleep))
         guard let title = line else { return }
         var artist = source?.title ?? "Kotoba"
         if let episode, let line = currentLine {

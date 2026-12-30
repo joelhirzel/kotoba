@@ -9,6 +9,7 @@
 It doesn't open the app: that is up to whoever looks at it. Prepare again to go back to the start.
 """
 import json
+import random
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -24,6 +25,7 @@ STATES = {
     "empty": "a new phone: nothing started, the swipe is shown once",
     "day": "ten words a day: eight reviews are due, so two new words, and a last page",
     "weeks": "after some weeks: 180 words and kanji of every size, a few of them due",
+    "months": "ten weeks of learning with every day in the log: for the Progress page",
     "behind": "back after a break: 60 words due, some missed at their last review",
 }
 
@@ -78,6 +80,40 @@ def words(state):
     return {}
 
 
+def months():
+    """Ten weeks, one day after the other: up to five new words and the due ones, some days without. Returns the two
+    sides of each word, the log of each day and the study time."""
+    dice = random.Random(13)
+    path = [w for l in content()["lists"] if l["id"] != "kanji_n5" for w in l["words"][:12]]
+    plants, logs, study = {}, {}, {}
+    for day in range(-70, 0):
+        if dice.random() < 0.15:
+            continue
+        due = [w for w, p in plants.items() if p["next"] <= day][:20]
+        new = path[len(plants):][:min(20 - len(due), dice.choice([3, 5, 5, 5]))]
+        answers = {}
+        for w in due:
+            p = plants[w]
+            answers[w] = knew = dice.random() < 0.88
+            p["reviews"] += 1
+            if not knew:
+                p.update(wait=max(p["wait"] // 2, 1), recovering=True, lapses=p["lapses"] + 1)
+            elif p["recovering"]:
+                p["recovering"] = False
+            else:
+                p.update(level=min(p["level"] + 1, 5), wait=-(-p["wait"] * 5 // 2))
+            p.update(seen=day, next=day + (p["wait"] if knew else 1), recent=(p["recent"] + [knew])[-3:])
+        for w in new:
+            plants[w] = {"level": 0, "wait": 1, "next": day + 1, "began": day, "seen": day, "reviews": 0, "lapses": 0, "recovering": False, "recent": []}
+        key = (datetime.now() + timedelta(days=day)).strftime("%Y-%m-%d")
+        logs[key] = {"results": answers, "sayResults": answers, "added": len(new), "practised": 4 * len(new)}
+        study[key] = {"words": 30.0 * len(due) + 60 * len(new), "listening": dice.choice([0, 0, 300, 900])}
+    sides = {w: {"level": p["level"], "wait": p["wait"], "due": midnight(p["next"]), "started": midnight(p["began"]), "last": midnight(p["seen"]),
+                 "reviewed": midnight(p["seen"]) if p["reviews"] else None, "reviews": p["reviews"], "lapses": p["lapses"],
+                 "recovering": p["recovering"], "recent": p["recent"]} for w, p in plants.items()}
+    return {w: (s, s) for w, s in sides.items()}, logs, study
+
+
 def support(udid):
     return Path(simctl("get_app_container", udid, APP, "data")) / "Library/Application Support"
 
@@ -100,14 +136,16 @@ def prepare(state, build):
     simctl("install", udid, str(OUT / "DerivedData/Build/Products/Debug-iphonesimulator/Kotoba.app"))
     # The simulator keeps the settings of an app that is gone.
     run("xcrun", "simctl", "spawn", udid, "defaults", "delete", APP)
-    start = words(state)
+    start, logs, study = months() if state == "months" else (words(state), {}, {})
     tracks = {"words": {w: s[0] for w, s in start.items()}, "say": {w: s[1] for w, s in start.items()}}
     folder = support(udid)
     folder.mkdir(parents=True, exist_ok=True)
     if start:
-        text = json.dumps({"version": 3, **tracks, "days": {}}, ensure_ascii=False)
+        text = json.dumps({"version": 3, **tracks, "days": logs}, ensure_ascii=False)
         (folder / "progress.json").write_text(text, encoding="utf-8")
         simctl("spawn", udid, "defaults", "write", APP, "swipe.shown", "-bool", "YES")
+    if study:
+        (folder / "study.json").write_text(json.dumps(study), encoding="utf-8")
     if state == "day":
         simctl("spawn", udid, "defaults", "write", APP, "day.words", "-int", "10")
     START.write_text(json.dumps({"state": state, **tracks}, ensure_ascii=False), encoding="utf-8")

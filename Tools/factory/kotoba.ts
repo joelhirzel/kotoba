@@ -296,7 +296,7 @@ const merge = (pr, at) =>
 /** Makes a pull request that takes another one back, and gives its number. The same one when there is one already. */
 const revert = (pr) =>
   Effect.gen(function* () {
-    const open = `gh pr list -R "$1" --state open --limit 200 --json number,headRefName --jq "map(select(.headRefName | startswith(\"revert-$2-\")))[0].number // empty"`;
+    const open = `gh pr list -R "$1" --state open --limit 200 --json number,headRefName --jq 'map(select(.headRefName | startswith("revert-'$2'-")))[0].number // empty'`;
     const there = yield* must(open, [repo, pr]);
     if (there) return Number(there);
     const made = yield* must(`gh pr revert "$2" -R "$1" --body "Takes back #$2, which had merged by itself. The maintainer has looked at it and wants it the way it was."`, [repo, pr]);

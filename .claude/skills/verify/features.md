@@ -63,7 +63,7 @@ How to get to each feature, what proves it, and what is easy to get wrong. How i
 - **Words a day:** counts from the next day on.
 - **Finish by a date:** says how many new words a day it needs. Never locks anything.
 - **Appearance:** Light, Dark, Automatic, at once and after a relaunch.
-- **Backup and reset:** both ask first. Reset saves a copy "before reset" in Documents/Backups. Afterwards every word is not started and a new day can begin.
+- **Backup and reset:** both ask first. Reset saves a copy "before reset" in Documents/Backups. Afterwards every word is not started and a new day can begin. "Save a backup…" holds the progress of that moment, also right after a restore or a reset without leaving the page.
 
 ## Every page
 

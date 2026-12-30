@@ -85,6 +85,9 @@ class AppTest: XCTestCase {
         return Set((root["words"] as? [String: Any] ?? [:]).keys).union((root["say"] as? [String: Any] ?? [:]).keys).count
     }
 
+    /// The size of progress.json.
+    var savedBytes: Int { (try? Data(contentsOf: progressFile))?.count ?? 0 }
+
     // MARK: The app
 
     /// Starts the app, or starts it again with what it has saved. Ten words a day keep a test short.

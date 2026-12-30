@@ -22,6 +22,13 @@ final class SettingsTests: AppTest {
         tap("Reset everything")
         wait("everything is reset") { startedCount == 0 }
         XCTAssert(backups.contains { $0.hasPrefix("before reset") }, "no copy in \(backups)")
+
+        // The share sheet names the size of the file: as small as what is saved now, not the eight words from before.
+        tap("Save a backup…")
+        see("JSON · \(savedBytes) bytes")
+        photo("settings-backup-after-reset")
+        app.descendants(matching: .any)["dismiss popup"].firstMatch.tap()
+        wait("the share sheet is gone") { reset.isHittable }
         tap("Back")
         see("words")
         XCTAssert(app.buttons["Start"].waitForExistence(timeout: 10), "a new day can begin")

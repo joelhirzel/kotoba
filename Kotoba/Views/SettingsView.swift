@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(Appearance.key) private var appearance = Appearance.automatic
     @AppStorage(Voices.jaKey) private var jaVoice = ""
     @AppStorage(Voices.enKey) private var enVoice = ""
+    /// What "Save a backup…" hands over. Written again whenever this page changes the progress.
     @State private var backupURL: URL?
     @State private var importing = false
     @State private var confirmReset = false
@@ -94,6 +95,7 @@ struct SettingsView: View {
                             Button("Reset everything", role: .destructive) {
                                 progress.resetAll()
                                 session.discard()
+                                backupURL = progress.writeBackup()
                             }
                         } message: {
                             Text("Every word goes back to not started, and the streak starts over. A copy of what you have now is first saved to Backups as \u{201C}before reset\u{201D}.")
@@ -137,6 +139,7 @@ struct SettingsView: View {
                 do {
                     try progress.importData(data)
                     session.discard()
+                    backupURL = progress.writeBackup()
                     message = "Backup restored."
                 } catch {
                     message = "That backup couldn't be restored. Nothing was changed."

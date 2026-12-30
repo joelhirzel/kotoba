@@ -65,6 +65,7 @@ Every screen and rule in detail. For a short introduction see the [README](../RE
 ### Finding a word
 
 - The magnifier on the Lists page finds words by English, kana, kanji or Latin letters (taberu), and lists by name.
+- When neither a word nor a list fits, the page says "Nothing found".
 
 ## All words
 

@@ -64,6 +64,7 @@ ASKED = re.compile(r"\b(progress\.(isStarted|level|topLevel|records|wasAnsweredT
 SAVES = re.compile(r"(?<![(\s,\[]\.)\b(progress|session|store|pass|goal)\b([?!]?\.\w|\s*([,):\]}]|$))|\b(Pass|Session|Goal|Way|ProgressStore)\b\s*[.(]"
                    r"|\b(way|knew):|\.(way|fixedWay|forget|undo)\b|AppStorage|UserDefaults|FileManager|\.write\(")
 KEPT = re.compile(r"AppStorage(?:\([^)]*\))?\s+(?:private\s+)?var\s+(\w+)")  # a setting, by the name it has in a view
+CONDITION = re.compile(r"\b(if|guard|else|while|switch|case|where)\b")  # there, what is only shown decides something
 QUESTION = re.compile(r"\b(confirmationDialog|alert)\(")
 # What is played and said, which nobody who checks a change can hear. Everything about the player but what a page only shows.
 HEARD = re.compile(r"\bspeaker\b|\bspeech|\bListenSources\b|\bplayer\b(?!\.(isPlaying|isDrill|hasQueue|current|currentLine|index|count|unit|step"
@@ -114,13 +115,19 @@ def code(line):
     return re.sub(r"//.*", "", re.sub(r'"[^"]*"', '""', line))
 
 
+def heard(line):
+    """Whether a line has to do with what is played or said."""
+    line = code(line)
+    return bool(HEARD.search(line) or "player" in line and CONDITION.search(line))
+
+
 def saving(folder, base, head, path, added, removed):
     """What a change to a view does about saved progress: a level and why, or None."""
     def about(lines, *harmless):
         """The lines that have to do with it, when what is harmless doesn't count."""
         def left(line):
             line = code(line)
-            for pattern in harmless:
+            for pattern in harmless if ASKED in harmless or not CONDITION.search(line) else ():
                 line = pattern.sub("", line)
             return line
         return Counter(l for l in lines if SAVES.search(left(l)))
@@ -176,7 +183,7 @@ def risk(folder, base, head="HEAD"):
                 found.append(("yellow", f"`{path}`: words are answered there"))
             elif not re.fullmatch(SCREENS, path):
                 found.append(("yellow", f"`{path}`: every page shares it"))
-            elif Counter(l for l in added if HEARD.search(code(l))) != Counter(l for l in removed if HEARD.search(code(l))):
+            elif Counter(filter(heard, added)) != Counter(filter(heard, removed)):
                 found.append(("yellow", f"`{path}`: plays something else"))
             elif Counter(JAPANESE.findall("\n".join(added))) != Counter(JAPANESE.findall("\n".join(removed))):
                 found.append(("yellow", f"`{path}`: Japanese text"))
@@ -389,7 +396,7 @@ def review(number, one_more, work):
             print(f"{failed} rounds failed. Stop here and tell the maintainer what the reviewer and you disagree on.")
         print(f"VERDICT {result} {level}")
         if result != "fix":
-            status("success", "Nothing to fix" if result == "ok" else "Only small things to fix", url)
+            status(*(("success", "Nothing to fix") if result == "ok" else ("pending", "Only small things to fix")), url)
             return 0 if result == "ok" else 1
         status("failure", f"{failed} rounds failed: the maintainer decides" if failed >= ROUNDS else "Something to fix", url)
         return 3 if failed >= ROUNDS else 1
@@ -424,8 +431,9 @@ def review(number, one_more, work):
         if mended == [] and not any(r is None for r in rounds[rounds.index(at) + 1:]):
             print(f"Nothing was done about the last review, and nothing was said: {reviewed['html_url']}")
             return end("small", reviewed["html_url"], level)
-        # An answer without a change is for the reviewer to read.
-        if mended and size(work / "change", before) <= FIX and risk(work / "change", before)[0] == "green":
+        # An answer without a change is for the reviewer to read, and so is a change that leaves out a file with a finding.
+        named = set(re.findall(r"^\[(.+):\d+\]\(", reviewed["body"], re.M))
+        if mended and named <= {path for _, path in mended} and size(work / "change", before) <= FIX and risk(work / "change", before)[0] == "green":
             text = (f"{mark(commit, 'ok', level, raised)}\n\n## Review: the small things are done\n\n"
                     f"Commit {commit[:7]}, round {len(results) + 1}. Risk: **{level}**.\n\n"
                     f"Little has changed since [the review]({reviewed['html_url']}) of {at[1][:7]}, and nothing that has to be reviewed again. "

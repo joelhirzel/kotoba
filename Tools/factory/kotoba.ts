@@ -261,7 +261,7 @@ const publish = (pr, at, look, pages) =>
       );
     };
     const missing = look.shown.length - found.length;
-    let complete = missing === 0 && ["before", "now"].every((when) => look.shown.some((one) => one.when === when));
+    let complete = missing === 0 && ["before", "now"].every((when) => look.shown.some((one) => one.when === when && /\.(png|jpg)$/.test(one.file)));
     let done = yield* post(found, [...gallery(found), ...(missing ? [`${missing} of ${look.shown.length} pictures could not be used.`] : [])]);
     if (done.code !== 0 && found.length) {
       complete = false;
@@ -308,13 +308,13 @@ const revert = (pr) =>
     return number ? Number(number) : yield* Effect.fail(new Error(`This is no pull request: ${tail(made, 300)}`));
   });
 
-/** Whether a pull request does nothing but take this one back. Someone may have added something to it. */
+/** Whether a pull request leaves exactly what git makes of main without this one. Someone may have added something to it. */
 const onlyUndoes = (at, pr) =>
   Effect.map(
     must(
       `merged=$(gh api "repos/$1/pulls/$2" --jq .merge_commit_sha) && cd checkout && git fetch -q origin "$merged" || exit 1
-      what() { git diff --no-renames --unified=0 "$1" "$2" | git patch-id --verbatim | cut -d " " -f 1 }
-      wanted=$(what "$merged" "$merged^") && [[ -n $wanted && $wanted == $(what "$(git merge-base origin/main "$3")" "$3") ]] && print yes || print no`,
+      undone=$(git merge-tree --write-tree --merge-base "$merged" "$(git merge-base origin/main "$3")" "$merged^") || { print no; exit }
+      [[ $undone == $(git rev-parse "$3^{tree}") ]] && print yes || print no`,
       [repo, pr, at.sha],
     ),
     (answer) => answer === "yes",
@@ -479,7 +479,7 @@ ${ticket}
 ${earlier.length ? `- An earlier look at this ticket found the following broken. Begin with it:\n${earlier.map((b) => `  - ${b}`).join("\n")}\n` : ""}- When something is broken, do the same steps on main, which you build for the pictures of before anyway. If it ends the same way there and the ticket isn't about it, this change didn't break it. Then it goes into "before" and not into "broken", and doesn't count against the change.
 - Don't change, commit or push anything, and don't write on GitHub or in Linear. Close the simulator when you are done.
 
-Show it, as the skill says: the maintainer decides by your pictures and doesn't read the code. Return them in "shown", in the order to look at them, with a title of a few words, the full path of the file, and whether it is from before or now. Without one of each the change can't merge by itself. The report doesn't have to mention them. When there is nothing to see, return none and begin the report with an example of what happened before and what happens now.
+Show it, as the skill says: the maintainer decides by your pictures and doesn't read the code. Return them in "shown", in the order to look at them, with a title of a few words, the full path of the file, and whether it is from before or now. Without a picture of each the change can't merge by itself, and a video is none. The report doesn't have to mention them. When there is nothing to see, return none and begin the report with an example of what happened before and what happens now.
 
 Return verified: true only when nothing is in "broken" and nothing the ticket asks for is unchecked. Broken is one line for each thing that is. The report is Markdown, short, and gets published under the pull request: what works, what is broken with the steps to see it, what was broken before, what is odd, what wasn't checked. No paths of this Mac.
 
@@ -495,7 +495,7 @@ ${merged ? `Merged since the last time, as information and not as a task:\n\n${l
 - When something is broken, do it a second time. There is no other version to compare it with, and no pictures to show.
 - Don't change, commit or push anything, and don't write on GitHub or in Linear. Close the simulator when you are done.
 
-Return what is broken in "found", ${atOnce} at most, the worst first, and an empty list when nothing is. The report is Markdown, short: what works, what is broken, what is odd, what wasn't checked. No paths of this Mac.
+Return everything that is broken in "found", the worst first, and an empty list when nothing is. The first ${atOnce} get a ticket now, and the rest when it is found again. The report is Markdown, short: what works, what is broken, what is odd, what wasn't checked. No paths of this Mac.
 
 Each entry in "found" becomes a ticket, ${asTicket(open)}`;
 
@@ -567,7 +567,7 @@ const byItself = workflow(
       const at = yield* inTurn(step(`change-${n}`, { returns: Change }, change(back)));
       let wrong = at.conflict ? "Something that was merged later builds on it." : "";
       if (!wrong && !(yield* inTurn(step(`same-${n}`, { returns: Schema.Boolean }, onlyUndoes(at, pr))))) {
-        wrong = "The pull request for it does something else, too, or something that was merged later changed the same lines.";
+        wrong = "The pull request for it isn't just that, or something that was merged later changed the same lines.";
       }
       if (!wrong) {
         const checks = yield* inTurn(step(`check-${n}`, { returns: Result }, check(at)));

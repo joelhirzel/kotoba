@@ -32,8 +32,8 @@ const Change = Schema.Struct({
   title: Schema.String,
   url: Schema.String,
   files: Schema.Array(Schema.String),
-  /** The same as long as the change itself is, also after main was merged into its branch. */
-  patch: Schema.String,
+  /** This commit, and the earlier ones that it only merges main into. A yes to one of them still holds. */
+  same: Schema.Array(Schema.String),
   conflict: Schema.Boolean,
 });
 const Result = Schema.Struct({
@@ -105,16 +105,21 @@ const change = (pr) =>
     }
     const diff = `cd checkout && git diff --no-renames`;
     const files = yield* must(`${diff} --name-only -z "origin/main...$1"`, [at.head.sha]);
-    // Verbatim: the other ways ignore spaces, and "Keepgoing" would pass with the approval of "Keep going".
-    const patch = yield* must(`${diff} --full-index "origin/main...$1" | git patch-id --verbatim`, [at.head.sha]);
-    if (!patch) return yield* Effect.fail(new Error(`Pull request ${pr} changes nothing.`));
+    if (!files) return yield* Effect.fail(new Error(`Pull request ${pr} changes nothing.`));
+    // Goes back as long as a commit is nothing but main merged in, exactly as git does it by itself.
+    const same = `
+      cd checkout && at=$1 && print $at
+      while git rev-parse -q --verify "$at^2" > /dev/null && git merge-base --is-ancestor "$at^2" origin/main &&
+        [[ $(git merge-tree --write-tree "$at^1" "$at^2") == $(git rev-parse "$at^{tree}") ]]
+      do at=$(git rev-parse "$at^1") && print $at; done`;
+    const commits = yield* must(same, [at.head.sha]);
     return {
       sha: at.head.sha,
       branch: at.head.ref,
       title: at.title,
       url: at.html_url,
       files: files.split("\0").filter(Boolean),
-      patch: patch.split(" ")[0],
+      same: commits.split("\n"),
       conflict,
     };
   });
@@ -155,20 +160,15 @@ const required = (pr) =>
 const merge = (pr, at) =>
   Effect.gen(function* () {
     const now = yield* Effect.flatMap(must(`gh api "repos/$1/pulls/$2"`, [repo, pr]), json);
+    if (now.base.ref !== "main") return yield* Effect.fail(new Error(`Pull request ${pr} doesn't go to main any more.`));
     if (now.merged) return "merged";
-    if (now.state !== "open" || now.base.ref !== "main") return yield* Effect.fail(new Error(`Pull request ${pr} isn't open to main any more.`));
+    if (now.state !== "open") return yield* Effect.fail(new Error(`Pull request ${pr} is closed.`));
     if (now.head.sha !== at.sha) return "again";
     const level = yield* must(`gh api "repos/$1/compare/main...$2" --jq .behind_by`, [repo, at.sha]);
     if (level !== "0") return "again";
     yield* must(`gh api -X PUT "repos/$1/pulls/$2/merge" -f "sha=$3" -f merge_method=squash`, [repo, pr, at.sha]);
     return "merged";
   });
-
-/** Deletes the branch, unless something new was pushed to it after the merge. */
-const tidy = (at) =>
-  Effect.asVoid(
-    sh(`[[ $(gh api "repos/$1/git/ref/heads/$2" --jq .object.sha) == "$3" ]] && gh api -X DELETE "repos/$1/git/refs/heads/$2"`, [repo, at.branch, at.sha]),
-  );
 
 /** The ticket and what was said under it. Only the maintainer's own words are a task. */
 const read = (issue) =>
@@ -287,7 +287,7 @@ const ticket = workflow(
       brief: author(issue, text),
     });
 
-    // The patch that got past each stage. When only main has moved, the patch is the same, and the stage isn't repeated.
+    // The commit that got past each stage.
     let reviewed = "";
     let looked = "";
     let approved = "";
@@ -299,6 +299,7 @@ const ticket = workflow(
     for (let n = 1; ; n++) {
       const at = yield* step(`change-${n}`, { returns: Change }, change(pr));
       const findings = [];
+      const passed = (commit) => at.same.includes(commit);
       let enough = false;
       let missing = ""; // the only stage without a yes, which the maintainer can do without
 
@@ -307,15 +308,15 @@ const ticket = workflow(
         const checks = yield* step(`check-${n}`, { returns: Result }, check(at));
         if (!checks.ok) findings.push(checks.text);
       }
-      if (!findings.length && reviewed !== at.patch) {
+      if (!findings.length && !passed(reviewed)) {
         const result = yield* step(`review-${n}`, { returns: Result }, review(pr, oneMore));
         risk = /Risk: \*\*(\w+)\*\*/.exec(result.text)?.[1] ?? "high";
-        if (result.ok) reviewed = at.patch;
+        if (result.ok) reviewed = at.sha;
         else findings.push(`The review under ${at.url} has something to fix. Read it there, with all the answers.`);
         missing = result.ok ? "" : "review";
         enough = result.enough === true;
       }
-      if (!findings.length && looked !== at.patch && at.files.some(inApp)) {
+      if (!findings.length && !passed(looked) && at.files.some(inApp)) {
         const { value: look } = yield* agent(`look-${n}`, {
           project,
           workspace: { type: "worktree", baseRef: `origin/${at.branch}`, startFromOrigin: true },
@@ -333,7 +334,7 @@ const ticket = workflow(
           pullRequests.comment({ project, url: at.url }, `## Used the app: ${look.verified ? "works" : "not there yet"}\n\nCommit ${at.sha.slice(0, 7)}, by an agent that didn't write the change.\n\n${tail(look.report, 50_000)}`),
         );
         broken = [...look.broken];
-        if (look.verified) looked = at.patch;
+        if (look.verified) looked = at.sha;
         else findings.push(`An agent used the app. Its report is under ${at.url}:\n\n${tail(look.report)}`);
         missing = look.verified ? "" : "look";
       }
@@ -363,9 +364,9 @@ const ticket = workflow(
           });
           if (Option.isNone(answer) || answer.value.choice === "Stop") return yield* stop(`You stopped it after ${failed} rounds.`);
           if (answer.value.choice === "Merge anyway") {
-            if (missing === "review") reviewed = at.patch;
-            else looked = at.patch;
-            approved = at.patch;
+            if (missing === "review") reviewed = at.sha;
+            else looked = at.sha;
+            approved = at.sha;
             continue;
           }
           oneMore = true;
@@ -375,7 +376,7 @@ const ticket = workflow(
         continue;
       }
 
-      if (approved !== at.patch) {
+      if (!passed(approved)) {
         // Nothing merges by itself yet. What would have is written down, to see whether it can be trusted.
         const alone = risk === "low" && failed < rounds;
         const answer = yield* ask(`merge-${n}`, {
@@ -405,13 +406,12 @@ const ticket = workflow(
           }));
           continue;
         }
-        approved = at.patch;
+        approved = at.sha;
       }
 
       if ((yield* step(`merge-${n}/do`, { returns: Schema.String }, merge(pr, at))) === "merged") {
         yield* step("done", { returns: Schema.Void }, issues.setState(issue, "Done"));
         yield* step("tell", { returns: Schema.Void }, issues.comment(issue, `Merged: ${at.url}\n\n${summary}`));
-        yield* step("tidy", { returns: Schema.Void }, tidy(at));
         return { merged: at.url };
       }
     }
@@ -432,7 +432,7 @@ workflow(
         for (const status of ["running", "waiting", "paused"]) {
           if ((yield* runs({ workflow: ticket, status, limit: 1 })).length) return "";
         }
-        // The newest 200 are the most that T3 Code gives.
+        // T3 Code gives 200 at most, the newest. An older one waits until there are fewer.
         const open = yield* issues.list({ project, state: "open", sort: "created", limit: 200 });
         for (const issue of open.filter((i) => i.state.name === "Todo").reverse()) {
           if (!(yield* own(issue))) continue; // Linear's welcome ticket, for one

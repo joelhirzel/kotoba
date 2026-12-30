@@ -249,7 +249,7 @@ It needs `gh`, signed in as the maintainer, and `codex`. One review runs at a ti
 
 `Tools/factory/kotoba.ts` is a [T3 Code workflow](https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md) that takes a ticket from Linear to `main`. It runs on the maintainer's Mac while T3 Code is open.
 
-A ticket in "Todo" that the maintainer wrote is one that may be started. Each minute the workflow looks whether there is one, takes the oldest, and works on one at a time:
+A ticket in "Todo" that the maintainer wrote is one that may be started. Each minute the workflow looks whether there is one, takes the oldest (of the newest 200 open tickets, more it doesn't see), and works on one at a time:
 
 1. An agent does the ticket in its own copy of the code and opens a pull request. When the ticket can be read in two ways, or touches what the maintainer wants to be asked about, it asks first.
 2. `Tools/check.sh` runs on what is on GitHub, and `Tools/ui.sh` too when the app has changed.
@@ -257,7 +257,7 @@ A ticket in "Todo" that the maintainer wrote is one that may be started. Each mi
 4. When the app has changed, another agent uses it, and its report goes under the pull request.
 5. The maintainer is asked before the merge, and can also have something changed.
 
-Whatever is found goes back to the agent that wrote the change, and it starts again at 2. After three failed rounds the maintainer decides. When only `main` has moved, the checks run again and the rest isn't repeated. A ticket that is stopped goes back to "Backlog".
+Whatever is found goes back to the agent that wrote the change, and it starts again at 2. After three failed rounds the maintainer decides. When `main` has moved, it is merged into the branch and the checks run again, but the rest isn't repeated. A ticket that is stopped goes back to "Backlog".
 
 Questions are in T3 Code under Workflows, "Needs you". Each agent's chat can be opened from its run there, too.
 

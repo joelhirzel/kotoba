@@ -44,7 +44,14 @@ $A settings appearance dark
 
 ## Where to go
 
-`features.md`, next to this file, has every feature: how to get there, what proves it, what is easy to get wrong. For a change: its own feature, everything that shares a part with it, and one round through the app in light and dark. That is about half an hour. For a whole build: all of them, which takes more than an hour.
+`features.md`, next to this file, has every feature: how to get there, what proves it, what is easy to get wrong. How far to go depends on the risk that the review gave the change:
+
+- **Green:** what the ticket is about, in light and dark, and the pages that look different. About ten minutes.
+- **Yellow:** also everything that shares a part with it.
+- **Red, or when nobody told you:** also one round through the app in light and dark. About half an hour.
+- **A whole build:** all features, which takes more than an hour.
+
+The less you look at, the more it matters to say what you didn't. What you come across on the way counts, wherever it is.
 
 Go through a feature line by line, and do each thing a line says on each page it is about. A button that is there twice is two buttons: "Again" on a review says nothing about "Again" on the last page.
 

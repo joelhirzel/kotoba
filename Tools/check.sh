@@ -40,6 +40,7 @@ step "word data" word_data
 # The other steps read the word data. Without it they would check an old copy.
 (( $#failed )) && { print "\nFAILED: $failed. The rest was not checked"; exit 1 }
 [[ $1 == app ]] || step "house rules" Tools/checks/house.py
+[[ $1 == app ]] || step "review rules" Tools/checks/review_rules.py
 [[ $1 == app ]] || step "rules and learner" Tools/checks/run.sh learner
 [[ $1 == rules ]] || step "app" app
 

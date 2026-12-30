@@ -194,12 +194,13 @@ runs all of them and takes about two minutes:
 
 - The word data builds, and no word id is gone.
 - `Tools/checks/house.py`: there is no emoji in the app and its word data, every colour comes from the theme, and the text colours of the theme can be read on what they stand on, in light and dark (4.5 to 1, as WCAG asks for small text). The script has the list of these pairs. It doesn't see which pair a view picks, nor a colour that a view makes paler with `opacity`, so a new pair has to be added to the list. Some are too pale today, such as white on the chip that is picked in All words. They are listed as `KNOWN`, and can only get better (KOT-17).
+- `Tools/checks/review_rules.py`: how `Tools/review.py` rates the risk of a change, and what it makes of the rounds. What is green merges without the maintainer, so a new rule there needs a case here.
 - The rules and the simulated learner below.
 - The app and its UI tests build without a warning, with that word data in the app.
 
 GitHub does this for every pull request and every push to `main` (`.github/workflows/checks.yml`), in two halves:
 
-- **checks**, required for a merge: `Tools/check.sh rules` on Linux. The word data, the house rules, the rules and the learner need no Mac.
+- **checks**, required for a merge: `Tools/check.sh rules` on Linux. The word data, the house rules, the review's rules, the rules and the learner need no Mac.
 - **app**, not required: `Tools/check.sh app` on one of GitHub's Macs. Often none is free, and then it is cancelled after a while. That is why the whole of `Tools/check.sh`, and `Tools/ui.sh` for what can be seen, run on the maintainer's Mac before a merge.
 
 ### Using the app
@@ -245,9 +246,18 @@ has Codex review pull request 12 and writes the result under it. The changes are
 - GPT-6.2 Sol reviews a change, unless it touches one of the files in `CAREFUL_FILES` (`Tools/review.py`): those that save, grade and plan progress, the views that tell them to, and the words. These go to GPT-6.3 Astra, which is stronger and dearer. A new view that calls something in `ProgressStore` that changes progress belongs on that list. On 30 Dec 2026 Sol reviewed a change of the factory again in which Astra had found 12 things to fix. It found ten of them, and two more. It missed two rare ones.
 - It gets the app as it is on `main`, the app with the change, and what the author says. The rules it goes by come from `main`, and so does the script itself, so a change can't bring its own.
 - It works on copies in a temp folder, without network and without a view of the home folder. It can run the rules and add cases of its own there, but not build the app.
-- The status "review" on the commit is green when there is nothing to fix. A commit is reviewed once: a second run on it needs an answer under the review first, or the maintainer's word after three failed rounds. Otherwise it only repeats the result.
-- Each round starts fresh and gets the earlier reviews and answers to read. After three failed rounds in a row the maintainer decides.
-- The review names the risk of the change, by the files it touches (`RISKS` in `Tools/review.py`). Low: documents and new test files. Medium: screens, sound and the guide. High: progress, the session, word rows, word data, tools, checks and tests that are changed, and everything that isn't listed.
+- What it finds is one of three things. **Stop:** it must not be merged like this, because progress is lost, something wrong is learned, something private gets out, the app or a tool is broken in normal use, or a check gets weaker. **Fix:** true, but nobody is harmed. The author mends it, without another review when that is a green change itself. When it isn't, the reviewer looks once more, and small things it finds then stay, or there would always be one more. **Note:** good to know.
+- The status "review" on the commit is green when nothing stops it. A commit is reviewed once: a second run on it needs an answer under the review first, or the maintainer's word after three failed rounds. Otherwise it only repeats the result.
+- Each round starts fresh and gets the earlier reviews and answers to read. A round fails only when something stops the change. After three of these since the last time there was nothing to fix, the maintainer decides.
+- The review names the risk of the change. `risk` in `Tools/review.py` goes by the files and the lines it touches, and the highest counts. The reviewer can raise it, never lower it.
+
+  | | What | A look at the app | Merge |
+  |---|---|---|---|
+  | **green** | at most 80 lines in pages that are there, documents, new lines in the guide, and tests and cases that are added | the ticket, and pages that look different | by itself |
+  | **yellow** | more than that, a new page, where words are answered, what all pages share, sound, Japanese text, a line of the guide or a test that changes | also what shares a part with it | the maintainer |
+  | **red** | progress, the session, settings that are kept, word data, tools, checks, house rules, and everything that isn't listed | also a round through the app | the maintainer |
+
+  A page that calls something in `ProgressStore` or `Session` in another way than before is red, too, wherever the line is. Moving the line isn't.
 - Only pull requests from this repository by the maintainer's account are reviewed, because the reviewer runs what is in them.
 - `Tools/review.py --local` reviews the commits of a checkout before there is a pull request, and only prints the result. It goes by the rules in that checkout, so a change to the review can be tried before it counts.
 
@@ -262,19 +272,23 @@ A ticket in "Todo" that the maintainer wrote is one that may be started. Each mi
 1. An agent does the ticket in its own copy of the code and opens a pull request. When the ticket can be read in two ways, or touches what the maintainer wants to be asked about, it asks first.
 2. `Tools/check.sh` runs on what is on GitHub, and `Tools/ui.sh` too when the app has changed. Which of the main pages look different from `main` is passed on to 4 and shown in its report.
 3. `Tools/review.py` has the other model review it.
-4. When the app has changed, another agent uses it. Its report goes under the pull request. It begins with what the maintainer decides by: pictures of the page before and now, with a short video when something moves, or an example when there is nothing to see. A bug that is on `main` in the same way, and that the ticket isn't about, doesn't count against the change. Unless it has a ticket it gets one in "Backlog", where it waits until the maintainer moves it to "Todo". No ticket is written when the open ones can't all be read, because there are 200 or more or Linear doesn't answer, or when Linear doesn't take the new one. The comment under the first ticket then names the bug, and it takes someone to write the ticket.
-5. The maintainer is asked before the merge, and can also have something changed.
+4. When the app has changed, another agent uses it, the longer the higher the risk. Its report goes under the pull request. It begins with what the maintainer decides by: pictures of the page before and now, with a short video when something moves, or an example when there is nothing to see. A bug that is on `main` in the same way, and that the ticket isn't about, doesn't count against the change. Unless it has a ticket it gets one in "Backlog", where it waits until the maintainer moves it to "Todo". No ticket is written when the open ones can't all be read, because there are 200 or more or Linear doesn't answer, or when Linear doesn't take the new one. The comment under the first ticket then names the bug, and it takes someone to write the ticket.
+5. A green change merges by itself. With yellow and red the maintainer is asked before the merge, and can also have something changed. So they are with a green one that they have had a say in after a review, or when one of its pictures is missing.
+6. What has merged by itself is shown to the maintainer afterwards, under "Needs you" with its pictures, for a week. No other ticket waits for that. "Take it back" makes a pull request that undoes it, runs the checks, merges it, and puts the ticket back to "Backlog". When something newer builds on it, or the checks fail without it, that pull request stays open and the ticket says so.
 
-Everything else that is found goes back to the agent that wrote the change, and it starts again at 2. After three failed rounds the maintainer decides. When `main` has moved, it is merged into the branch and the checks run again, but the rest isn't repeated. A ticket that is stopped goes back to "Backlog".
+Everything else that is found goes back to the agent that wrote the change, and it starts again at 2. After three failed rounds the maintainer decides. Small things from the review go back, too, but aren't a failed round. When `main` has moved, it is merged into the branch and the checks run again, but the rest isn't repeated. A ticket that is stopped goes back to "Backlog".
 
 The ticket tells the story: a short comment when a pull request is there, when something goes back to the agent and why, when a question or the merge waits for the maintainer, and at the end. The pull request has the evidence: the review and the report with the pictures. The comments come from the maintainer's own account, so they begin with "Factory:", which a comment by hand shouldn't. By that an agent that starts the ticket over knows them as notes and not as the maintainer's words, and the one that uses the app doesn't get them at all. What the maintainer writes in an answer in T3 Code goes under the ticket, too. When Linear can't be reached, a comment is left out and the work goes on. A pause isn't told there.
 
+**At night** an agent goes through the whole app as it is on `main` (`kotoba-tour`), because by day each change is only looked at for itself. It begins with what was merged since the last time. What is broken gets a ticket in "Backlog", five at most. It starts in the first hour between 23:00 and 7:00 in which the Mac is awake with T3 Code open, once a night, and only when something was merged. There is one simulator for all, so a ticket that needs it waits for the tour, and the tour for a ticket.
+
 Questions are in T3 Code under Workflows, "Needs you", and only there they can be answered: what is written under a ticket is read when the work on it starts, not later. Each agent's chat can be opened from its run there, too.
 
-- **Setting it up:** `gh` 2.99 or newer (it uploads the pictures), Settings › Labs › Workflows, Linear under Settings › Source control & issues with its team bound to this project (new tickets have to land in "Backlog" there, as is usual, and not in "Todo"), then, in the folder of this repository, `sed "s|REPOSITORY|$PWD|" Tools/factory/kotoba.ts > ~/.t3/workflows/kotoba.ts`. T3 Code runs that copy, so a change counts only once that has run again. Run it when no ticket is on its way (`t3 workflow list` shows none that is running, waiting or paused): one that is can't go on with other steps than it began with.
+- **Setting it up:** `gh` 2.99 or newer (it uploads the pictures), Settings › Labs › Workflows, Linear under Settings › Source control & issues with its team bound to this project (new tickets have to land in "Backlog" there, as is usual, and not in "Todo"), then, in the folder of this repository, `sed "s|REPOSITORY|$PWD|" Tools/factory/kotoba.ts > ~/.t3/workflows/kotoba.ts`. T3 Code runs that copy, so a change counts only once that has run again. Run it when no ticket is on its way (`t3 workflow list` shows no `kotoba-ticket` that is running, waiting or paused), right after the change is merged: the workflow takes `Tools/review.py` from `main`, and the two have to fit: one that is can't go on with other steps than it began with.
 - **Switching it off:** move `kotoba.ts` out of that folder once no ticket is on its way. In a hurry, turn Workflows off in Labs, which pauses every run.
 - **A run that is paused** couldn't go on: no network, or an allowance is used up. `t3 workflow show <run>` says why. When it was an agent, open its chat first: it may have gone on by itself, and "Resume" would start a second one.
-- **Nothing merges by itself.** What would have merged as low risk is noted at each question: `t3 workflow store list kotoba/`.
+- **What was decided** about each ticket, and at which risk: `t3 workflow store list kotoba/`.
+- **Being asked about everything again:** in `kotoba.ts`, take out the block that begins with "Green merges by itself", and install it.
 
 ## Sources
 

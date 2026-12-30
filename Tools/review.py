@@ -5,7 +5,8 @@
     Tools/review.py 12 --one-more     another round after three failed ones: only when the maintainer says so
     Tools/review.py --local [folder]  review the last commits of a checkout against main, and only print the result
 
-Exit code 0: nothing to fix. 1: something to fix. 2: no review came about. 3: three rounds failed, the maintainer decides.
+Exit code 0: nothing to fix. 1: something stops it. 2: no review came about. 3: three rounds failed, the maintainer decides.
+4: only small things to fix, which is no failed round.
 
 The reviewer is Codex, because the changes are written with Claude. It works on copies in a temp folder, without network
 and without a view of the home folder. What it goes by is in Tools/review/instructions.md: for a pull request as it is on
@@ -20,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 from urllib.parse import quote
 
@@ -34,17 +36,24 @@ CAREFUL = "gpt-6.3-astra"
 CAREFUL_FILES = r"Kotoba/(App|Model)/.*|Kotoba/Views/(TodayView|SessionView|WordListView|WordRow|SettingsView)\.swift|Data/.*|Tools/build_content\.py"
 MINUTES = 40
 ROUNDS = 3
-MARK = re.compile(r"<!-- kotoba-review ([0-9a-f]{40}) (fix|ok) -->")
+CODES = {"ok": 0, "fix": 1, "small": 4}
+MARK = re.compile(r"<!-- kotoba-review ([0-9a-f]{40}) (fix|small|ok)(?: (green|yellow|red))? -->")
 
-# What a change touches decides how much can go wrong, not what its author calls it. The first line that fits counts,
-# and what no line knows is high.
-RISKS = [
-    ("medium", r"docs/guide\.md"),  # the rules every review goes by
-    ("low", r"docs/.*|README\.md"),
-    ("low if new", r"KotobaUITests/.*"),  # one line can switch a test off that is there already
-    ("high", r"Kotoba/(App|Model)/.*|Kotoba/Views/WordRow\.swift"),  # saving, grading, planning, and the swipe that answers
-    ("medium", r"Kotoba/(Views|Design|Audio|Assets\.xcassets)/.*"),
-]
+# What a change touches decides who has to look at it, not what its author calls it. The highest of all changed files counts.
+# Green merges by itself. Yellow and red wait for the maintainer, and red gets the longest look at the app.
+LEVELS = ("green", "yellow", "red")
+SMALL = 80  # lines of the app, added and removed. With more it is no small change
+TEXTS = r"docs/.*|README\.md|\.claude/skills/verify/features\.md"
+RULES = r"docs/guide\.md|\.claude/skills/verify/features\.md"  # what every change is held against
+CASES = r"KotobaUITests/.*\.swift|Tools/checks/session_rules/main\.swift"
+SCREENS = r"Kotoba/Views/[^/]+\.swift"
+ANSWERS = r"Kotoba/Views/(SessionView|WordRow)\.swift"  # a swipe there is an answer
+SHARED = r"Kotoba/(Views|Design|Audio|Assets\.xcassets)/.*"
+# A line that can end a test early or keep it from running.
+OFF = re.compile(r"XCTSkip|XCTExpectFailure|continueAfterFailure|\breturn\s*(//.*)?$|\bguard\b|\bif\s+(false|true)\b|#if|/\*|\bexit\(")
+# A line of a view that has to do with the saved progress, the session or the settings, but for looking up how far a word is.
+SAVED = re.compile(r"\b(progress|session|store)\b[?!]?\.(?!(?:isStarted|level|topLevel)\()\w+(\.\w+)*\s*([({]|[-+]?=(?!=))|AppStorage|UserDefaults|FileManager|\.write\(")
+JAPANESE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]+")
 
 
 class NoReview(Exception):
@@ -62,10 +71,19 @@ def github(path, *options, **more):
     return json.loads(run("gh", "api", f"repos/{REPO}/{path}", *options, **more))
 
 
-def changed(folder, base):
+def changed(folder, base, head="HEAD"):
     """Each changed file with what happened to it: A for added, M, D. Without renames: a moved file counts at both places."""
-    parts = run("git", "-C", folder, "diff", "--name-status", "--no-renames", "-z", f"{base}...HEAD").split("\0")
+    parts = run("git", "-C", folder, "diff", "--name-status", "--no-renames", "-z", base, head).split("\0")
     return list(zip(parts[::2], parts[1::2]))
+
+
+def added_and_removed(folder, base, head, path):
+    """The lines of a file that came and that went. None for one that isn't text."""
+    diff = run("git", "-C", folder, "diff", "--no-renames", "--no-color", "--no-ext-diff", "--unified=0", base, head, "--", f":(literal){path}")
+    if "\n@@" not in diff:
+        return [], []
+    body = diff[diff.index("\n@@"):].split("\n")
+    return [l[1:].strip() for l in body if l.startswith("+")], [l[1:].strip() for l in body if l.startswith("-")]
 
 
 def reviewer(folder, base):
@@ -73,15 +91,50 @@ def reviewer(folder, base):
     return CAREFUL if any(re.fullmatch(CAREFUL_FILES, path) for _, path in changed(folder, base)) else MODEL
 
 
-def risk(folder, base):
-    """The highest risk of all changed files, and the files that make it so."""
-    found = {}
-    for kind, path in changed(folder, base):
-        level = next((level for level, pattern in RISKS if re.fullmatch(pattern, path)), "high")
-        if level == "low if new":
-            level = "low" if kind == "A" else "high"
-        found.setdefault(level, []).append(path)
-    return next(((level, found[level]) for level in ("high", "medium", "low") if level in found), ("low", []))
+def risk(folder, base, head="HEAD"):
+    """How much can go wrong, one of LEVELS, and what makes it so. Whatever isn't known here is red."""
+    found, app = [], 0
+    for kind, path in changed(folder, base, head):
+        added, removed = added_and_removed(folder, base, head, path)
+
+        def differ(pattern):
+            """Whether the lines that fit are others than before. One that only moves is the same."""
+            return Counter(l for l in added if pattern.search(l)) != Counter(l for l in removed if pattern.search(l))
+
+        if kind not in ("A", "M", "D"):
+            found.append(("red", f"`{path}`"))  # a link where a file was, for one
+        elif re.fullmatch(TEXTS, path):
+            if re.fullmatch(RULES, path) and removed:
+                found.append(("yellow", f"`{path}`: a rule reads differently"))
+        elif re.fullmatch(CASES, path):
+            # A bug that is fixed gets a case, so adding one has to be fine. Whoever takes one away is asked.
+            if kind == "D" or removed or (kind == "M" and any(OFF.search(l) for l in added)):
+                found.append(("red" if path.startswith("Tools/") else "yellow", f"`{path}`: a check that was there changes"))
+        elif re.fullmatch(SHARED, path):
+            app += len(added) + len(removed)
+            if differ(SAVED):
+                found.append(("red", f"`{path}`: does something else with progress or settings"))
+            elif kind != "M":
+                found.append(("yellow", f"`{path}`: {'new' if kind == 'A' else 'gone'}"))
+            elif re.fullmatch(ANSWERS, path):
+                found.append(("yellow", f"`{path}`: words are answered there"))
+            elif not re.fullmatch(SCREENS, path):
+                found.append(("yellow", f"`{path}`: every page shares it"))
+            elif Counter(JAPANESE.findall("\n".join(added))) != Counter(JAPANESE.findall("\n".join(removed))):
+                found.append(("yellow", f"`{path}`: Japanese text"))
+        else:
+            found.append(("red", f"`{path}`"))
+    if app > SMALL:
+        found.append(("yellow", f"{app} lines of the app"))
+    level = max((l for l, _ in found), key=LEVELS.index, default="green")
+    return level, [why for l, why in found if l == level]
+
+
+def with_main(folder, commit, base):
+    """An earlier commit as it is with this state of main merged in, so that only what the author did is left to compare.
+    None when git can't tell."""
+    merged = subprocess.run(["git", "-C", folder, "merge-tree", "--write-tree", commit, base], capture_output=True, text=True)
+    return merged.stdout.split()[0] if merged.returncode == 0 else None
 
 
 def ask(work, model):
@@ -129,19 +182,36 @@ def ask(work, model):
 
 
 def prepare(work, base):
-    """What the reviewer finds beside the two copies."""
+    """What the reviewer finds beside the two copies. Gives the risk of the change as well."""
     (work / "temp").mkdir()
     (work / "bin").mkdir()
     shutil.copy(OWN / "swiftc", work / "bin")
-    diff = run("git", "-C", work / "change", "diff", f"{base}...HEAD")
+    diff = run("git", "-C", work / "change", "diff", base, "HEAD")
     if not diff:
         raise NoReview("There is no difference to main.")
     (work / "change.diff").write_text(diff, encoding="utf-8")
+    level, why = risk(work / "change", base)
+    (work / "risk.md").write_text("\n- ".join([level, *why]) + "\n", encoding="utf-8")
+    return level, why
 
 
-def report(answer, model, commit, base, level, files, number_of_round, work):
-    fixes = [f for f in answer["findings"] if f["kind"] == "fix"]
-    notes = [f for f in answer["findings"] if f["kind"] == "note"]
+def higher(level, why, answer):
+    """The reviewer can raise the risk, never lower it."""
+    if LEVELS.index(answer["risk"]) <= LEVELS.index(level):
+        return level, why
+    return answer["risk"], [f"the reviewer: {answer['risk_why'].strip()}"]
+
+
+def verdict(answer, again):
+    """fix: something stops the change. small: it only has small things. `again`: that was so the last time, too, and then
+    what is left of them stays. Or there would always be one more."""
+    kinds = {f["kind"] for f in answer["findings"]}
+    return "fix" if "stop" in kinds else "small" if "fix" in kinds and not again else "ok"
+
+
+def report(answer, model, commit, base, level, why, number_of_round, work, again=False):
+    stops, small, notes = ([f for f in answer["findings"] if f["kind"] == kind] for kind in ("stop", "fix", "note"))
+    result = verdict(answer, again)
 
     def text(value):
         value = re.sub(rf"({re.escape(str(work))}/)?\b(change|main)/(?=(Kotoba|KotobaUITests|Tools|Data|docs)/)", "", value.strip())
@@ -157,14 +227,23 @@ def report(answer, model, commit, base, level, files, number_of_round, work):
     def lines(items):
         return "\n".join(f"- {text(i)}" for i in items)
 
-    title = "nothing to fix" if not fixes else "one thing to fix" if len(fixes) == 1 else f"{len(fixes)} things to fix"
-    named = ", ".join(f"`{f}`" for f in files[:4]) + (f" and {len(files) - 4} more" if len(files) > 4 else "")
-    parts = [f"<!-- kotoba-review {commit} {'fix' if fixes else 'ok'} -->",
+    title = {"fix": f"{len(stops)} {'thing stops' if len(stops) == 1 else 'things stop'} it", "small": "only small things to fix",
+             "ok": "small things stay" if small else "nothing to fix"}[result]
+    reasons = "; ".join(text(w) for w in why[:4]) + (f"; and {len(why) - 4} more" if len(why) > 4 else "")
+    parts = [f"<!-- kotoba-review {commit} {result} {level} -->",
              f"## Review: {title}",
-             f"Commit {commit[:7]}, round {number_of_round}, by {model}, which didn't write the change. Risk: **{level}** ({named}).",
+             f"Commit {commit[:7]}, round {number_of_round}, by {model}, which didn't write the change. "
+             f"Risk: **{level}**{f' ({reasons})' if reasons else ''}.",
              text(answer["does"])]
-    for i, f in enumerate(fixes, 1):
-        parts.append(f"### {i}. {text(f['title'])}\n\n{place(f)}\n\n{text(f['happens'])}\n\n**How it was found:** {text(f['proof'])}")
+
+    def full(findings, first):
+        for i, f in enumerate(findings, first):
+            parts.append(f"### {i}. {text(f['title'])}\n\n{place(f)}\n\n{text(f['happens'])}\n\n**How it was found:** {text(f['proof'])}")
+
+    full(stops, 1)
+    if small:
+        parts.append("**Small things**, which don't stop it:")
+        full(small, len(stops) + 1)
     if notes:
         parts.append("### Worth knowing\n\n" + "\n".join(f"- **{text(f['title'])}** {place(f)}: {text(f['happens'])}" for f in notes))
     if answer["look_at"]:
@@ -172,7 +251,7 @@ def report(answer, model, commit, base, level, files, number_of_round, work):
     parts.append("<details><summary>What was checked</summary>\n\n" + lines(answer["checked"]) + "\n\n</details>")
     if answer["not_checked"]:
         parts.append("<details><summary>What wasn't checked</summary>\n\n" + lines(answer["not_checked"]) + "\n\n</details>")
-    return "\n\n".join(parts), fixes
+    return "\n\n".join(parts), result
 
 
 def local(folder):
@@ -184,14 +263,14 @@ def local(folder):
         commit = run("git", "-C", folder, "rev-parse", "HEAD").strip()
         run("git", "clone", "-q", work / "change", work / "main")
         run("git", "-C", work / "main", "checkout", "-q", "--detach", base)
-        prepare(work, base)
+        level, why = prepare(work, base)
         about = run("git", "-C", folder, "log", "--reverse", "--format=%s%n%n%b", f"{base}..HEAD")
         (work / "about.md").write_text(about, encoding="utf-8")
-        level, files = risk(work / "change", base)
         model = reviewer(work / "change", base)
-        text, fixes = report(ask(work, model), model, commit, base, level, files, 1, work)
+        answer = ask(work, model)
+        text, result = report(answer, model, commit, base, *higher(level, why, answer), 1, work)
     print(text)
-    return 1 if fixes else 0
+    return CODES[result]
 
 
 def pull_request(number, one_more):
@@ -231,7 +310,8 @@ def review(number, one_more, work):
     comments = [c for page in github(f"issues/{number}/comments", "--paginate", "--slurp") for c in page if c["user"]["login"] == owner]
     rounds = [MARK.match(c["body"]) for c in comments]  # None for a comment that is no review
     results = [r[2] for r in rounds if r]
-    failed = len(results) - max((i for i, r in enumerate(results, 1) if r == "ok"), default=0)
+    failed = results[max((i for i, r in enumerate(results, 1) if r == "ok"), default=0):].count("fix")
+    again = results[-1:] == ["small"]
     one_more = one_more and failed >= ROUNDS
 
     def status(state, description, url=None):
@@ -240,9 +320,9 @@ def review(number, one_more, work):
 
     def end(result, url):
         """The status that goes with a review, and the exit code. `failed` counts this review too."""
-        if result == "ok":
-            status("success", "Nothing to fix", url)
-            return 0
+        if result != "fix":
+            status("success", "Nothing to fix" if result == "ok" else "Only small things to fix", url)
+            return CODES[result]
         status("failure", f"{failed} rounds failed: the maintainer decides" if failed >= ROUNDS else "Something to fix", url)
         if failed >= ROUNDS:
             print(f"{failed} rounds failed in a row. Stop here and tell the maintainer what the reviewer and you disagree on.")
@@ -251,33 +331,51 @@ def review(number, one_more, work):
 
     last = max((i for i, r in enumerate(rounds) if r and r[1] == commit), default=None)
     if last is not None and all(rounds[last:]) and not one_more:
-        print(f"This commit has been reviewed, and nothing was said since: {comments[last]['html_url']}")
+        print(f"This commit has been reviewed, and nothing was said since. Risk: **{rounds[last][3] or 'red'}**. {comments[last]['html_url']}")
         return end(rounds[last][2], comments[last]["html_url"])
-    if failed >= ROUNDS and not one_more:
+    if failed >= ROUNDS and not one_more and not again:
         return end("fix", pr["html_url"])
 
     run("git", "clone", "-q", work / "main", work / "change")
     run("git", "-C", work / "change", "fetch", "-q", URL, commit)
     run("git", "-C", work / "change", "checkout", "-q", "--detach", commit)
     base = run("git", "-C", work / "change", "merge-base", "origin/main", commit).strip()
-    prepare(work, base)
+    level, why = prepare(work, base)
     (work / "about.md").write_text(f"# {pr['title']}\n\n{pr['body'] or ''}\n", encoding="utf-8")
     if results:
         (work / "earlier.md").write_text("\n\n---\n\n".join(c["body"] for c in comments), encoding="utf-8")
         for r in filter(None, rounds):  # gone from the branch after a rebase, but GitHub still has them
             subprocess.run(["git", "-C", work / "change", "fetch", "-q", URL, r[1]], capture_output=True)
-    level, files = risk(work / "change", base)
+
+    def post(text):
+        return github(f"issues/{number}/comments", "--input", "-", input=json.dumps({"body": text}))["html_url"]
+
+    if again:
+        # The small things have been seen to. Only when that was no small change itself does it take another review.
+        at, reviewed = [(r, c) for r, c in zip(rounds, comments) if r][-1]
+        before = with_main(work / "change", at[1], base)
+        if before and risk(work / "change", before)[0] == "green":
+            level = max(level, at[3] or "red", key=LEVELS.index)
+            text = (f"<!-- kotoba-review {commit} ok {level} -->\n\n## Review: the small things are done\n\n"
+                    f"Commit {commit[:7]}, round {len(results) + 1}. Risk: **{level}**.\n\n"
+                    f"Little has changed since [the review]({reviewed['html_url']}) of {at[1][:7]}, and nothing that has to be reviewed again. "
+                    f"So nobody has: [what has changed]({URL}/compare/{at[1]}..{commit}).")
+            url = post(text)
+            print(f"{text}\n\n{url}")
+            return end("ok", url)
+
     model = reviewer(work / "change", base)
     status("pending", f"Round {len(results) + 1} is running")
     try:
-        text, fixes = report(ask(work, model), model, commit, base, level, files, len(results) + 1, work)
-        url = github(f"issues/{number}/comments", "--input", "-", input=json.dumps({"body": text}))["html_url"]
+        answer = ask(work, model)
+        text, result = report(answer, model, commit, base, *higher(level, why, answer), len(results) + 1, work, again)
+        url = post(text)
     except BaseException:
         status("error", "No review came about")  # why is for the terminal: it can name private paths
         raise
     print(f"{text}\n\n{url}")
-    failed = failed + 1 if fixes else 0
-    return end("fix" if fixes else "ok", url)
+    failed += result == "fix"
+    return end(result, url)
 
 
 def main():
@@ -294,4 +392,5 @@ def main():
     return 2
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

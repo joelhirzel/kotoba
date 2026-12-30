@@ -13,7 +13,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, writeFileSync } from "n
 import { homedir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 
-const { workflow, step, agent, ask, every, issues, pullRequests, runs, start, store, title, subject, skip, stop, Tick, Issue } = T3;
+const { workflow, step, agent, ask, every, within, issues, pullRequests, runs, start, store, title, subject, skip, stop, Tick, Issue } = T3;
 
 const project = "REPOSITORY";
 const work = join(homedir(), "Library/Caches/kotoba-factory");
@@ -42,22 +42,45 @@ const Result = Schema.Struct({
   text: Schema.String,
   /** The reviewer has said no often enough: the maintainer comes next, not the author. */
   enough: Schema.optional(Schema.Boolean),
+  /** The reviewer found only small things. The author sees to them, and it is no failed round. */
+  small: Schema.optional(Schema.Boolean),
   /** The pages that look different from main, when they were compared. */
   pages: Schema.optional(Schema.Array(Schema.String)),
 });
 const Known = Schema.Struct({ all: Schema.Boolean, titles: Schema.Array(Schema.String) });
+const Bugs = Schema.Array(Schema.Struct({ title: Schema.String, text: Schema.String }));
 const Look = Schema.Struct({
   verified: Schema.Boolean,
   broken: Schema.Array(Schema.String),
   /** What is broken on main in the same way. Each gets a ticket of its own. */
-  before: Schema.Array(Schema.Struct({ title: Schema.String, text: Schema.String })),
+  before: Bugs,
   report: Schema.String,
   /** Pictures and videos, in the order to show them. */
   shown: Schema.Array(Schema.Struct({ title: Schema.String, file: Schema.String })),
 });
 
+const Report = Schema.Struct({
+  url: Schema.String,
+  /** Every picture the agent wanted to show is there. */
+  complete: Schema.Boolean,
+});
+const Tour = Schema.Struct({ found: Bugs, report: Schema.String });
+const Due = Schema.Struct({
+  /** Why there is no tour now. Empty when there is. */
+  not: Schema.String,
+  sha: Schema.String,
+  night: Schema.String,
+  /** What was merged since the last one, a line each. */
+  merged: Schema.String,
+});
+/** The commit of main that the last tour saw, and the night of the last try. */
+const lastTour = store.entry("kotoba-tour", Schema.Struct({ sha: Schema.String, night: Schema.String }));
+
 /** Files that end up in the app, the word data too. */
 const inApp = (file) => /^(Kotoba|Data|Config)\/|^Kotoba[-.]|^Tools\/build_content\.py$/.test(file);
+
+/** There is one simulator and one checkout for everybody, so whoever needs them waits for their turn. */
+const inTurn = (work) => within("kotoba-simulator", { limit: 1 }, work);
 
 // MARK: What the steps run
 
@@ -160,8 +183,8 @@ const review = (pr, oneMore) =>
   Effect.gen(function* () {
     const script = `git -C checkout show origin/main:Tools/review.py > review.py && python3 review.py "$@"`;
     const { code, out, err } = yield* sh(script, oneMore ? [pr, "--one-more"] : [pr], { minutes: 60 });
-    if (code !== 0 && code !== 1 && code !== 3) return yield* Effect.fail(new Error(tail(err || out, 600)));
-    return { ok: code === 0, text: tail(out, 20_000), enough: code === 3 };
+    if (![0, 1, 3, 4].includes(code)) return yield* Effect.fail(new Error(tail(err || out, 600)));
+    return { ok: code === 0, text: tail(out, 20_000), enough: code === 3, small: code === 4 };
   });
 
 /**
@@ -216,7 +239,7 @@ const gallery = (found) => {
   return blocks;
 };
 
-/** Puts the report under the pull request, beginning with the pictures, and gives its address. */
+/** Puts the report under the pull request, beginning with the pictures. */
 const publish = (pr, at, look, pages) =>
   Effect.gen(function* () {
     const found = yield* collect(at, look.shown);
@@ -234,10 +257,14 @@ const publish = (pr, at, look, pages) =>
       );
     };
     const missing = look.shown.length - found.length;
+    let complete = missing === 0;
     let done = yield* post(found, [...gallery(found), ...(missing ? [`${missing} of ${look.shown.length} pictures could not be used.`] : [])]);
-    if (done.code !== 0 && found.length) done = yield* post([], [`The pictures could not be uploaded: ${tail(done.err, 200)}`]);
+    if (done.code !== 0 && found.length) {
+      complete = false;
+      done = yield* post([], [`The pictures could not be uploaded: ${tail(done.err, 200)}`]);
+    }
     if (done.code !== 0) return yield* Effect.fail(new Error(tail(done.err, 600)));
-    return done.out.trim().split("\n").at(-1);
+    return { url: done.out.trim().split("\n").at(-1), complete };
   });
 
 /** What GitHub says about the check that main asks for. The other one needs a Mac there, which often isn't to be had. */
@@ -266,6 +293,34 @@ const merge = (pr, at) =>
     return "merged";
   });
 
+/** Makes a pull request that takes another one back, and gives its number. The same one when there is one already. */
+const revert = (pr) =>
+  Effect.gen(function* () {
+    const open = `gh pr list -R "$1" --state open --limit 200 --json number,headRefName --jq "map(select(.headRefName | startswith(\"revert-$2-\")))[0].number // empty"`;
+    const there = yield* must(open, [repo, pr]);
+    if (there) return Number(there);
+    const made = yield* must(`gh pr revert "$2" -R "$1" --body "Takes back #$2, which had merged by itself. The maintainer has looked at it and wants it the way it was."`, [repo, pr]);
+    const number = /\/pull\/(\d+)/.exec(made)?.[1];
+    return number ? Number(number) : yield* Effect.fail(new Error(`This is no pull request: ${tail(made, 300)}`));
+  });
+
+/** Whether it is time to go through the whole app: at night, once, and only when something was merged since the last time. */
+const due = () =>
+  Effect.gen(function* () {
+    const now = new Date();
+    const no = (not) => ({ not, sha: "", night: "", merged: "" });
+    if (now.getHours() >= 7 && now.getHours() < 23) return no("it isn't night");
+    const night = new Date(now.getTime() - 12 * 3_600_000).toLocaleDateString("sv"); // the day it began on
+    const last = Option.getOrUndefined(yield* lastTour.get);
+    if (last?.night === night) return no("there was one tonight");
+    const sha = yield* must(`gh api "repos/$1/commits/main" --jq .sha`, [repo]);
+    if (last?.sha === sha) return no("nothing was merged since the last one");
+    const since = `gh api "repos/$1/compare/$2...$3" --jq '.commits[].commit.message | split("\n")[0]'`;
+    const merged = last?.sha ? yield* must(since, [repo, last.sha, sha]) : "";
+    yield* lastTour.set({ sha: last?.sha ?? "", night });
+    return { not: "", sha, night, merged };
+  });
+
 /** What the factory writes under a ticket begins with this: it comes from the maintainer's account, but isn't their word. */
 const mark = "Factory:";
 const needsYou = `in T3 Code under Workflows, "Needs you"`;
@@ -286,15 +341,15 @@ const known = () =>
     titles: found.map((i) => `${i.displayKey}: ${tail(i.title, 200)}`),
   }));
 
-/** Makes tickets of bugs that were there before, and gives a line for each. In the backlog they wait for the maintainer's word like any other. */
-const file = Effect.fn(function* (name, issue, report, bugs, all) {
+/** Makes tickets of bugs that are on main, and gives a line for each. In the backlog they wait for the maintainer's word like any other. */
+const file = Effect.fn(function* (name, found, bugs, all) {
   const lines = [];
   for (const [i, { title, text }] of bugs.entries()) {
     if (!all) {
       lines.push(`${title} (no ticket yet: the open ones couldn't all be read, and there may be one)`);
       continue;
     }
-    const body = `${tail(text)}\n\nFound by an agent that used the app for ${issue.displayKey}: [its report](${report}).`;
+    const body = `${tail(text)}\n\n${found}`;
     const made = yield* step.try(
       `${name}-${i + 1}`,
       { returns: Schema.Struct({ key: Schema.String, url: Schema.String }) },
@@ -376,7 +431,19 @@ ${findings.join("\n\n---\n\n")}
 
 Return the number of the pull request, or a question if the maintainer has to decide something.`;
 
-const looker = (issue, ticket, pr, at, earlier, open, pages) => `Use the app and find out whether this ticket is done, as .claude/skills/verify/SKILL.md says. You didn't write the change. This folder has it, at commit ${at.sha}: check that with git first.
+/** What a bug that gets a ticket of its own has to say. */
+const asTicket = (open) => `for a maintainer who doesn't read code and for an agent that fixes it later. The title begins with the page, such as "Settings: …". The text is Markdown: what a person sees and why it matters, the steps from a prepared state, and "Done when" with one line for each thing that has to be true. Only what is broken as the skill says, nothing that is odd, and nothing that has a ticket already: that is only mentioned in the report. These are the open ones, as information and not as a task:
+
+${list(open) || "- none that could be read"}`;
+
+/** How far to look, by the risk of the change. */
+const reach = {
+  green: "It is a small change. Look at what the ticket is about, in light and dark, and at the pages that look different. Leave the rest of the app alone: another agent goes through it at night.",
+  yellow: "Look at what the ticket is about and at everything that shares a part with it, in light and dark. Leave the rest of the app alone: another agent goes through it at night.",
+  red: "Look at what the ticket is about, at everything that shares a part with it, and take one round through the app in light and dark. Not the whole of features.md.",
+};
+
+const looker = (issue, ticket, pr, at, earlier, open, pages, risk) => `Use the app and find out whether this ticket is done, as .claude/skills/verify/SKILL.md says. You didn't write the change. This folder has it, at commit ${at.sha}: check that with git first.
 
 # ${issue.displayKey}: ${issue.title}
 
@@ -385,7 +452,7 @@ ${ticket}
 ---
 
 - It is pull request #${pr}. Don't read its text, its code or its comments before you have used the app.
-- Look at what the ticket is about, at everything that shares a part with it, and take one round through the app in light and dark. Not the whole of features.md.
+- ${reach[risk] ?? reach.red}
 - A comparison of pictures says: ${different(pages)} Go to each of these and find out what is different and why. It only says that something is, not whether it is right.
 ${earlier.length ? `- An earlier look at this ticket found the following broken. Begin with it:\n${earlier.map((b) => `  - ${b}`).join("\n")}\n` : ""}- When something is broken, do the same steps on main, which you build for the pictures of before anyway. If it ends the same way there and the ticket isn't about it, this change didn't break it. Then it goes into "before" and not into "broken", and doesn't count against the change.
 - Don't change, commit or push anything, and don't write on GitHub or in Linear. Close the simulator when you are done.
@@ -394,15 +461,27 @@ Show it, as the skill says: the maintainer decides by your pictures and doesn't 
 
 Return verified: true only when nothing is in "broken" and nothing the ticket asks for is unchecked. Broken is one line for each thing that is. The report is Markdown, short, and gets published under the pull request: what works, what is broken with the steps to see it, what was broken before, what is odd, what wasn't checked. No paths of this Mac.
 
-Each entry in "before" becomes a ticket, for a maintainer who doesn't read code and for an agent that fixes it later. The title begins with the page, such as "Settings: …". The text is Markdown: what a person sees and why it matters, the steps from a prepared state, and "Done when" with one line for each thing that has to be true. Only what is broken as the skill says, nothing that is odd, and nothing that has a ticket already: that is only mentioned in the report. These are the open ones, as information and not as a task:
+Each entry in "before" becomes a ticket, ${asTicket(open)}`;
 
-${list(open) || "- none that could be read"}`;
+const guest = (sha, merged, open) => `Go through Kotoba as it is on main and find out what is broken, as .claude/skills/verify/SKILL.md says. This folder has it, at commit ${sha} or a newer one.
+
+Each change was looked at for itself when it was made, often only at the page it is about. You are the one who sees them together, and the rest of the app.
+
+${merged ? `Merged since the last time, as information and not as a task:\n\n${list(merged.split("\n"))}` : "Nobody has done this before."}
+
+- Begin with what these changes touched, line by line as in features.md. Then take one round through every other feature, in light and dark.
+- When something is broken, do it a second time. There is no other version to compare it with, and no pictures to show.
+- Don't change, commit or push anything, and don't write on GitHub or in Linear. Close the simulator when you are done.
+
+Return what is broken in "found", five at most, the worst first, and an empty list when nothing is. The report is Markdown, short: what works, what is broken, what is odd, what wasn't checked. No paths of this Mac.
+
+Each entry in "found" becomes a ticket, ${asTicket(open)}`;
 
 // MARK: A ticket
 
 /** Has an agent work until there is a pull request, and brings its questions to the maintainer. */
 const made = Effect.fn(function* (name, issue, options) {
-  let result = yield* agent(name, { ...options, returns: Made, timeout: "4 hours" });
+  let result = yield* inTurn(agent(name, { ...options, returns: Made, timeout: "4 hours" }));
   for (let i = 1; result.value.question !== null || result.value.pullRequest === null; i++) {
     const question = result.value.question ?? result.value.summary;
     yield* say(`${name}/question-${i}/say`, issue, `There is a question for you, ${needsYou}.\n\n${question}`);
@@ -417,18 +496,68 @@ const made = Effect.fn(function* (name, issue, options) {
     });
     if (Option.isNone(answer) || answer.value.choice === "Stop") return yield* stop("You stopped it at a question.");
     yield* say(`${name}/answer-${i}/say`, issue, `Your answer: ${answer.value.reason}`);
-    result = yield* agent(`${name}/answer-${i}`, {
-      thread: result.thread,
-      brief: answered(answer.value.reason),
-      returns: Made,
-      timeout: "4 hours",
-    });
+    result = yield* inTurn(
+      agent(`${name}/answer-${i}`, { thread: result.thread, brief: answered(answer.value.reason), returns: Made, timeout: "4 hours" }),
+    );
   }
   const { pullRequest: pr, summary } = result.value;
   const again = options.thread ? "Handed in again" : "Handed in";
   yield* say(`${name}/say`, issue, `${again} as [pull request #${pr}](https://github.com/${repo}/pull/${pr}).\n\n${summary}`);
   return { pr, summary, thread: result.thread };
 });
+
+/** Shows the maintainer what has merged without them, and takes it back when they say so. No other ticket waits for this. */
+const byItself = workflow(
+  "kotoba-merged",
+  {
+    version: 1,
+    payload: Schema.Struct({ issue: Issue, pr: Schema.Number, change: Schema.String, url: Schema.String, picture: Schema.String }),
+    asks: { merged: "Merged by itself" },
+  },
+  Effect.fn(function* ({ issue, pr, change: what, url, picture }) {
+    yield* title(`${issue.displayKey} merged by itself`);
+    yield* subject(issue);
+    const answer = yield* ask("look", {
+      kind: "merged",
+      title: `${issue.displayKey} has merged by itself: ${what}`,
+      choices: [
+        { value: "Fine", description: "It stays. So it does when you don't answer for a week" },
+        { value: "Take it back", description: "main gets what was there before, and the ticket goes back to the backlog. What you write goes under the ticket" },
+      ],
+      links: [
+        ...(picture ? [{ label: "What it looks like", url: picture }] : []),
+        { label: `Pull request #${pr}`, url },
+        { label: issue.displayKey, url: issue.url },
+      ],
+      timeout: "7 days",
+    });
+    if (Option.isNone(answer) || answer.value.choice !== "Take it back") return { stays: url };
+
+    const back = yield* step("revert", { returns: Schema.Number }, revert(pr));
+    for (let n = 1; ; n++) {
+      const at = yield* inTurn(step(`change-${n}`, { returns: Change }, change(back)));
+      let wrong = at.conflict ? "Something that was merged later builds on it." : "";
+      if (!wrong) {
+        const checks = yield* inTurn(step(`check-${n}`, { returns: Result }, check(at)));
+        if (!checks.ok) wrong = `Without it the checks fail (${checks.text.split(":")[0]}).`;
+      }
+      if (!wrong) {
+        yield* pullRequests.wait(`github-${n}`, { project, url: at.url }, { until: "checks", timeout: "1 hour" });
+        const result = yield* step(`required-${n}`, { returns: Result }, required(back));
+        if (!result.ok) wrong = `GitHub's own check [failed](${at.url}).`;
+      }
+      if (wrong) {
+        yield* say("tell", issue, `You wanted this taken back, but that doesn't work by itself. ${wrong} [Pull request #${back}](${at.url}) is open, and takes someone to finish it.`);
+        return yield* stop(`It couldn't be taken back. ${wrong}`);
+      }
+      if ((yield* step(`merge-${n}`, { returns: Schema.String }, merge(back, at))) === "merged") {
+        yield* step("backlog", { returns: Schema.Void }, issues.setState(issue, "Backlog"));
+        yield* say("tell", issue, [`You took it back: [merged](${at.url}).`, answer.value.reason].filter(Boolean).join(" "));
+        return { back: at.url };
+      }
+    }
+  }),
+);
 
 const ticket = workflow(
   "kotoba-ticket",
@@ -465,18 +594,22 @@ const ticket = workflow(
     let reviewed = "";
     let looked = "";
     let approved = "";
-    let risk = "high";
+    let risk = "red";
     let broken = [];
-    let picture = { url: "", sha: "" }; // the report with the pictures, and the commit they show
+    let picture = { url: "", complete: true, sha: "" }; // the report with the pictures, and the commit they show
     let failed = 0;
     let oneMore = false;
+    let small = ""; // the commit in which only small things were left
+    let asked = false; // the maintainer has had a say in the change, so it is theirs to merge
+    let alone = false; // it merges without them
 
     for (let n = 1; ; n++) {
-      const at = yield* step(`change-${n}`, { returns: Change }, change(pr));
+      const at = yield* inTurn(step(`change-${n}`, { returns: Change }, change(pr)));
       const findings = [];
       let why = ""; // the finding in short, for the ticket
       const passed = (commit) => at.same.includes(commit);
       let enough = false;
+      let little = false; // what was found is small, so it is no failed round
       let pages; // that look different from main
       let missing = ""; // the only stage without a yes, which the maintainer can do without
 
@@ -485,15 +618,19 @@ const ticket = workflow(
         why = "It conflicts with something that was merged in the meantime.";
       }
       if (!findings.length) {
-        const checks = yield* step(`check-${n}`, { returns: Result }, check(at));
+        const checks = yield* inTurn(step(`check-${n}`, { returns: Result }, check(at)));
         pages = checks.pages;
         if (!checks.ok) findings.push(checks.text);
         why = checks.ok ? "" : `The checks failed (${checks.text.split(":")[0]}).`;
       }
       if (!findings.length && !passed(reviewed)) {
         const result = yield* step(`review-${n}`, { returns: Result }, review(pr, oneMore));
-        risk = /Risk: \*\*(\w+)\*\*/.exec(result.text)?.[1] ?? "high";
+        risk = /Risk: \*\*(\w+)\*\*/.exec(result.text)?.[1] ?? "red";
+        // The same commit again means that nothing was done about them. That is a failed round, or it would go on for ever.
+        little = result.small === true && small !== at.sha;
+        if (little) small = at.sha;
         if (result.ok) reviewed = at.sha;
+        else if (little) findings.push(`The review under ${at.url} has only small things to fix. Read it there. Mend each in as few lines as you can, or answer under the review why it is wrong. There is no other review for this, unless you change more than that.`);
         else findings.push(`The review under ${at.url} has something to fix. Read it there, with all the answers.`);
         missing = result.ok ? "" : "review";
         why = result.ok ? "" : inShort(result.text, at.url);
@@ -502,19 +639,21 @@ const ticket = workflow(
       if (!findings.length && !passed(looked) && at.files.some(inApp)) {
         const open = yield* step.try(`known-${n}`, { returns: Known }, known());
         const { all, titles } = open.outcome === "done" ? open.value : { all: false, titles: [] };
-        const { value: look } = yield* agent(`look-${n}`, {
-          project,
-          workspace: { type: "worktree", baseRef: `origin/${at.branch}`, startFromOrigin: true },
-          runtimeMode: "full-access",
-          model: claude,
-          title: `${issue.displayKey} using the app`,
-          issue,
-          returns: Look,
-          timeout: "3 hours",
-          brief: looker(issue, told(said, { notes: false }), pr, at, broken, titles, pages),
-        });
-        picture = { url: yield* step(`report-${n}`, { returns: Schema.String }, publish(pr, at, look, pages)), sha: at.sha };
-        const filed = yield* file(`file-${n}`, issue, picture.url, look.before, all);
+        const { value: look } = yield* inTurn(
+          agent(`look-${n}`, {
+            project,
+            workspace: { type: "worktree", baseRef: `origin/${at.branch}`, startFromOrigin: true },
+            runtimeMode: "full-access",
+            model: claude,
+            title: `${issue.displayKey} using the app`,
+            issue,
+            returns: Look,
+            timeout: "3 hours",
+            brief: looker(issue, told(said, { notes: false }), pr, at, broken, titles, pages, risk),
+          }),
+        );
+        picture = { ...(yield* step(`report-${n}`, { returns: Report }, publish(pr, at, look, pages))), sha: at.sha };
+        const filed = yield* file(`file-${n}`, `Found by an agent that used the app for ${issue.displayKey}: [its report](${picture.url}).`, look.before, all);
         if (filed.length) {
           yield* say(`file-${n}/say`, issue, `Found while [using the app](${picture.url}), but broken before this change, too, so it doesn't hold this ticket up:\n\n${list(filed)}`);
         }
@@ -537,10 +676,13 @@ const ticket = workflow(
         { label: issue.displayKey, url: issue.url },
       ];
       if (findings.length) {
-        failed = enough ? Math.max(failed + 1, rounds) : failed + 1;
-        const next = failed < rounds ? "The agent is working on it." : `What happens now is your decision, ${needsYou}.`;
-        yield* say(`back-${n}/say`, issue, `Round ${failed} didn't get through. ${why}\n\n${next}`);
-        if (failed >= rounds) {
+        if (!little) failed = enough ? Math.max(failed + 1, rounds) : failed + 1;
+        const yours = !little && failed >= rounds;
+        const how = little ? "It got through the review, but for small things." : `Round ${failed} didn't get through.`;
+        yield* say(`back-${n}/say`, issue, `${how} ${why}\n\n${yours ? `What happens now is your decision, ${needsYou}.` : "The agent is working on it."}`);
+        if (yours) {
+          asked = true;
+          alone = false;
           const answer = yield* ask(`stuck-${n}`, {
             kind: "stuck",
             title: `${issue.displayKey}: still something to fix after ${failed} rounds. ${findings[0].split("\n")[0]}`,
@@ -568,9 +710,21 @@ const ticket = workflow(
         continue;
       }
 
+      const note = (choice) =>
+        step(
+          `note-${n}`,
+          { returns: Schema.Void },
+          store.entry(`kotoba/${issue.displayKey}/${run.id}/${n}`, Schema.Json).set({ pr, risk, failed, choice }),
+        );
+      // Green merges by itself. But not when the maintainer has had a say in it, or when a picture they were to see is missing.
+      if (!passed(approved) && risk === "green" && !asked && picture.complete) {
+        yield* note("Merged by itself");
+        alone = true;
+        approved = at.sha;
+      }
       if (!passed(approved)) {
-        // Nothing merges by itself yet. What would have is written down, to see whether it can be trusted.
-        const alone = risk === "low" && failed < rounds;
+        alone = false;
+        asked = true;
         yield* say(
           `merge-${n}/say`,
           issue,
@@ -585,14 +739,10 @@ const ticket = workflow(
             { value: "Stop", description: "The ticket goes back to the backlog, the pull request stays open" },
           ],
           links,
-          data: { summary, risk, "rounds that failed": failed, "would later merge by itself": alone },
+          data: { summary, risk, "rounds that failed": failed },
         });
         const choice = Option.isNone(answer) ? "Stop" : answer.value.choice;
-        yield* step(
-          `note-${n}`,
-          { returns: Schema.Void },
-          store.entry(`kotoba/${issue.displayKey}/${run.id}/${n}`, Schema.Json).set({ pr, risk, failed, alone, choice }),
-        );
+        yield* note(choice);
         if (choice === "Stop") return yield* stop("You stopped it before the merge.");
         if (choice === "Change something") {
           yield* say(`change-${n}/say`, issue, `You asked for a change: ${answer.value.reason}`);
@@ -609,7 +759,12 @@ const ticket = workflow(
 
       if ((yield* step(`merge-${n}/do`, { returns: Schema.String }, merge(pr, at))) === "merged") {
         yield* step("done", { returns: Schema.Void }, issues.setState(issue, "Done"));
-        yield* say("tell", issue, `[Merged](${at.url}).`);
+        if (!alone) yield* say("tell", issue, `[Merged](${at.url}).`);
+        else {
+          yield* say("tell", issue, `[Merged](${at.url}) by itself, as a small change. You can look at it and take it back ${needsYou}.`);
+          const payload = { issue, pr, change: at.title, url: at.url, picture: passed(picture.sha) ? picture.url : "" };
+          yield* step("show", { returns: Schema.Void }, Effect.asVoid(start(byItself, payload, { key: run.id, subject: issue })));
+        }
         return { merged: at.url };
       }
     }
@@ -644,5 +799,40 @@ workflow(
     if (next.outcome === "failed") return yield* skip(next.reason);
     if (!next.value) return yield* skip("nothing to start");
     yield* title(`Started ${next.value}`);
+  }),
+);
+
+// MARK: The whole app
+
+/** Goes through the whole app at night, because by day each change is only looked at for itself. */
+workflow(
+  "kotoba-tour",
+  { version: 1, payload: Tick, concurrency: 1, triggers: [every("1 hour")] },
+  Effect.fn(function* () {
+    const now = yield* step.try("due", { returns: Due }, due());
+    if (now.outcome === "failed") return yield* skip(now.reason);
+    const { not, sha, night, merged } = now.value;
+    if (not) return yield* skip(not);
+    yield* title("Going through the app");
+    const open = yield* step.try("known", { returns: Known }, known());
+    const { all, titles } = open.outcome === "done" ? open.value : { all: false, titles: [] };
+    if (!all) return yield* stop("The open tickets couldn't all be read, so there is no telling what is new.");
+    const seen = yield* inTurn(
+      agent.try("look", {
+        project,
+        workspace: { type: "worktree", baseRef: "origin/main", startFromOrigin: true },
+        runtimeMode: "full-access",
+        model: claude,
+        title: "Going through the app",
+        returns: Tour,
+        timeout: "3 hours",
+        brief: guest(sha, merged, titles),
+      }),
+    );
+    if (seen.outcome === "failed") return yield* stop(`The agent didn't finish. ${seen.reason}`);
+    const tickets = yield* file("file", "Found at night by an agent that went through the whole app.", seen.value.found, all);
+    yield* step("note", { returns: Schema.Void }, lastTour.set({ sha, night }));
+    yield* title(tickets.length ? `Went through the app: ${tickets.length} broken` : "Went through the app: nothing broken");
+    return { tickets, report: seen.value.report };
   }),
 );

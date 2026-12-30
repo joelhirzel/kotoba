@@ -11,7 +11,8 @@ An iPhone app for learning the words of the JLPT N5, in SwiftUI, with no package
 - `Tools/ui.sh` uses the app in a simulator, in about five minutes. Run it after a change to a view, the session or how progress is saved. Then look at `build/check/screens/light.png` and `dark.png`: the tests can't tell whether a page is pretty. `Tools/ui.sh compare` names the main pages that look different from `main`: each of them has to be one you meant to change.
 - Whoever made a change isn't the one who says it works. Another agent uses the app as in `.claude/skills/verify/SKILL.md`, and its report goes into the pull request.
 - A pull request is written for a maintainer who decides without reading code. It begins with what changes for the learner. What one can see is shown: pictures before and now, and a short video when something moves (`gh pr comment <number> --attach file`). What one can't see gets an example: what happened before, what happens now.
-- `Tools/review.py <number>` has another model review the pull request, in one to five minutes. Fix what it finds, or answer under the review why it is wrong, push, and run it again. After three failed rounds stop and ask the maintainer.
+- `Tools/review.py <number>` has another model review the pull request, in one to five minutes. Fix what it finds, or answer under the review why it is wrong, push, and run it again. After three failed rounds stop and ask the maintainer. When it finds only small things, that is no failed round.
+- The review also says how much can go wrong: green, yellow or red (`docs/development.md`). In the factory green merges by itself. Everywhere else the maintainer merges.
 
 ## Where to read
 

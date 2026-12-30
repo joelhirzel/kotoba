@@ -48,6 +48,7 @@ With a free Apple ID the app stops opening after 7 days: plug in and press Run a
 | `Tools/check.sh` | Runs every check: word data, rules, learner, app build |
 | `Tools/ui.sh`, `KotobaUITests/` | Uses the app in a simulator: a whole session, lists, search, Listen, reset, and a picture of every page |
 | `Tools/ui/` | What `Tools/ui.sh` needs, and `state.py`, which puts the app into a known state to look at it |
+| `Tools/review.py`, `Tools/review/` | Has another model review a pull request. What it goes by is in `Tools/review/instructions.md` |
 | `Tools/checks/` | Checks of Today's session on the app's own rules, and a learner simulated over 120 days. See "The rules and the learner" |
 
 ## Changing words
@@ -224,6 +225,24 @@ Tools/checks/run.sh learner
 - Also a learner who does the session for 120 days, used four ways (every day, with "Keep going" once a day, with weekends off, with a week's break), each with two kinds of memory. `Tools/checks/run.sh learner 365` does the same for a year.
 - Every day it checks that no day has more than 20 words, that due words come before new ones, that no plant shrinks and that a miss leaves the other side alone. It prints the swipes a day, and fails when it finds a problem.
 - How the learner remembers and forgets is an assumption, set in `Tools/checks/learner/main.swift`. The numbers show how the load develops, not what a real day will be.
+
+### The review
+
+```bash
+Tools/review.py 12
+```
+
+has Codex review pull request 12 and writes the result under it. The changes are written with Claude, so the reviewer is a model of another maker: it doesn't share the author's reasons or blind spots.
+
+- It gets the app as it is on `main`, the app with the change, and what the author says. The rules it goes by come from `main`, and so does the script itself, so a change can't bring its own.
+- It works on copies in a temp folder, without network and without a view of the home folder. It can run the rules and add cases of its own there, but not build the app.
+- The status "review" on the commit is green when there is nothing to fix. A commit is reviewed once: a second run on it needs an answer under the review first, or the maintainer's word after three failed rounds. Otherwise it only repeats the result.
+- Each round starts fresh and gets the earlier reviews and answers to read. After three failed rounds in a row the maintainer decides.
+- The review names the risk of the change, by the files it touches (`RISKS` in `Tools/review.py`). Low: documents and new test files. Medium: screens, sound and the guide. High: progress, the session, word rows, word data, tools, checks and tests that are changed, and everything that isn't listed.
+- Only pull requests from this repository by the maintainer's account are reviewed, because the reviewer runs what is in them.
+- `Tools/review.py --local` reviews the commits of a checkout before there is a pull request, and only prints the result. It goes by the rules in that checkout, so a change to the review can be tried before it counts.
+
+It needs `gh`, signed in as the maintainer, and `codex`. One review runs at a time.
 
 ## Sources
 

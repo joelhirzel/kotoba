@@ -138,7 +138,7 @@ RISKS = [
     ("a reset without brackets", "red", more(VIEW, "Button(a, action: progress.resetAll)\n")),
     ("words that are forgotten one by one", "red", more(LIST, "ids.forEach(progress.forget)\n")),
     ("progress that is handed on", "red", more(LIST, "pass.toggle(id, knew: true, way: .say, progress: progress)\n")),
-    ("a call after a text", "red", more(LIST, 'Text("\\(n) words"); progress.forget(id); Text("x")\n')),
+    ("a call inside a text", "red", more(LIST, 'Text("\\(progress.forget(id))")\n')),
     ("progress of the page itself", "red", more(LIST, "self.progress.newThing()\n")),
     ("progress under another name", "red", more(LIST, "let p = progress\n")),
     ("the side a swipe counts for", "red", instead(LIST, "facing.way(word.id, in: progress)", "facing.fixedWay")),

@@ -28,10 +28,10 @@ OWN = Path(__file__).resolve().parent / "review"
 REPO = "joelhirzel/kotoba"
 URL = f"https://github.com/{REPO}"
 MODEL, EFFORT = "gpt-6.2-sol", "high"
-# Where a mistake costs people their progress or teaches them a wrong word, the stronger model reviews: how progress is
-# saved, graded and planned, the swipe that answers, and the words with their ids.
+# The stronger model reviews the files where a mistake is most likely to cost people their progress or to teach them a
+# wrong word: those that save, grade and plan it, the views that tell them to, and the words with their ids.
 CAREFUL = "gpt-6.3-astra"
-CAREFUL_FILES = r"Kotoba/(App|Model)/.*|Kotoba/Views/WordRow\.swift|Data/.*|Tools/build_content\.py"
+CAREFUL_FILES = r"Kotoba/(App|Model)/.*|Kotoba/Views/(TodayView|SessionView|WordListView|WordRow|SettingsView)\.swift|Data/.*|Tools/build_content\.py"
 MINUTES = 40
 ROUNDS = 3
 MARK = re.compile(r"<!-- kotoba-review ([0-9a-f]{40}) (fix|ok) -->")

@@ -9,9 +9,9 @@
 //
 // A run remembers its steps by their names. Raise `version` when their order or names change while a run is open.
 import { execFile } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { extname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 
 const { workflow, step, agent, ask, every, issues, pullRequests, runs, start, store, title, subject, skip, stop, Tick, Issue } = T3;
 
@@ -146,42 +146,75 @@ const review = (pr, oneMore) =>
     return { ok: code === 0, text: tail(out, 20_000), enough: code === 3 };
   });
 
+/**
+ * Copies what the agent wants to show into a folder of its own, under simple names. It gets public, so a file counts
+ * only when it really lies in the picture folder of a checkout of this commit, and isn't a link to somewhere else.
+ */
+const collect = (at, shown) =>
+  Effect.gen(function* () {
+    const folder = join(work, "shown");
+    yield* must(`rm -rf shown && mkdir shown`, []);
+    const found = [];
+    for (const { title, file } of shown) {
+      const look = dirname(file);
+      const { out } = yield* sh(`cd "$1" && pwd -P && git rev-parse --show-toplevel HEAD`, [look]);
+      const [real, top, sha] = out.split("\n");
+      const name = `${found.length + 1}${extname(file)}`;
+      const copied = yield* Effect.sync(() => {
+        try {
+          if (sha !== at.sha || real !== join(top, "build/check/look") || !/\.(png|jpg|mp4|mov)$/.test(file) || !lstatSync(file).isFile()) return false;
+          copyFileSync(file, join(folder, name));
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      if (copied) found.push({ title: tail(title, 80).replace(/[|[\]\n]/g, " "), name });
+    }
+    return found;
+  });
+
+/** Pictures in rows of up to four, videos below one another, all in the order they were given. */
+const gallery = (found) => {
+  const blocks = [];
+  let four = [];
+  const row = (cells) => `| ${cells.join(" | ")} |`;
+  const flush = () => {
+    if (four.length) blocks.push([row(four.map((p) => p.title)), row(four.map(() => "---")), row(four.map((p) => `![${p.title}](./${p.name})`))].join("\n"));
+    four = [];
+  };
+  for (const one of found) {
+    if (/mp4|mov/.test(one.name)) {
+      flush();
+      blocks.push(`**${one.title}**\n\n![](./${one.name})`);
+    } else {
+      four.push(one);
+      if (four.length === 4) flush();
+    }
+  }
+  flush();
+  return blocks;
+};
+
 /** Puts the report under the pull request, beginning with the pictures, and gives its address. */
 const publish = (pr, at, look) =>
   Effect.gen(function* () {
-    const head = `## Used the app: ${look.verified ? "works" : "not there yet"}\n\nCommit ${at.sha.slice(0, 7)}, by an agent that didn't write the change.`;
-    const text = tail(look.report, 50_000);
-    const { pictures, videos } = yield* Effect.try({
-      try: () => {
-        const folder = join(work, "shown");
-        rmSync(folder, { recursive: true, force: true });
-        mkdirSync(folder, { recursive: true });
-        // It gets public, so only what the agent has put where its pictures belong.
-        const found = look.shown.filter(({ file }) => /\/build\/check\/look\/[^/]+\.(png|jpg|mp4|mov)$/.test(file) && existsSync(file));
-        const all = found.map(({ title, file }, i) => {
-          const name = `${i + 1}${extname(file)}`;
-          copyFileSync(file, join(folder, name));
-          return { title: tail(title, 80).replace(/[|[\]\n]/g, " "), name };
-        });
-        const video = ({ name }) => /mp4|mov/.test(name);
-        return { pictures: all.filter((one) => !video(one)), videos: all.filter(video) };
-      },
-      catch: (error) => new Error(String(error)),
-    });
-    const row = (cells) => `| ${cells.join(" | ")} |`;
-    const tables = [];
-    for (let i = 0; i < pictures.length; i += 4) {
-      const four = pictures.slice(i, i + 4);
-      tables.push([row(four.map((p) => p.title)), row(four.map(() => "---")), row(four.map((p) => `![${p.title}](./${p.name})`))].join("\n"));
-    }
-    const films = videos.map((v) => `**${v.title}**\n\n![](./${v.name})`);
-    const post = (parts) =>
-      Effect.flatMap(
-        Effect.try({ try: () => writeFileSync(join(work, "shown/report.md"), parts.join("\n\n")), catch: (error) => new Error(String(error)) }),
-        () => sh(`cd shown && gh pr comment "$2" -R "$1" --body-file report.md "\${@:3}"`, [repo, pr, ...[...pictures, ...videos].flatMap((p) => (parts.length > 3 ? ["--attach", `./${p.name}`] : []))]),
+    const found = yield* collect(at, look.shown);
+    const post = (files, parts) => {
+      const all = [
+        `## Used the app: ${look.verified ? "works" : "not there yet"}`,
+        `Commit ${at.sha.slice(0, 7)}, by an agent that didn't write the change.`,
+        ...parts,
+        tail(look.report, 50_000),
+      ];
+      return Effect.andThen(
+        Effect.try({ try: () => writeFileSync(join(work, "shown/report.md"), all.join("\n\n")), catch: (error) => new Error(String(error)) }),
+        sh(`cd shown && gh pr comment "$2" -R "$1" --body-file report.md "\${@:3}"`, [repo, pr, ...files.flatMap((f) => ["--attach", `./${f.name}`])]),
       );
-    let done = yield* post([head, ...tables, ...films, text]);
-    if (done.code !== 0) done = yield* post([head, `The pictures could not be uploaded: ${tail(done.err, 200)}`, text]);
+    };
+    const missing = look.shown.length - found.length;
+    let done = yield* post(found, [...gallery(found), ...(missing ? [`${missing} of ${look.shown.length} pictures could not be used.`] : [])]);
+    if (done.code !== 0 && found.length) done = yield* post([], [`The pictures could not be uploaded: ${tail(done.err, 200)}`]);
     if (done.code !== 0) return yield* Effect.fail(new Error(tail(done.err, 600)));
     return done.out.trim().split("\n").at(-1);
   });
@@ -270,7 +303,7 @@ ${ticket}
 - Look at what the ticket is about, at everything that shares a part with it, and take one round through the app in light and dark. Not the whole of features.md.
 ${earlier.length ? `- An earlier look at this ticket found the following broken. Begin with it:\n${earlier.map((b) => `  - ${b}`).join("\n")}\n` : ""}- Don't change, commit or push anything, and don't write on GitHub. Close the simulator when you are done.
 
-Show it, as the skill says: the maintainer decides by your pictures and doesn't read the code. Return them in "shown", in the order to look at them, with a title of a few words and the full path of the file. The report doesn't have to mention them.
+Show it, as the skill says: the maintainer decides by your pictures and doesn't read the code. Return them in "shown", in the order to look at them, with a title of a few words and the full path of the file. The report doesn't have to mention them. When there is nothing to see, return none and begin the report with an example of what happened before and what happens now.
 
 Return verified: true only when nothing is broken and nothing the ticket asks for is unchecked. Broken is one line for each thing that is. The report is Markdown, short, and gets published under the pull request: what works, what is broken with the steps to see it, what is odd, what wasn't checked. No paths of this Mac.`;
 
@@ -337,7 +370,7 @@ const ticket = workflow(
     let approved = "";
     let risk = "high";
     let broken = [];
-    let picture = ""; // the report with the pictures of the app
+    let picture = { url: "", sha: "" }; // the report with the pictures, and the commit they show
     let failed = 0;
     let oneMore = false;
 
@@ -373,7 +406,7 @@ const ticket = workflow(
           timeout: "3 hours",
           brief: looker(issue, text, pr, at, broken),
         });
-        picture = yield* step(`report-${n}`, { returns: Schema.String }, publish(pr, at, look));
+        picture = { url: yield* step(`report-${n}`, { returns: Schema.String }, publish(pr, at, look)), sha: at.sha };
         broken = [...look.broken];
         if (look.verified) looked = at.sha;
         else findings.push(`An agent used the app. Its report is under ${at.url}:\n\n${tail(look.report)}`);
@@ -386,7 +419,7 @@ const ticket = workflow(
       }
 
       const links = [
-        ...(picture ? [{ label: "What it looks like", url: picture }] : []),
+        ...(passed(picture.sha) ? [{ label: "What it looks like", url: picture.url }] : []),
         { label: `Pull request #${pr}`, url: at.url },
         { label: issue.displayKey, url: issue.url },
       ];

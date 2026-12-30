@@ -65,14 +65,16 @@ python3 build/check/before/Tools/ui/state.py prepare day
 Afterwards `python3 Tools/ui/state.py prepare day --no-build` brings the change back. Everything goes into `build/check/look/`:
 
 ```bash
-cd build/check/look                                       # a recording is saved in the current folder
+mkdir -p build/check/look && cd build/check/look          # a recording is saved in the current folder
 $A screenshot nothing-found-now.png --pixel-density 3
 $A record start search-now.mp4 --scope device             # shows the taps as well
 $A record stop
 avconvert -s search-now.mp4 -o search.mp4 -p Preset960x540    # GitHub takes up to 10 MB
 ```
 
-Look at every picture before you hand it over. They get public, so only the prepared states, never anyone's own progress.
+Look at every picture before you hand it over. They get public, so only the prepared states, never anyone's own progress. And only from a checkout without `Data/extra/`: with it, private words show up in the lists and in Search. A worktree or a clone has none.
+
+When there is nothing to see, such as with a learning rule, show an example instead: what happened before, and what happens now.
 
 ## Report
 

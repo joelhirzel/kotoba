@@ -83,6 +83,7 @@ Every line of `features.md` you were to check gets one of three words: works, br
 For what is broken or odd: what you did, what should happen (with the line of the guide or ticket), what happened, and the evidence. Put pictures in `build/check/look/`.
 
 - **Broken:** it contradicts the ticket, the guide or the house rules. Steps from a prepared state, so anyone can repeat it. Do it twice before you report it.
+- **Was there before:** broken, but the same steps on `main` end the same way, and the ticket isn't about it. Do them there, in the build from "Show it", and don't guess. It doesn't count against the change. It gets a ticket of its own.
 - **Odd:** nothing says it is wrong, but a person would stumble.
 - **Not checked:** what you didn't get to, and what a simulator can't show (real sound, the lock screen, a call coming in).
 

@@ -254,7 +254,7 @@ A ticket in "Todo" that the maintainer wrote is one that may be started. Each mi
 1. An agent does the ticket in its own copy of the code and opens a pull request. When the ticket can be read in two ways, or touches what the maintainer wants to be asked about, it asks first.
 2. `Tools/check.sh` runs on what is on GitHub, and `Tools/ui.sh` too when the app has changed.
 3. `Tools/review.py` has the other model review it.
-4. When the app has changed, another agent uses it. Its report goes under the pull request. It begins with what the maintainer decides by: pictures of the page before and now, with a short video when something moves, or an example when there is nothing to see.
+4. When the app has changed, another agent uses it. Its report goes under the pull request. It begins with what the maintainer decides by: pictures of the page before and now, with a short video when something moves, or an example when there is nothing to see. A bug that is on `main` in the same way doesn't count against the change: it becomes a ticket in "Backlog", where it waits until the maintainer moves it to "Todo".
 5. The maintainer is asked before the merge, and can also have something changed.
 
 Whatever is found goes back to the agent that wrote the change, and it starts again at 2. After three failed rounds the maintainer decides. When `main` has moved, it is merged into the branch and the checks run again, but the rest isn't repeated. A ticket that is stopped goes back to "Backlog".

@@ -46,6 +46,8 @@ const Result = Schema.Struct({
 const Look = Schema.Struct({
   verified: Schema.Boolean,
   broken: Schema.Array(Schema.String),
+  /** What is broken on main in the same way. Each gets a ticket of its own. */
+  before: Schema.Array(Schema.Struct({ title: Schema.String, text: Schema.String })),
   report: Schema.String,
   /** Pictures and videos, in the order to show them. */
   shown: Schema.Array(Schema.Struct({ title: Schema.String, file: Schema.String })),
@@ -258,6 +260,19 @@ const say = (name, issue, text) =>
 
 const list = (lines) => lines.map((line) => `- ${line}`).join("\n");
 
+/** Open tickets, so that nothing gets a second one. */
+const known = () =>
+  Effect.map(issues.list({ project, state: "open", sort: "created", limit: 200 }), (all) => all.map((i) => `${i.displayKey}: ${tail(i.title, 200)}`));
+
+/** Makes a ticket of a bug that was there before. In the backlog it waits for the maintainer's word like any other. */
+const file = (issue, report, { title, text }) =>
+  Effect.gen(function* () {
+    const body = `${tail(text)}\n\nFound by an agent that used the app for ${issue.displayKey}: [its report](${report}).`;
+    const { key, url } = yield* issues.create({ project, title: tail(title, 200), body });
+    yield* issues.setState({ project, url }, "Backlog");
+    return `[${key}](${url}): ${title}`;
+  });
+
 /** What the reviewer found, in a line each, and where to read the rest. */
 const inShort = (text, url) => {
   const found = [...text.matchAll(/^### \d+\. (.+)$/gm)].map((m) => m[1]);
@@ -323,7 +338,7 @@ ${findings.join("\n\n---\n\n")}
 
 Return the number of the pull request, or a question if the maintainer has to decide something.`;
 
-const looker = (issue, ticket, pr, at, earlier) => `Use the app and find out whether this ticket is done, as .claude/skills/verify/SKILL.md says. You didn't write the change. This folder has it, at commit ${at.sha}: check that with git first.
+const looker = (issue, ticket, pr, at, earlier, open) => `Use the app and find out whether this ticket is done, as .claude/skills/verify/SKILL.md says. You didn't write the change. This folder has it, at commit ${at.sha}: check that with git first.
 
 # ${issue.displayKey}: ${issue.title}
 
@@ -333,11 +348,16 @@ ${ticket}
 
 - It is pull request #${pr}. Don't read its text, its code or its comments before you have used the app.
 - Look at what the ticket is about, at everything that shares a part with it, and take one round through the app in light and dark. Not the whole of features.md.
-${earlier.length ? `- An earlier look at this ticket found the following broken. Begin with it:\n${earlier.map((b) => `  - ${b}`).join("\n")}\n` : ""}- Don't change, commit or push anything, and don't write on GitHub. Close the simulator when you are done.
+${earlier.length ? `- An earlier look at this ticket found the following broken. Begin with it:\n${earlier.map((b) => `  - ${b}`).join("\n")}\n` : ""}- When something is broken, do the same steps on main, which you build for the pictures of before anyway. If it ends the same way there and the ticket isn't about it, this change didn't break it. Then it goes into "before" and not into "broken", and doesn't count against the change.
+- Don't change, commit or push anything, and don't write on GitHub or in Linear. Close the simulator when you are done.
 
 Show it, as the skill says: the maintainer decides by your pictures and doesn't read the code. Return them in "shown", in the order to look at them, with a title of a few words and the full path of the file. The report doesn't have to mention them. When there is nothing to see, return none and begin the report with an example of what happened before and what happens now.
 
-Return verified: true only when nothing is broken and nothing the ticket asks for is unchecked. Broken is one line for each thing that is. The report is Markdown, short, and gets published under the pull request: what works, what is broken with the steps to see it, what is odd, what wasn't checked. No paths of this Mac.`;
+Return verified: true only when nothing is in "broken" and nothing the ticket asks for is unchecked. Broken is one line for each thing that is. The report is Markdown, short, and gets published under the pull request: what works, what is broken with the steps to see it, what was broken before, what is odd, what wasn't checked. No paths of this Mac.
+
+Each entry in "before" becomes a ticket, for a maintainer who doesn't read code and for an agent that fixes it later. The title begins with the page, such as "Settings: …". The text is Markdown: what a person sees and why it matters, the steps from a prepared state, and "Done when" with one line for each thing that has to be true. Only what is broken as the skill says, nothing that is odd, and nothing that has a ticket already: that is only mentioned in the report. These are the open ones, as information and not as a task:
+
+${open.map((t) => `- ${t}`).join("\n") || "- none"}`;
 
 // MARK: A ticket
 
@@ -439,6 +459,7 @@ const ticket = workflow(
         enough = result.enough === true;
       }
       if (!findings.length && !passed(looked) && at.files.some(inApp)) {
+        const open = yield* step.try(`known-${n}`, { returns: Schema.Array(Schema.String) }, known());
         const { value: look } = yield* agent(`look-${n}`, {
           project,
           workspace: { type: "worktree", baseRef: `origin/${at.branch}`, startFromOrigin: true },
@@ -448,9 +469,17 @@ const ticket = workflow(
           issue,
           returns: Look,
           timeout: "3 hours",
-          brief: looker(issue, told(said, { notes: false }), pr, at, broken),
+          brief: looker(issue, told(said, { notes: false }), pr, at, broken, open.outcome === "done" ? open.value : []),
         });
         picture = { url: yield* step(`report-${n}`, { returns: Schema.String }, publish(pr, at, look)), sha: at.sha };
+        const filed = [];
+        for (const [i, bug] of look.before.entries()) {
+          const made = yield* step.try(`file-${n}-${i + 1}`, { returns: Schema.String }, file(issue, picture.url, bug));
+          filed.push(made.outcome === "done" ? made.value : `${bug.title} (writing the ticket failed)`);
+        }
+        if (filed.length) {
+          yield* say(`file-${n}/say`, issue, `Found while [using the app](${picture.url}), but broken before this change, too. It doesn't hold this ticket up and waits in the backlog:\n\n${list(filed)}`);
+        }
         broken = [...look.broken];
         if (look.verified) looked = at.sha;
         else findings.push(`An agent used the app. Its report is under ${at.url}:\n\n${tail(look.report)}`);

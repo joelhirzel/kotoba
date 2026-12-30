@@ -9,9 +9,9 @@
 //
 // A run remembers its steps by their names. Raise `version` when their order or names change while a run is open.
 import { execFile } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 
 const { workflow, step, agent, ask, every, issues, pullRequests, runs, start, store, title, subject, skip, stop, Tick, Issue } = T3;
 
@@ -46,6 +46,8 @@ const Look = Schema.Struct({
   verified: Schema.Boolean,
   broken: Schema.Array(Schema.String),
   report: Schema.String,
+  /** Pictures and videos, in the order to show them. */
+  shown: Schema.Array(Schema.Struct({ title: Schema.String, file: Schema.String })),
 });
 
 /** Files that end up in the app, the word data too. */
@@ -144,6 +146,81 @@ const review = (pr, oneMore) =>
     return { ok: code === 0, text: tail(out, 20_000), enough: code === 3 };
   });
 
+/**
+ * Copies what the agent wants to show into a folder of its own, under simple names. It gets public, so a file counts
+ * only when it really lies in the picture folder of a checkout of this commit without private words, and isn't a link.
+ */
+const collect = (at, shown) =>
+  Effect.gen(function* () {
+    const folder = join(work, "shown");
+    yield* must(`rm -rf shown && mkdir shown`, []);
+    const found = [];
+    for (const { title, file } of shown) {
+      const { out } = yield* sh(`cd "$1" && pwd -P && git rev-parse --show-toplevel HEAD`, [dirname(file)]);
+      const [folderOfIt, top, sha] = out.split("\n");
+      const real = join(folderOfIt, basename(file)); // from here on only this: the path as given can lead elsewhere
+      const name = `${found.length + 1}${extname(file)}`;
+      const copied = yield* Effect.sync(() => {
+        try {
+          if (sha !== at.sha || folderOfIt !== join(top, "build/check/look") || existsSync(join(top, "Data/extra"))) return false;
+          const kind = lstatSync(real);
+          if (!/\.(png|jpg|mp4|mov)$/.test(real) || !kind.isFile() || kind.nlink > 1) return false;
+          copyFileSync(real, join(folder, name));
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      if (copied) found.push({ title: tail(title, 80).replace(/[|[\]\n]/g, " "), name });
+    }
+    return found;
+  });
+
+/** Pictures in rows of up to four, videos below one another, all in the order they were given. */
+const gallery = (found) => {
+  const blocks = [];
+  let four = [];
+  const row = (cells) => `| ${cells.join(" | ")} |`;
+  const flush = () => {
+    if (four.length) blocks.push([row(four.map((p) => p.title)), row(four.map(() => "---")), row(four.map((p) => `![${p.title}](./${p.name})`))].join("\n"));
+    four = [];
+  };
+  for (const one of found) {
+    if (/mp4|mov/.test(one.name)) {
+      flush();
+      blocks.push(`**${one.title}**\n\n![](./${one.name})`);
+    } else {
+      four.push(one);
+      if (four.length === 4) flush();
+    }
+  }
+  flush();
+  return blocks;
+};
+
+/** Puts the report under the pull request, beginning with the pictures, and gives its address. */
+const publish = (pr, at, look) =>
+  Effect.gen(function* () {
+    const found = yield* collect(at, look.shown);
+    const post = (files, parts) => {
+      const all = [
+        `## Used the app: ${look.verified ? "works" : "not there yet"}`,
+        `Commit ${at.sha.slice(0, 7)}, by an agent that didn't write the change.`,
+        ...parts,
+        tail(look.report, 50_000),
+      ];
+      return Effect.andThen(
+        Effect.try({ try: () => writeFileSync(join(work, "shown/report.md"), all.join("\n\n")), catch: (error) => new Error(String(error)) }),
+        sh(`cd shown && gh pr comment "$2" -R "$1" --body-file report.md "\${@:3}"`, [repo, pr, ...files.flatMap((f) => ["--attach", `./${f.name}`])]),
+      );
+    };
+    const missing = look.shown.length - found.length;
+    let done = yield* post(found, [...gallery(found), ...(missing ? [`${missing} of ${look.shown.length} pictures could not be used.`] : [])]);
+    if (done.code !== 0 && found.length) done = yield* post([], [`The pictures could not be uploaded: ${tail(done.err, 200)}`]);
+    if (done.code !== 0) return yield* Effect.fail(new Error(tail(done.err, 600)));
+    return done.out.trim().split("\n").at(-1);
+  });
+
 /** What GitHub says about the check that main asks for. The other one needs a Mac there, which often isn't to be had. */
 const required = (pr) =>
   Effect.gen(function* () {
@@ -194,7 +271,7 @@ How to go about it:
 - Read AGENTS.md and what it points to first. For a bug, see it happen before you change anything.
 - Do what the ticket asks and nothing else. Something else that is broken goes under "Noticed" in the pull request.
 - If the ticket can be read in two ways that make a difference to the learner, or if you would have to change something on the list "Ask the maintainer first" in a way the ticket doesn't settle, stop before you change it and return a question: what it is about in plain words, the choices, and which one you would take.
-- Work on a branch of your own whose name begins with ${issue.displayKey.toLowerCase()}. Commit, run Tools/check.sh until it says ALL CHECKS PASSED, and Tools/ui.sh where AGENTS.md asks for it. Push, and open a pull request to main. It says what changes for the learner and how you tested it. The repository is public, so no paths of this Mac.
+- Work on a branch of your own whose name begins with ${issue.displayKey.toLowerCase()}. Commit, run Tools/check.sh until it says ALL CHECKS PASSED, and Tools/ui.sh where AGENTS.md asks for it. Push, and open a pull request to main. Its text is for a maintainer who decides without reading code, as AGENTS.md says. The repository is public, so no paths of this Mac.
 - Don't merge, don't run Tools/review.py, don't have another agent verify, and don't wait for GitHub's checks: all of that happens next, without you.
 
 Return the number of the pull request, or your question. The summary is one or two plain sentences for the maintainer.`;
@@ -227,6 +304,8 @@ ${ticket}
 - It is pull request #${pr}. Don't read its text, its code or its comments before you have used the app.
 - Look at what the ticket is about, at everything that shares a part with it, and take one round through the app in light and dark. Not the whole of features.md.
 ${earlier.length ? `- An earlier look at this ticket found the following broken. Begin with it:\n${earlier.map((b) => `  - ${b}`).join("\n")}\n` : ""}- Don't change, commit or push anything, and don't write on GitHub. Close the simulator when you are done.
+
+Show it, as the skill says: the maintainer decides by your pictures and doesn't read the code. Return them in "shown", in the order to look at them, with a title of a few words and the full path of the file. The report doesn't have to mention them. When there is nothing to see, return none and begin the report with an example of what happened before and what happens now.
 
 Return verified: true only when nothing is broken and nothing the ticket asks for is unchecked. Broken is one line for each thing that is. The report is Markdown, short, and gets published under the pull request: what works, what is broken with the steps to see it, what is odd, what wasn't checked. No paths of this Mac.`;
 
@@ -293,6 +372,7 @@ const ticket = workflow(
     let approved = "";
     let risk = "high";
     let broken = [];
+    let picture = { url: "", sha: "" }; // the report with the pictures, and the commit they show
     let failed = 0;
     let oneMore = false;
 
@@ -328,11 +408,7 @@ const ticket = workflow(
           timeout: "3 hours",
           brief: looker(issue, text, pr, at, broken),
         });
-        yield* step(
-          `report-${n}`,
-          { returns: Schema.Void },
-          pullRequests.comment({ project, url: at.url }, `## Used the app: ${look.verified ? "works" : "not there yet"}\n\nCommit ${at.sha.slice(0, 7)}, by an agent that didn't write the change.\n\n${tail(look.report, 50_000)}`),
-        );
+        picture = { url: yield* step(`report-${n}`, { returns: Schema.String }, publish(pr, at, look)), sha: at.sha };
         broken = [...look.broken];
         if (look.verified) looked = at.sha;
         else findings.push(`An agent used the app. Its report is under ${at.url}:\n\n${tail(look.report)}`);
@@ -345,6 +421,7 @@ const ticket = workflow(
       }
 
       const links = [
+        ...(passed(picture.sha) ? [{ label: "What it looks like", url: picture.url }] : []),
         { label: `Pull request #${pr}`, url: at.url },
         { label: issue.displayKey, url: issue.url },
       ];

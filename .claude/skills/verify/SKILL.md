@@ -36,6 +36,7 @@ $A swipe 300 180 80 180 --settle       # to the left: missed
 $A settings appearance dark
 ```
 
+- Where a name is there twice, add the role: `$A press 'role=button label="Lists"'`. `$A fill 'editable=true' "taberu"` types into an empty search.
 - A covered side reads "Hidden. Tap to peek.". After an answer the row begins with "Knew it" or "Missed it".
 - Rows are 58 points high. Take the coordinates from the snapshot, and start a swipe at least 30 points from the left edge: closer in it goes back a page.
 - The label of a page isn't its look. Take a picture (`device_screenshot`) of every page you judge, and look at it.
@@ -48,6 +49,32 @@ $A settings appearance dark
 Go through a feature line by line, and do each thing a line says on each page it is about. A button that is there twice is two buttons: "Again" on a review says nothing about "Again" on the last page.
 
 Then leave the path: answer twice, change your mind, go back in the middle, relaunch, turn the look around, use words with long texts, and states with nothing in them.
+
+## Show it
+
+The maintainer decides by what you show, not by the code. So a change one can see comes with pictures: the page before and now, in the same state, and in the dark look too when it differs there. Two to six pictures, only of what has changed. When it is about something that moves (a swipe, an order of pages, a message that comes and goes), add one video of it, under 30 seconds.
+
+For "before", build `main` next to this checkout and start it from the same state. It takes about a minute:
+
+```bash
+git clone -q . build/check/before
+git -C build/check/before checkout -q --detach "$(git merge-base origin/main HEAD)"
+python3 build/check/before/Tools/ui/state.py prepare day
+```
+
+Afterwards `python3 Tools/ui/state.py prepare day --no-build` brings the change back. Everything goes into `build/check/look/`:
+
+```bash
+mkdir -p build/check/look && cd build/check/look          # a recording is saved in the current folder
+$A screenshot nothing-found-now.png --pixel-density 3
+$A record start search-now.mp4 --scope device             # shows the taps as well
+$A record stop
+avconvert -s search-now.mp4 -o search.mp4 -p Preset960x540    # GitHub takes up to 10 MB
+```
+
+Look at every picture before you hand it over. They get public, so only the prepared states, never anyone's own progress. And only from a checkout without `Data/extra/`: with it, private words show up in the lists and in Search. A worktree or a clone has none.
+
+When there is nothing to see, such as with a learning rule, show an example instead: what happened before, and what happens now.
 
 ## Report
 

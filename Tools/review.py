@@ -67,7 +67,7 @@ KEPT = re.compile(r"AppStorage(?:\([^)]*\))?\s+(?:private\s+)?var\s+(\w+)")  # a
 CONDITION = re.compile(r"\b(if|guard|else|while|switch|case|where)\b")  # there, what is only shown decides something
 QUESTION = re.compile(r"\b(confirmationDialog|alert)\(")
 # What is played and said, which nobody who checks a change can hear. Everything about the player but what a page only shows.
-HEARD = re.compile(r"\bspeaker\b|\bspeech|\bListenSources\b|\bplayer\b(?!\.(isPlaying|isDrill|hasQueue|current|currentLine|index|count|unit|step"
+HEARD = re.compile(r"\bspeaker\b|\bspeech|\bListenSources\b|\bsources\.|\bplayer\b(?!\.(isPlaying|isDrill|hasQueue|current|currentLine|index|count|unit|step"
                    r"|source|episode|sentencesOnly|hidesAnswer|sleepEnd)\b(?!\s*=[^=]))")
 
 

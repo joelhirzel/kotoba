@@ -9,7 +9,7 @@
 //
 // A run remembers its steps by their names. Raise `version` when their order or names change while a run is open.
 import { execFile } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 
@@ -66,7 +66,7 @@ const Report = Schema.Struct({
   /** There is a picture of before and one of now, and none that the agent wanted to show is missing. */
   complete: Schema.Boolean,
 });
-const Tour = Schema.Struct({ found: Bugs, report: Schema.String });
+const Tour = Schema.Struct({ finished: Schema.Boolean, found: Bugs, report: Schema.String });
 const Due = Schema.Struct({
   /** Why there is no tour now. Empty when there is. */
   not: Schema.String,
@@ -200,7 +200,7 @@ const collect = (at, shown) =>
     const folder = join(work, "shown");
     yield* must(`rm -rf shown && mkdir shown`, []);
     const found = [];
-    for (const { title, file } of shown) {
+    for (const { title, file, when } of shown) {
       const { out } = yield* sh(`cd "$1" && pwd -P && git rev-parse --show-toplevel HEAD`, [dirname(file)]);
       const [folderOfIt, top, sha] = out.split("\n");
       const real = join(folderOfIt, basename(file)); // from here on only this: the path as given can lead elsewhere
@@ -216,10 +216,17 @@ const collect = (at, shown) =>
           return false;
         }
       });
-      if (copied) found.push({ title: tail(title, 80).replace(/[|[\]\n]/g, " "), name });
+      if (copied) found.push({ title: tail(title, 80).replace(/[|[\]\n]/g, " "), name, when });
     }
     return found;
   });
+
+/** Whether there is a picture of before and another one of now. A video is none, and the same picture twice is one. */
+const bothSides = (found) => {
+  const pictures = (when) => found.filter((one) => one.when === when && /\.(png|jpg)$/.test(one.name)).map((one) => readFileSync(join(work, "shown", one.name)));
+  const before = pictures("before");
+  return before.length > 0 && pictures("now").some((now) => !before.some((old) => old.equals(now)));
+};
 
 /** Pictures in rows of up to four, videos below one another, all in the order they were given. */
 const gallery = (found) => {
@@ -261,7 +268,7 @@ const publish = (pr, at, look, pages) =>
       );
     };
     const missing = look.shown.length - found.length;
-    let complete = missing === 0 && ["before", "now"].every((when) => look.shown.some((one) => one.when === when && /\.(png|jpg)$/.test(one.file)));
+    let complete = missing === 0 && (yield* Effect.try({ try: () => bothSides(found), catch: (error) => new Error(String(error)) }));
     let done = yield* post(found, [...gallery(found), ...(missing ? [`${missing} of ${look.shown.length} pictures could not be used.`] : [])]);
     if (done.code !== 0 && found.length) {
       complete = false;
@@ -495,7 +502,7 @@ ${merged ? `Merged since the last time, as information and not as a task:\n\n${l
 - When something is broken, do it a second time. There is no other version to compare it with, and no pictures to show.
 - Don't change, commit or push anything, and don't write on GitHub or in Linear. Close the simulator when you are done.
 
-Return everything that is broken in "found", the worst first, and an empty list when nothing is. The first ${atOnce} get a ticket now, and the rest when it is found again. The report is Markdown, short: what works, what is broken, what is odd, what wasn't checked. No paths of this Mac.
+Return everything that is broken in "found", the worst first, and an empty list when nothing is. The first ${atOnce} get a ticket now, and the rest when it is found again. Finished is true only when you have been to every feature. The report is Markdown, short: what works, what is broken, what is odd, what wasn't checked. No paths of this Mac.
 
 Each entry in "found" becomes a ticket, ${asTicket(open)}`;
 
@@ -564,7 +571,12 @@ const byItself = workflow(
     }
     const back = reverted.value;
     for (let n = 1; ; n++) {
-      const at = yield* inTurn(step(`change-${n}`, { returns: Change }, change(back)));
+      const now = yield* inTurn(step.try(`change-${n}`, { returns: Change, retry: { times: 3, schedule: Schedule.exponential("2 seconds") } }, change(back)));
+      if (now.outcome === "failed") {
+        yield* say("tell", issue, `You wanted this taken back, but that doesn't work by itself. [Pull request #${back}](https://github.com/${repo}/pull/${back}) is there for it, and takes someone to finish it.`);
+        return yield* stop(`It couldn't be taken back. ${now.reason}`);
+      }
+      const at = now.value;
       let wrong = at.conflict ? "Something that was merged later builds on it." : "";
       if (!wrong && !(yield* inTurn(step(`same-${n}`, { returns: Schema.Boolean }, onlyUndoes(at, pr))))) {
         wrong = "The pull request for it isn't just that, or something that was merged later changed the same lines.";
@@ -868,11 +880,11 @@ workflow(
           brief: guest(sha, merged, titles),
         });
         if (seen.outcome === "failed") return yield* stop(`The agent didn't finish. ${seen.reason}`);
-        const { found, report } = seen.value;
+        const { finished, found, report } = seen.value;
         const { lines, written } = yield* file("file", "Found at night by an agent that went through the whole app.", found.slice(0, atOnce), all);
-        // Whatever has no ticket now is looked for again the next night.
-        if (written && found.length <= atOnce) yield* step("note", { returns: Schema.Void }, lastTour.set({ sha, night }));
-        yield* title(lines.length ? `Went through the app: ${lines.length} broken` : "Went through the app: nothing broken");
+        // What has no ticket now, or wasn't looked at, has its turn again the next night.
+        if (finished && written && found.length <= atOnce) yield* step("note", { returns: Schema.Void }, lastTour.set({ sha, night }));
+        yield* title(`Went through ${finished ? "the app" : "a part of the app"}: ${lines.length || "nothing"} broken`);
         return { tickets: lines, report };
       }),
     );

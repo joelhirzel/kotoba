@@ -128,6 +128,7 @@ RISKS = [
     ("a restore that isn't asked about any more", "yellow", {VIEW: MAIN[VIEW].replace("    Button(\"Reset everything\") { progress.resetAll() }\n", "") + 'Button("Reset everything") { progress.resetAll() }\n'}),
     ("no question any more, with the same call below", "yellow", instead(VIEW, '.confirmationDialog("Reset all progress?") {', ".swipeActions {")),
     ("other words that are played", "yellow", more("Kotoba/Views/ListenView.swift", "player.start(source, words: learning)\n")),
+    ("other words for Today's words", "yellow", more("Kotoba/Views/ListenView.swift", "let today = sources.learning\n")),
     ("a speed that is set", "yellow", more("Kotoba/Views/ListenView.swift", "player.speed = 2\n")),
     ("when a tap plays", "yellow", more("Kotoba/Views/ListenView.swift", "if player.isPlaying { open() }\n")),
     ("when a page that saves shows something", "yellow", more(LIST, "if session.isDone { more() }\n")),

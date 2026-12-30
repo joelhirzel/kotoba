@@ -18,6 +18,7 @@ class AppTest: XCTestCase {
 
     let app = XCUIApplication()
     private var home: URL!
+    private var began = Date.now
     private static let dates = ISO8601DateFormatter()
 
     /// The words of the first list, in the order of the app.
@@ -32,6 +33,7 @@ class AppTest: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
+        began = .now
         home = FileManager.default.temporaryDirectory.appendingPathComponent("home-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
     }
@@ -88,9 +90,9 @@ class AppTest: XCTestCase {
         let apps = URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent()
         let folders = (try? FileManager.default.contentsOfDirectory(at: apps, includingPropertiesForKeys: nil)) ?? []
         let files = folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0.appendingPathComponent("tmp"), includingPropertiesForKeys: nil)) ?? [] }
-        // One from an earlier day may still be there.
+        // Only those written since the test began, when no other app was in use: older ones can be from another day or another app.
         func written(_ file: URL) -> Date { (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date) ?? .distantPast }
-        return files.filter { $0.lastPathComponent.hasPrefix("Kotoba backup ") }.max { written($0) < written($1) }.flatMap(wordCount)
+        return files.filter { $0.lastPathComponent.hasPrefix("Kotoba backup ") && written($0) >= began }.max { written($0) < written($1) }.flatMap(wordCount)
     }
 
     private func wordCount(_ file: URL) -> Int? {

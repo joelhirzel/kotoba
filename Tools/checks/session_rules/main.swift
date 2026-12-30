@@ -287,9 +287,19 @@ let reread = load()
 check(reread.level(fell, .understand) == 5 && reread.progress(fell, .understand)?.wait == 15 && reread.level(small, .understand) == 0, "read again: nothing is lifted twice")
 let backups = (try? fm.contentsOfDirectory(atPath: s.backupDir.path)) ?? []
 check(backups.contains("progress \(key(0)).json"), "the day's backup was made first")
+/// Whether the file that "Save a backup…" hands over is the progress as it is saved now.
+func offersWhatIsSaved() -> Bool {
+    s.flush()
+    guard let url = s.backupURL, let offered = try? Data(contentsOf: url) else { return false }
+    return offered == (try? Data(contentsOf: file))
+}
+s.writeBackup()
+check(offersWhatIsSaved(), "Settings opens with a backup of what is saved")
 s.resetAll()
 check(s.startedCount == 0, "reset")
+check(offersWhatIsSaved(), "a backup saved right after a reset has nothing in it either")
 try! s.importData(before)
+check(offersWhatIsSaved() && (try? ProgressStore.wordCount(inBackup: Data(contentsOf: s.backupURL!))) == 4, "one saved right after a restore has the restored words")
 check(s.level(fell, .understand) == 5 && s.startedCount == 4, "restoring an old backup brings it up to date the same way")
 check((try! ProgressStore.wordCount(inBackup: before)) == 4, "and counts its words")
 for (i, id) in order.filter({ !s.isStarted($0) }).prefix(32).enumerated() { s.mark(id, knew: i % 2 == 0, way: .understand) }

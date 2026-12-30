@@ -43,6 +43,7 @@ const Result = Schema.Struct({
   /** The reviewer has said no often enough: the maintainer comes next, not the author. */
   enough: Schema.optional(Schema.Boolean),
 });
+const Known = Schema.Struct({ all: Schema.Boolean, titles: Schema.Array(Schema.String) });
 const Look = Schema.Struct({
   verified: Schema.Boolean,
   broken: Schema.Array(Schema.String),
@@ -260,18 +261,40 @@ const say = (name, issue, text) =>
 
 const list = (lines) => lines.map((line) => `- ${line}`).join("\n");
 
-/** Open tickets, so that nothing gets a second one. */
-const known = () =>
-  Effect.map(issues.list({ project, state: "open", sort: "created", limit: 200 }), (all) => all.map((i) => `${i.displayKey}: ${tail(i.title, 200)}`));
+/** T3 Code gives this many tickets at most, the newest. */
+const most = 200;
 
-/** Makes a ticket of a bug that was there before. In the backlog it waits for the maintainer's word like any other. */
-const file = (issue, report, { title, text }) =>
-  Effect.gen(function* () {
+/** Open tickets, so that nothing gets a second one. "all" is false when there may be more. */
+const known = () =>
+  Effect.map(issues.list({ project, state: "open", sort: "created", limit: most }), (found) => ({
+    all: found.length < most,
+    titles: found.map((i) => `${i.displayKey}: ${tail(i.title, 200)}`),
+  }));
+
+/** Makes tickets of bugs that were there before, and gives a line for each. In the backlog they wait for the maintainer's word like any other. */
+const file = Effect.fn(function* (name, issue, report, bugs, all) {
+  const lines = [];
+  for (const [i, { title, text }] of bugs.entries()) {
+    if (!all) {
+      lines.push(`${title} (no ticket yet: the open ones couldn't all be read, and there may be one)`);
+      continue;
+    }
     const body = `${tail(text)}\n\nFound by an agent that used the app for ${issue.displayKey}: [its report](${report}).`;
-    const { key, url } = yield* issues.create({ project, title: tail(title, 200), body });
-    yield* issues.setState({ project, url }, "Backlog");
-    return `[${key}](${url}): ${title}`;
-  });
+    const made = yield* step.try(
+      `${name}-${i + 1}`,
+      { returns: Schema.Struct({ key: Schema.String, url: Schema.String }) },
+      Effect.map(issues.create({ project, title: tail(title, 200), body }), ({ key, url }) => ({ key, url })),
+    );
+    if (made.outcome === "failed") {
+      lines.push(`${title} (writing the ticket failed)`);
+      continue;
+    }
+    // Not with "try": in "Todo" it would start by itself. The run rather waits here, and with it every other ticket.
+    yield* step(`${name}-${i + 1}/backlog`, { returns: Schema.Void }, issues.setState({ project, url: made.value.url }, "Backlog"));
+    lines.push(`[${made.value.key}](${made.value.url}): ${title}`);
+  }
+  return lines;
+});
 
 /** What the reviewer found, in a line each, and where to read the rest. */
 const inShort = (text, url) => {
@@ -357,7 +380,7 @@ Return verified: true only when nothing is in "broken" and nothing the ticket as
 
 Each entry in "before" becomes a ticket, for a maintainer who doesn't read code and for an agent that fixes it later. The title begins with the page, such as "Settings: …". The text is Markdown: what a person sees and why it matters, the steps from a prepared state, and "Done when" with one line for each thing that has to be true. Only what is broken as the skill says, nothing that is odd, and nothing that has a ticket already: that is only mentioned in the report. These are the open ones, as information and not as a task:
 
-${open.map((t) => `- ${t}`).join("\n") || "- none"}`;
+${list(open) || "- none that could be read"}`;
 
 // MARK: A ticket
 
@@ -459,7 +482,8 @@ const ticket = workflow(
         enough = result.enough === true;
       }
       if (!findings.length && !passed(looked) && at.files.some(inApp)) {
-        const open = yield* step.try(`known-${n}`, { returns: Schema.Array(Schema.String) }, known());
+        const open = yield* step.try(`known-${n}`, { returns: Known }, known());
+        const { all, titles } = open.outcome === "done" ? open.value : { all: false, titles: [] };
         const { value: look } = yield* agent(`look-${n}`, {
           project,
           workspace: { type: "worktree", baseRef: `origin/${at.branch}`, startFromOrigin: true },
@@ -469,16 +493,12 @@ const ticket = workflow(
           issue,
           returns: Look,
           timeout: "3 hours",
-          brief: looker(issue, told(said, { notes: false }), pr, at, broken, open.outcome === "done" ? open.value : []),
+          brief: looker(issue, told(said, { notes: false }), pr, at, broken, titles),
         });
         picture = { url: yield* step(`report-${n}`, { returns: Schema.String }, publish(pr, at, look)), sha: at.sha };
-        const filed = [];
-        for (const [i, bug] of look.before.entries()) {
-          const made = yield* step.try(`file-${n}-${i + 1}`, { returns: Schema.String }, file(issue, picture.url, bug));
-          filed.push(made.outcome === "done" ? made.value : `${bug.title} (writing the ticket failed)`);
-        }
+        const filed = yield* file(`file-${n}`, issue, picture.url, look.before, all);
         if (filed.length) {
-          yield* say(`file-${n}/say`, issue, `Found while [using the app](${picture.url}), but broken before this change, too. It doesn't hold this ticket up and waits in the backlog:\n\n${list(filed)}`);
+          yield* say(`file-${n}/say`, issue, `Found while [using the app](${picture.url}), but broken before this change, too, so it doesn't hold this ticket up:\n\n${list(filed)}`);
         }
         broken = [...look.broken];
         if (look.verified) looked = at.sha;
@@ -592,8 +612,8 @@ workflow(
         for (const status of ["running", "waiting", "paused"]) {
           if ((yield* runs({ workflow: ticket, status, limit: 1 })).length) return "";
         }
-        // T3 Code gives 200 at most, the newest. An older one waits until there are fewer.
-        const open = yield* issues.list({ project, state: "open", sort: "created", limit: 200 });
+        // Only the newest: an older one waits until there are fewer.
+        const open = yield* issues.list({ project, state: "open", sort: "created", limit: most });
         for (const issue of open.filter((i) => i.state.name === "Todo").reverse()) {
           if (!(yield* own(issue))) continue; // Linear's welcome ticket, for one
           // With the time in it, a ticket that was stopped and comes back starts a new run.

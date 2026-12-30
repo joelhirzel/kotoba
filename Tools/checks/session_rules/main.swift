@@ -368,6 +368,47 @@ check(grew.recent(28).count == 28 && grew.recent(28).last == grew.days.last && g
 write(words: [:])
 let nothing = History(of: n5, in: load())
 check(nothing.days.isEmpty && nothing.recent(28).isEmpty && Outlook(nothing, total: 814, goal: goal).status == nil, "nothing started: nothing to show, and nobody is behind")
+/// A word as it is saved after these answers, by the app's own rule: (days from today, known).
+func lived(_ answers: [(day: Int, knew: Bool)], started: Int, marked: Bool = false) -> String {
+    var p = WordProgress(level: marked ? 3 : 0, due: today, started: today, wait: marked ? 7 : 1), seen = started
+    for a in answers { p.grade(knew: a.knew, elapsed: a.day - seen); seen = a.day }
+    return "{\"level\":\(p.level),\"wait\":\(p.wait),\"due\":\"\(day(3))\",\"started\":\"\(day(started))\",\"reviews\":\(p.reviews),\"recovering\":\(p.recovering)}"
+}
+/// How many of N5 were known on each day from the first one on, for one word asked あ → A.
+func knownDays(_ answers: [(day: Int, knew: Bool)], started: Int, marked: Bool = false) -> [Int] {
+    var logs = Dictionary(uniqueKeysWithValues: answers.map { ($0.day, dayLog($0.day, [rose: $0.knew])) })
+    if !marked { logs[started] = dayLog(started, added: 1) }
+    write(words: [rose: lived(answers, started: started, marked: marked)], days: "{" + logs.values.joined(separator: ",") + "}")
+    return History(of: n5, in: load()).days.map(\.known)
+}
+func from(_ first: Int, in count: Int) -> [Int] { (0..<count).map { $0 < first ? 0 : 1 } }
+check(knownDays([(-73, true), (-55, true), (-10, true)], started: -80, marked: true) == from(0, in: 81), "marked as known and reviewed since: known from its first day on")
+check(knownDays([(-29, true), (-28, true), (-20, true), (-5, true)], started: -30) == from(25, in: 31), "known long before its time: that review is no step to a bud")
+check(knownDays([(-29, true), (-26, true), (-18, false), (-17, true), (-13, true)], started: -30) == from(17, in: 31), "a miss, and the first time known after it, are no step either")
+write(words: [rose: old(0, last: -5, due: -4, lapses: 1)], days: "{" + [dayLog(-30, added: 1), dayLog(-29, [rose: true]), dayLog(-28, [rose: true]), dayLog(-25, [rose: true]), dayLog(-18, [rose: true]), dayLog(-5, [rose: false])].joined(separator: ",") + "}", version: 2)
+check(History(of: [rose], in: load()).days.suffix(31).map(\.known) == from(5, in: 31), "in a file from before version 3 the levels of that time count: a bud after three times")
+write(words: [rose: w3(3, wait: 7, reviewed: -16, due: 0)], say: [rose: grownSide(0, started: 0)],
+      days: "{" + [dayLog(-40, added: 1), dayLog(-39, [rose: true]), dayLog(-36, [rose: true]), dayLog(-28, [rose: true])].joined(separator: ",") + "}")
+let turned = History(of: n5, in: load()).days.map(\.known)
+check(turned.dropLast().last == 1 && turned.last == 0, "a second side started today changes today, not yesterday")
+write(words: [rose: grownSide(3, started: -3), kanji[0]: grownSide(0, started: -3)], days: "{" + dayLog(-3, added: 1) + "}")
+let beside = History(of: n5, in: load())
+check(beside.days.map(\.pace) == [0, 0, 0, 0] && beside.days[0].new == 1, "a new kanji doesn't make a word marked as known on the same day a learned one")
+/// The same days of learning, two words each, seen after a flight: the dates were saved so many hours apart from here.
+func flown(_ hours: Double) -> [Int] {
+    var words: [String: String] = [:]
+    for n in -4 ... -1 {
+        for (i, id) in n5[(n + 4) * 2..<(n + 4) * 2 + 2].enumerated() {
+            let began = iso.string(from: date(n).addingTimeInterval((8 + Double(i) - hours) * 3600))
+            words[id] = "{\"level\":0,\"wait\":1,\"due\":\"\(day(n + 1))\",\"started\":\"\(began)\"}"
+        }
+    }
+    write(words: words, days: "{" + (-4 ... -1).map { dayLog($0, added: 2) }.joined(separator: ",") + "}")
+    return History(of: n5, in: load()).days.suffix(5).map(\.pace)
+}
+check([0, 9, -17].map(flown) == Array(repeating: [2, 2, 2, 2, 0], count: 3), "after a flight the words stay on the day they were learned: \([0, 9, -17].map(flown))")
+write(words: [rose: grownSide(0, started: 0)], days: "{" + dayLog(1, added: 1) + "}")
+check(History(of: n5, in: load()).days.map(\.new) == [1], "and a day that hasn't come here yet is today")
 
 print("N. on track")
 /// Five new words a day on each of these days.
@@ -386,7 +427,18 @@ let asked = by(30).plan(for: Array(n5.prefix(100)), in: loaded!)
 check(asked.perDay == 5 && by(29).plan(for: Array(n5.prefix(100)), in: loaded!).perDay == 6, "Settings asks for the same pace: \(asked.perDay)")
 check(Outlook(fives(Array(-9 ... 0)), total: 100, goal: nil).lastNew == date(10), "today's words done: the next ones are for tomorrow")
 check(Outlook(fives([-10, -8, -6, -4, -2]), total: 100, goal: nil).perDay == 2.5, "days without new words make the pace slower")
-check(Outlook(ten, total: 100, goal: nil).status == nil && Outlook(ten, total: 50, goal: by(-3)).status == .onTrack, "no goal: nothing to say. Every word started: on track, whatever the date")
+check(Outlook(ten, total: 100, goal: nil).status == nil && Outlook(ten, total: 50, goal: by(20)).status == .onTrack, "no goal: nothing to say. Every word started: on track when the last reviews end by the goal")
+check(Outlook(ten, total: 50, goal: by(7)).status == .behind(days: 13) && Outlook(ten, total: 50, goal: by(7)).ready == date(20), "the last word started yesterday: its three weeks of reviews still count")
+let long = Outlook(fives([-30]), total: 5, goal: by(-20))
+check(long.status == .onTrack && long.ready == nil, "every word learned and the reviews over: nothing is behind any more")
+func uneven(_ on: [(day: Int, words: Int)]) -> History {
+    var words: [String: String] = [:]
+    for one in on { for id in n5[words.count..<(words.count + one.words)] { words[id] = grownSide(0, started: one.day) } }
+    write(words: words, days: "{" + on.map { dayLog($0.day, added: $0.words) }.joined(separator: ",") + "}")
+    return History(of: n5, in: load())
+}
+let odd = Outlook(uneven((-9 ... -1).map { ($0, $0 == -1 ? 5 : 4) }), total: 814, goal: by(209))
+check(odd.lastNew == date(188) && odd.status == .onTrack, "37 words in nine days, 777 left: 189 days to the day, not one more by rounding")
 check(Outlook(fives([-60]), total: 100, goal: by(30)).status == .behind(days: nil), "no new word for four weeks: behind, and no day to name")
 var early = many(5, from: n5)
 early = early.mapValues { _ in grownSide(3, started: 0) }
@@ -417,7 +469,20 @@ study.words(true, now: after(5070))
 study.words(false, now: after(5100))
 study.listening(false, now: after(5110))
 check(spent.listening == 80 && spent.words == 250, "listening has its own time, and in a list nothing counts twice")
-study.listening(false, now: after(6000))
+study.words(true, now: after(7000))
+for s in stride(from: 7010.0, to: 7300, by: 10) { study.listening(false, now: after(s)) }
+study.words(false, now: after(7300))
+check(spent.words == 370, "a list left open while it plays to fall asleep: two minutes, too")
+study.words(true, now: after(8000))
+study.listening(true, now: after(8000))
+for s in stride(from: 8010.0, to: 8300, by: 10) { study.listening(true, now: after(s)) }
+study.words(false, now: after(8300))
+study.listening(false, now: after(8300))
+check(spent.words == 490 && spent.listening == 260, "a list left open while he listens: after two minutes it is listening")
+study.words(true, now: date(0).addingTimeInterval(-60))
+study.words(false, now: date(0).addingTimeInterval(30))
+check(study.days[key(-1)]?.words == 60 && spent.words == 520, "over midnight each day gets its part")
+study.flush()
 check(StudyTime().days == study.days, "all of it is in the file")
 try! "{\"\(key(-1))\":{\"words\":60}}".write(to: studyFile, atomically: true, encoding: .utf8)
 study = StudyTime()

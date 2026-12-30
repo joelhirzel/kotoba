@@ -186,6 +186,7 @@ private struct StudyClock: View {
     var body: some View {
         Color.clear
             .onChange(of: scenePhase == .active && router.showsWords, initial: true) { _, on in study.words(on) }
+            .onChange(of: scenePhase) { _, phase in if phase != .active { study.flush() } }
             .onChange(of: progress.todayLog) { study.stillHere() }
     }
 }

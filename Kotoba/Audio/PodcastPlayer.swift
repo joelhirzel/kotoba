@@ -55,6 +55,7 @@ final class PodcastPlayer {
         didSet {
             UserDefaults.standard.set(mode.rawValue, forKey: "podcast.mode")
             settingsStamp += 1
+            tellListening()
         }
     }
     var speed: Double = 0.9 {
@@ -100,8 +101,8 @@ final class PodcastPlayer {
     private var settingsStamp = 0
     /// Lets the engine go a minute after a pause.
     private var idle: Task<Void, Never>?
-    /// Told whenever something starts, stops or goes on to the next word, also with the screen locked: whether it is played
-    /// to learn. Falling asleep to it isn't.
+    /// Told whenever something starts, stops, goes on to the next word or is played to fall asleep, also with the screen
+    /// locked: whether it is played to learn. Falling asleep to it isn't.
     @ObservationIgnored var onListening: ((Bool) -> Void)?
 
     /// Playing when a call or an alarm cut in, so it picks up again afterwards.
@@ -285,6 +286,7 @@ final class PodcastPlayer {
 
     func setSleepTimer(minutes: Int?) {
         sleepEnd = minutes.map { Date.now.addingTimeInterval(TimeInterval($0 * 60)) }
+        tellListening()
     }
 
     func close() {
@@ -299,7 +301,7 @@ final class PodcastPlayer {
         episode = nil
         source = nil
         sleepEnd = nil
-        onListening?(false)
+        tellListening()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
@@ -493,8 +495,12 @@ final class PodcastPlayer {
         }
     }
 
-    private func updateNowPlaying() {
+    private func tellListening() {
         onListening?(isPlaying && sleepEnd == nil && !(isDrill && mode == .sleep))
+    }
+
+    private func updateNowPlaying() {
+        tellListening()
         guard let title = line else { return }
         var artist = source?.title ?? "Kotoba"
         if let episode, let line = currentLine {

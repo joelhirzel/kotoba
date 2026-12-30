@@ -48,19 +48,19 @@ struct ProgressPage: View {
         let right = days.reduce(0) { $0 + $1.right }, answered = right + days.reduce(0) { $0 + $1.missed }
         return Group {
             Text("Last 4 weeks")
-                .font(.rounded(22, .bold))
+                .font(.roundedText(.title2, .bold))
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 4)
                 .padding(.top, 10)
             BarCard(title: "New words", value: "\(days.reduce(0) { $0 + $1.new })", days: days.map(\.date),
-                    parts: [.init(name: "New", color: Theme.ube, values: days.map { Double($0.new) })])
+                    parts: [.init(name: "New", color: Theme.ube, values: days.map { Double($0.new) })], unit: "word")
             BarCard(title: "Study time", value: Self.time(time.reduce(0) { $0 + $1.total }), days: days.map(\.date),
                     parts: [.init(name: "Words", color: Theme.ube, values: time.map { $0.words / 60 }),
-                            .init(name: "Listening", color: Palette.teal.fill, values: time.map { $0.listening / 60 })])
+                            .init(name: "Listening", color: Palette.teal.fill, values: time.map { $0.listening / 60 })], unit: "minute")
             BarCard(title: "Reviews", value: answered == 0 ? "0" : "\(Int((Double(right) / Double(answered) * 100).rounded()))% known", days: days.map(\.date),
                     parts: [.init(name: "Known", color: Palette.matcha.fill, values: days.map { Double($0.right) }),
-                            .init(name: "Missed", color: Palette.persimmon.fill, values: days.map { Double($0.missed) })])
+                            .init(name: "Missed", color: Palette.persimmon.fill, values: days.map { Double($0.missed) })], unit: "word")
         }
     }
 
@@ -79,20 +79,21 @@ private struct WayCard: View {
     let title: String
     let history: History
     let outlook: Outlook
+    @ScaledMetric(relativeTo: .caption) private var dateHeight = 15.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
+            Beside(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.rounded(15, .semibold)).foregroundStyle(Theme.ink2)
+                    Text(title).font(.roundedText(.subheadline, .semibold)).foregroundStyle(Theme.ink2)
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text("\(outlook.started)").font(.rounded(34, .bold)).foregroundStyle(Theme.ink)
-                        Text("of \(outlook.total.formatted())").font(.rounded(17, .semibold)).foregroundStyle(Theme.ink2)
+                        Text("\(outlook.started)").font(.roundedText(.largeTitle, .bold)).foregroundStyle(Theme.ink)
+                        Text("of \(outlook.total.formatted())").font(.roundedText(.headline, .semibold)).foregroundStyle(Theme.ink2)
                     }
                     .monospacedDigit()
                 }
                 .accessibilityElement(children: .combine)
-                Spacer(minLength: 8)
+            } second: {
                 NavigationLink(value: Route.settings) { status }
                     .buttonStyle(.plain)
             }
@@ -117,37 +118,30 @@ private struct WayCard: View {
 
     private func chip(_ name: String, _ symbol: String?, text: Color, fill: Color) -> some View {
         HStack(spacing: 5) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .bold)) }
-            Text(name).font(.rounded(14, .bold))
+            if let symbol { Image(systemName: symbol).font(.roundedText(.caption, .bold)) }
+            Text(name).font(.roundedText(.subheadline, .bold))
         }
         .foregroundStyle(text)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
         .padding(.horizontal, 12)
-        .frame(height: 32)
+        .padding(.vertical, 6)
+        .frame(minHeight: 32)
         .background(Capsule().fill(fill))
         .frame(minHeight: 44)
         .contentShape(Rectangle())
-    }
-
-    private struct Point: Identifiable {
-        let date: Date
-        let words: Double
-        var id: Date { date }
     }
 
     private func chart(from first: Date) -> some View {
         let calendar = Calendar.current
         let today = history.days.last!.date
         let total = Double(outlook.total), started = Double(outlook.started)
-        // At a very slow pace the end is years away. Then the line just leads out of the picture.
-        let limit = max(calendar.date(byAdding: .year, value: 2, to: today)!, outlook.goal ?? today)
-        let ready = outlook.ready.flatMap { $0 <= limit ? $0 : nil }
-        var ahead: [Point] = []
-        if let end = outlook.lastNew, end > today || outlook.started < outlook.total {
-            let share = min(limit.timeIntervalSince(today) / max(end.timeIntervalSince(today), 86400), 1)
-            ahead = [Point(date: today, words: started), Point(date: min(max(end, today), limit), words: started + (total - started) * share)]
-            if let ready { ahead.append(Point(date: ready, words: total)) }
-        }
-        let end = max([ahead.last?.date, outlook.goal].compactMap { $0 }.max() ?? today, calendar.date(byAdding: .day, value: 7, to: first)!)
+        let ready = outlook.ready
+        // On to the last new word, and through the weeks of review after it. Two of these can be on the same day.
+        let ahead = ready.map { [(day: today, words: started), (day: max(outlook.lastNew ?? today, today), words: total), (day: $0, words: total)] } ?? []
+        // A goal that was over before the first word is out of the picture.
+        let goal = outlook.goal.flatMap { $0 >= first ? $0 : nil }
+        let end = [today, ready, goal, calendar.date(byAdding: .day, value: 7, to: first)].compactMap { $0 }.max()!
         return Chart {
             ForEach(history.days) { day in
                 AreaMark(x: .value("Day", day.date), y: .value("Words", day.started))
@@ -156,19 +150,19 @@ private struct WayCard: View {
                     .foregroundStyle(Theme.ube)
                     .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
             }
-            ForEach(ahead) { point in
-                LineMark(x: .value("Day", point.date), y: .value("Words", point.words), series: .value("Line", "Ahead"))
+            ForEach(ahead.indices, id: \.self) { i in
+                LineMark(x: .value("Day", ahead[i].day), y: .value("Words", ahead[i].words), series: .value("Line", "Ahead"))
                     .foregroundStyle(Theme.ube)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round, dash: [1, 6]))
             }
-            if let goal = outlook.goal {
+            if let goal {
                 RuleMark(x: .value("Goal", goal))
                     .foregroundStyle(Theme.ink3)
                     .lineStyle(StrokeStyle(lineWidth: 1.5))
                     .annotation(position: .bottom, spacing: 5, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         Label(Self.label(goal), systemImage: "flag.fill")
                             .labelStyle(.titleAndIcon)
-                            .font(.rounded(12, .bold))
+                            .font(.roundedText(.caption, .bold))
                             .foregroundStyle(Theme.ink2)
                     }
             }
@@ -181,7 +175,7 @@ private struct WayCard: View {
                     .symbolSize(70)
                     .annotation(position: .top, spacing: 5, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                         Text(Self.label(ready))
-                            .font(.rounded(12, .bold))
+                            .font(.roundedText(.caption, .bold))
                             .foregroundStyle(Theme.ubeDeep)
                     }
             }
@@ -198,8 +192,8 @@ private struct WayCard: View {
         .frame(height: 150)
         .padding(.trailing, 5)
         // The dates stand above and below the picture.
-        .padding(.top, ready == nil ? 0 : 12)
-        .padding(.bottom, outlook.goal == nil ? 0 : 16)
+        .padding(.top, ready == nil ? 0 : dateHeight)
+        .padding(.bottom, goal == nil ? 0 : dateHeight + 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([
             "\(outlook.started) of \(outlook.total) words started",
@@ -219,12 +213,14 @@ private struct WayCard: View {
 /// The words started and those that have grown to a bud or a flower, from the first day until today.
 private struct GrowthCard: View {
     let days: [History.Day]
+    @ScaledMetric(relativeTo: .caption) private var numberWidth = 32.0
+    @ScaledMetric(relativeTo: .caption) private var height = 170.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 28) {
-                number("Known", days.last!.known, Palette.matcha.fill)
-                number("Started", days.last!.started, Theme.ube)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 28) { numbers }
+                VStack(alignment: .leading, spacing: 8) { numbers }
             }
             Chart(days) { day in
                 AreaMark(x: .value("Day", day.date), y: .value("Started", day.started), series: .value("Kind", "Started"), stacking: .unstacked)
@@ -238,20 +234,25 @@ private struct GrowthCard: View {
             }
             .chartXScale(domain: days.first!.date...days.last!.date)
             .chartXAxis { dayAxis(days.count) }
-            .chartYAxis { numberAxis() }
-            .frame(height: 170)
+            .chartYAxis { numberAxis(numberWidth) }
+            .frame(height: height)
             .accessibilityLabel("Known and started words, day by day")
         }
         .card()
+    }
+
+    @ViewBuilder private var numbers: some View {
+        number("Known", days.last!.known, Palette.matcha.fill)
+        number("Started", days.last!.started, Theme.ube)
     }
 
     private func number(_ name: String, _ value: Int, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Circle().fill(color).frame(width: 9, height: 9)
-                Text(name).font(.rounded(15, .semibold)).foregroundStyle(Theme.ink2)
+                Text(name).font(.roundedText(.subheadline, .semibold)).foregroundStyle(Theme.ink2)
             }
-            Text("\(value)").font(.rounded(26, .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+            Text("\(value)").font(.roundedText(.title, .bold)).monospacedDigit().foregroundStyle(Theme.ink)
         }
         .accessibilityElement(children: .combine)
     }
@@ -272,14 +273,18 @@ private struct BarCard: View {
     let value: String
     let days: [Date]
     let parts: [Part]
+    /// One of what the bars count, for VoiceOver.
+    let unit: String
+    @ScaledMetric(relativeTo: .caption) private var numberWidth = 32.0
+    @ScaledMetric(relativeTo: .caption) private var height = 110.0
 
     var body: some View {
         let top = days.indices.map { i in parts.reduce(0) { $0 + $1.values[i] } }.max() ?? 0
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.rounded(17, .semibold)).foregroundStyle(Theme.ink)
-                Spacer(minLength: 8)
-                Text(value).font(.rounded(17, .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+            Beside(alignment: .firstTextBaseline) {
+                Text(title).font(.roundedText(.headline, .semibold)).foregroundStyle(Theme.ink)
+            } second: {
+                Text(value).font(.roundedText(.headline, .bold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
             .accessibilityElement(children: .combine)
             Chart {
@@ -294,22 +299,46 @@ private struct BarCard: View {
             // A few single words don't fill the card.
             .chartYScale(domain: 0...max(top, 5))
             .chartXAxis { dayAxis(days.count) }
-            .chartYAxis { numberAxis() }
-            .frame(height: 110)
+            .chartYAxis { numberAxis(numberWidth) }
+            .frame(height: height)
+            // By itself the chart puts several days together, and doesn't say which part a number belongs to.
+            .accessibilityChildren {
+                HStack(spacing: 0) {
+                    ForEach(days.indices, id: \.self) { i in
+                        Rectangle()
+                            .accessibilityElement()
+                            .accessibilityLabel(days[i].formatted(.dateTime.day().month(.wide)))
+                            .accessibilityValue(spoken(i))
+                    }
+                }
+            }
             .accessibilityLabel("\(title), day by day")
             if parts.count > 1 {
-                HStack(spacing: 16) {
-                    ForEach(parts) { part in
-                        HStack(spacing: 6) {
-                            Circle().fill(part.color).frame(width: 9, height: 9)
-                            Text(part.name).font(.rounded(13, .semibold)).foregroundStyle(Theme.ink2)
-                        }
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) { legend }
+                    VStack(alignment: .leading, spacing: 4) { legend }
                 }
                 .accessibilityHidden(true)
             }
         }
         .card()
+    }
+
+    /// "Words 10 minutes, Listening 5 minutes".
+    private func spoken(_ day: Int) -> String {
+        parts.map { part in
+            let number = Int(part.values[day].rounded())
+            return "\(part.name) \(number) \(number == 1 ? unit : unit + "s")"
+        }.joined(separator: ", ")
+    }
+
+    private var legend: some View {
+        ForEach(parts) { part in
+            HStack(spacing: 6) {
+                Circle().fill(part.color).frame(width: 9, height: 9)
+                Text(part.name).font(.roundedText(.footnote, .semibold)).foregroundStyle(Theme.ink2)
+            }
+        }
     }
 }
 
@@ -317,20 +346,41 @@ private struct BarCard: View {
 @AxisContentBuilder private func dayAxis(_ count: Int) -> some AxisContent {
     AxisMarks(values: .automatic(desiredCount: min(count, 4))) { _ in
         AxisValueLabel(format: .dateTime.day().month(.abbreviated), collisionResolution: .greedy)
-            .font(.rounded(12, .medium))
+            .font(.roundedText(.caption, .medium))
             .foregroundStyle(Theme.ink2)
     }
 }
 
 /// Two or three numbers on the right, each with its line. They are equally wide, so the same day is at the same place in every chart.
-@AxisContentBuilder private func numberAxis() -> some AxisContent {
+@AxisContentBuilder private func numberAxis(_ width: CGFloat) -> some AxisContent {
     AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
         AxisGridLine().foregroundStyle(Theme.line)
         AxisValueLabel {
             // A nought would stand on the last date.
             if let number = value.as(Double.self), number > 0 {
-                Text("\(Int(number))").font(.rounded(12, .medium)).monospacedDigit().foregroundStyle(Theme.ink2)
-                    .frame(width: 32, alignment: .leading)
+                Text("\(Int(number))").font(.roundedText(.caption, .medium)).monospacedDigit().foregroundStyle(Theme.ink2)
+                    .frame(width: width, alignment: .leading)
+            }
+        }
+    }
+}
+
+/// Two things at the two ends of a line, or under each other when the text is too large for that.
+private struct Beside<First: View, Second: View>: View {
+    let alignment: VerticalAlignment
+    @ViewBuilder let first: First
+    @ViewBuilder let second: Second
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: alignment, spacing: 0) {
+                first
+                Spacer(minLength: 8)
+                second
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                first
+                second
             }
         }
     }

@@ -7,7 +7,7 @@ import Observation
 /// and a backup doesn't carry it.
 @Observable
 final class StudyTime {
-    struct Day: Codable, Equatable {
+    nonisolated struct Day: Codable, Equatable, Sendable {
         /// Seconds in the session, in a list or on the All words page.
         var words = 0.0
         /// Seconds of listening, but for falling asleep to it.
@@ -35,10 +35,15 @@ final class StudyTime {
 
     @ObservationIgnored private var onWords = false
     @ObservationIgnored private var isListening = false
-    /// Up to here the time is counted.
+    /// The last answer, or when the page was opened. And the last word in the ear.
+    @ObservationIgnored private var seen = Date.distantPast
+    @ObservationIgnored private var heard = Date.distantPast
+    /// Up to here the time is counted. Nil while he does neither.
     @ObservationIgnored private var counted: Date?
     @ObservationIgnored private var saved = Date.distantPast
     @ObservationIgnored private let fileURL: URL
+    /// The file is written here, one save after the other, so an answer never waits for it.
+    @ObservationIgnored private let writer = DispatchQueue(label: "kotoba.study", qos: .utility)
 
     init() {
         let fm = FileManager.default
@@ -52,39 +57,57 @@ final class StudyTime {
     func words(_ on: Bool, now: Date = .now) {
         count(until: now)
         onWords = on
+        seen = now
         goOn(from: now)
     }
 
     /// Something plays, or no longer. Called for each word that is played, too.
     func listening(_ on: Bool, now: Date = .now) {
-        // In a list the time is that of the words, whatever plays beside it.
         count(until: now)
         isListening = on
+        heard = now
         goOn(from: now)
     }
 
     /// A sign that he is still there: an answer.
     func stillHere(now: Date = .now) {
         count(until: now)
+        seen = now
         goOn(from: now)
     }
 
+    /// Waits until the file is written. Called when the app leaves the screen.
+    func flush() { writer.sync {} }
+
+    /// In a list the time is that of the words, whatever plays beside it. When he has stopped answering, he may still listen.
     private func count(until now: Date) {
-        guard let counted, onWords || isListening else { return }
-        let seconds = min(max(now.timeIntervalSince(counted), 0), Self.longestPause)
-        guard seconds > 0 else { return }
-        var day = days[ProgressStore.dayKey(now)] ?? Day()
-        if onWords { day.words += seconds } else { day.listening += seconds }
-        days[ProgressStore.dayKey(now)] = day
+        guard var from = counted else { return }
+        if onWords { from = add(from, min(now, seen.addingTimeInterval(Self.longestPause)), to: \.words) }
+        if isListening { _ = add(from, min(now, heard.addingTimeInterval(Self.longestPause)), to: \.listening) }
+    }
+
+    /// Adds the time between two moments, to each day its part. Returns where it got to.
+    private func add(_ from: Date, _ end: Date, to part: WritableKeyPath<Day, Double>) -> Date {
+        var from = from
+        while from < end {
+            let calendar = Calendar.current
+            let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: from))!
+            let next = min(end, midnight)
+            days[ProgressStore.dayKey(from), default: Day()][keyPath: part] += next.timeIntervalSince(from)
+            from = next
+        }
+        return from
     }
 
     private func goOn(from now: Date) {
         let studying = onWords || isListening
         let stopped = counted != nil && !studying
         counted = studying ? now : nil
-        guard stopped || now.timeIntervalSince(saved) >= Self.saveEvery else { return }
+        guard stopped || now.timeIntervalSince(saved) >= Self.saveEvery, !days.isEmpty else { return }
         saved = now
-        guard !days.isEmpty, let data = try? JSONEncoder().encode(days) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        writer.async { [days, fileURL] in
+            guard let data = try? JSONEncoder().encode(days) else { return }
+            try? data.write(to: fileURL, options: .atomic)
+        }
     }
 }

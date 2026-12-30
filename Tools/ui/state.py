@@ -25,7 +25,7 @@ STATES = {
     "empty": "a new phone: nothing started, the swipe is shown once",
     "day": "ten words a day: eight reviews are due, so two new words, and a last page",
     "weeks": "after some weeks: 180 words and kanji of every size, a few of them due",
-    "months": "ten weeks of learning with every day in the log: for the Progress page",
+    "months": "ten weeks of learning with their log, some days without: for the Progress page",
     "behind": "back after a break: 60 words due, some missed at their last review",
 }
 

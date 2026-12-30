@@ -13,7 +13,7 @@ How to get to each feature, what proves it, and what is easy to get wrong. How i
 - **There:** Today › the chart next to the gear. States `months`, `empty`, `weeks` (words without a log: flat lines and empty bars).
 - **Proof:** "Known" is the number of "Buds & flowers" on All words, without the extra words. After a few answers in the session the page has them: Reviews, Known, Study time.
 - **On track:** Settings › Finish by a date. The label turns between "On track" and days behind when the date moves past the end of the dotted line.
-- **Easy to miss:** a tap on the label opens Settings and Back returns here. Study time stands still on other pages and two minutes after the last answer.
+- **Easy to miss:** a tap on the label opens Settings and Back returns here. Study time stands still on other pages and two minutes after the last answer, also with Sleep mode playing. The page follows the iPhone's text size.
 
 ## The session
 

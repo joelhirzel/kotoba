@@ -21,6 +21,9 @@ final class ProgressTests: AppTest {
         tap("Progress")
         see("Known, 7")
         see("Reviews, 88% known")
+        // Each bar says for VoiceOver what it is made of.
+        let bar = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Known 7 words, Missed 1 word'")).firstMatch
+        XCTAssert(bar.waitForExistence(timeout: 5), "today's bar doesn't say what it shows")
         photo("progress-after-the-session")
 
         tap("Set a date")

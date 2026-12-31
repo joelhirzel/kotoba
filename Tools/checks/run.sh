@@ -10,7 +10,7 @@
 # Nothing here touches the app's data: every run has a folder of its own under the temp folder.
 set -e
 root=${0:A:h:h:h}
-model=($root/Kotoba/Model/{ProgressStore,Goal,WordBook,Content,Session}.swift)
+model=($root/Kotoba/Model/{ProgressStore,Goal,WordBook,Content,Session,History,StudyTime}.swift)
 work=$(mktemp -d)
 
 build() {

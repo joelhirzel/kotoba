@@ -8,6 +8,13 @@ How to get to each feature, what proves it, and what is easy to get wrong. How i
 - **Proof:** the number on the card is the day's words. The garden has a plant for every started word (its label says how many). A tap on a bed names the list, a tap on that opens it.
 - **Easy to miss:** the button says Start, then Continue once a page is done, then Keep going. The number never changes during the day by itself. The onigiri has walked up the path when you come back from the session.
 
+## Progress
+
+- **There:** Today › the chart next to the gear. States `months`, `empty`, `weeks` (words without a log: flat lines and empty bars).
+- **Proof:** "Known" is the number of "Buds & flowers" on All words, without the extra words. After a few answers in the session the page has them: Reviews, Known, Study time.
+- **On track:** Settings › Finish by a date. The label turns between "On track" and days behind when the date moves past the end of the dotted line.
+- **Easy to miss:** a tap on the label opens Settings and Back returns here. Study time stands still on other pages and two minutes after the last answer, also with Sleep mode playing. The page follows the iPhone's text size.
+
 ## The session
 
 - **There:** Today › Start. `day` has four pages: eight reviews (A → あ), two new words both ways, and "All together". In `behind` some words were missed A → あ last time: those are asked あ → A first.

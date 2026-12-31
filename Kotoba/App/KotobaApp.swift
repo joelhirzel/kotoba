@@ -5,6 +5,7 @@ struct KotobaApp: App {
     @State private var content: Content
     @State private var progress: ProgressStore
     @State private var session: Session
+    @State private var study: StudyTime
     @State private var player: PodcastPlayer
     @State private var speaker: Speaker
     @State private var router = Router()
@@ -21,7 +22,10 @@ struct KotobaApp: App {
         _content = State(initialValue: content)
         _progress = State(initialValue: progress)
         _session = State(initialValue: Session())
+        let study = StudyTime()
+        _study = State(initialValue: study)
         let player = PodcastPlayer()
+        player.onListening = { study.listening($0) }
         let speaker = Speaker()
         // A word said from a list never talks over the podcast.
         speaker.willSpeak = { [weak player] in
@@ -38,6 +42,7 @@ struct KotobaApp: App {
                 .environment(content)
                 .environment(progress)
                 .environment(session)
+                .environment(study)
                 .environment(player)
                 .environment(speaker)
                 .environment(router)
@@ -64,6 +69,8 @@ enum Route: Hashable {
     case search
     /// The same page with only the words of one listening episode.
     case episodeWords(String)
+    /// How the words have grown, and how much he has studied.
+    case progress
     case settings
 }
 
@@ -75,6 +82,20 @@ final class Router {
     var listenPath: [Route] = []
     /// The player, over whatever page is open.
     var playerOpen = false
+
+    /// A page to learn words on is in front: the session, a list or All words.
+    var showsWords: Bool {
+        guard !playerOpen else { return false }
+        let path = switch tab {
+        case .today: todayPath
+        case .lists: listsPath
+        case .listen: listenPath
+        }
+        switch path.last {
+        case .session, .list, .allWords, .episodeWords: return true
+        default: return false
+        }
+    }
 
     func open(_ route: Route) {
         switch tab {
@@ -118,6 +139,7 @@ struct RootView: View {
             MiniPlayer()
         }
         .sheet(isPresented: $router.playerOpen) { PlayerView() }
+        .background(StudyClock())
         // Back in the app, or past midnight: "today" may be a new day, and a new voice may be installed.
         .onChange(of: scenePhase) { _, phase in
             // Leaving the screen: everything answered so far is on disk before the app can be closed.
@@ -147,9 +169,25 @@ extension View {
             case .listenTopics: ListenTopicsView()
             case .search: SearchView()
             case .episodeWords(let id): AllWordsView(episodeID: id)
+            case .progress: ProgressPage()
             case .settings: SettingsView()
             }
         }
+    }
+}
+
+/// Counts the time while a page with words is in front of him. A view of its own, so an answer doesn't draw the tabs again.
+private struct StudyClock: View {
+    @Environment(Router.self) private var router
+    @Environment(ProgressStore.self) private var progress
+    @Environment(StudyTime.self) private var study
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        Color.clear
+            .onChange(of: scenePhase == .active && router.showsWords, initial: true) { _, on in study.words(on) }
+            .onChange(of: scenePhase) { _, phase in if phase != .active { study.flush() } }
+            .onChange(of: StudyTime.Trace(progress)) { old, new in if new.isAnswer(after: old) { study.stillHere() } }
     }
 }
 

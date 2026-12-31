@@ -26,8 +26,9 @@ struct History {
     /// A file with a wrong date in it doesn't make the page endless.
     private static let longest = 3650
 
-    /// `ids` are the words that `started`, `known` and `pace` are about.
-    init(of ids: [String], in progress: ProgressStore, calendar: Calendar = .current) {
+    /// `ids` are the words that `started`, `known` and `pace` are about. `renamed` has the old ids of corrected words
+    /// (`ProgressStore.adopt`): the plant has the new one, and the answers from before have the old one.
+    init(of ids: [String], in progress: ProgressStore, renamed: [String: String] = [:], calendar: Calendar = .current) {
         let today = progress.today
         let logs = progress.days.filter { !$0.value.results.isEmpty || !$0.value.sayResults.isEmpty || $0.value.added > 0 || $0.value.practised > 0 }
         let own = Set(ids.filter { progress.isStarted($0) })
@@ -46,38 +47,55 @@ struct History {
         // After a flight to the west a day can have a log and not have come here yet: it is today.
         func index(_ key: String) -> Int { place[key] ?? (key > lastKey ? last : 0) }
 
+        /// The answers of a day by the ids the plants have now.
+        func current(_ results: [String: Bool], _ way: Way) -> [String: Bool] {
+            guard !renamed.isEmpty else { return results }
+            var out = results
+            for (old, knew) in results where progress.progress(old, way) == nil {
+                guard let new = renamed[old], progress.progress(new, way) != nil else { continue }
+                out[old] = nil
+                if results[new] == nil { out[new] = knew }
+            }
+            return out
+        }
+        let results = logs.sorted { $0.key < $1.key }.map { (key: $0.key, day: index($0.key), sides: [Way.understand: current($0.value.results, .understand), .say: current($0.value.sayResults, .say)]) }
         // The answers of each word in the order they were given.
         var answers: [Way: [String: [Answer]]] = [:]
-        for (key, log) in logs.sorted(by: { $0.key < $1.key }) {
-            let day = index(key)
-            for (id, knew) in log.results { answers[.understand, default: [:]][id, default: []].append(Answer(day: day, knew: knew)) }
-            for (id, knew) in log.sayResults { answers[.say, default: [:]][id, default: []].append(Answer(day: day, knew: knew)) }
-            days[day].new += log.added
+        for log in results {
+            for (way, side) in log.sides {
+                for (id, knew) in side { answers[way, default: [:]][id, default: []].append(Answer(key: log.key, day: log.day, knew: knew)) }
+            }
         }
+        for (key, log) in logs { days[index(key)].new += log.added }
 
         // Words of other lists and kanji too: the log counts all of them together.
-        let words = Set(progress.words.keys).union(progress.say.keys).map { id in
+        var words = Set(progress.words.keys).union(progress.say.keys).map { id in
             Plant(id: id, sides: Way.allCases.compactMap { way in
                 progress.progress(id, way).map { .init(way: way, now: $0, start: index(ProgressStore.dayKey($0.started)), answers: answers[way]?[id] ?? []) }
             })
         }.sorted { ($0.began, $0.id) < ($1.began, $1.id) }
+        // Only the first versions saved meetings that way, so in doubt there is none after the last one that is certain.
+        let lastMeeting = words.flatMap(\.sides).filter(\.begins).map { $0.answers[0].day }.max() ?? -1
+        for i in words.indices { words[i].noMeetings(after: lastMeeting) }
+        let change = Self.newRules(words, days: days.count)
+        for i in words.indices { words[i].change = change }
+
         var started = Array(repeating: 0, count: days.count), known = started
-        /// Answers that were a first meeting and no review.
-        var meetings: [Way: [String: Int]] = [:]
+        /// The logs with a first meeting among their answers, which is no review.
+        var meetings: [Way: [String: String]] = [:]
         for (word, learned) in zip(words, Self.learned(words, new: days.map(\.new))) {
             let past = learned.map { word.learned(on: $0) } ?? word.marked()
-            for (side, start) in zip(word.sides, past.starts) where side.meets(on: start, learned: learned) { meetings[side.way, default: [:]][word.id] = start }
+            for (side, way) in zip(word.sides, past.sides) where side.isMeeting(on: way.start) { meetings[side.way, default: [:]][word.id] = side.answers[0].key }
             guard own.contains(word.id) else { continue }
             started[past.start] += 1
             if learned != nil { days[past.start].pace += 1 }
             for (day, change) in past.known { known[day] += change }
         }
-        for (key, log) in logs {
-            let day = index(key)
-            let one = log.results.filter { meetings[.understand]?[$0.key] != day }, other = log.sayResults.filter { meetings[.say]?[$0.key] != day }
-            let missed = Set(one.filter { !$0.value }.keys).union(other.filter { !$0.value }.keys)
-            days[day].missed += missed.count
-            days[day].right += Set(one.keys).union(other.keys).count - missed.count
+        for log in results {
+            let reviews = log.sides.map { way, side in side.filter { meetings[way]?[$0.key] != log.key } }
+            let missed = Set(reviews.flatMap { $0.filter { !$0.value }.keys })
+            days[log.day].missed += missed.count
+            days[log.day].right += Set(reviews.flatMap(\.keys)).count - missed.count
         }
         var (allStarted, allKnown) = (0, 0)
         for i in days.indices {
@@ -86,6 +104,21 @@ struct History {
             days[i].started = allStarted
             days[i].known = allKnown
         }
+    }
+
+    /// The day the app began with the rules of version 3, 0 when there are only answers by those. Until then a miss took a plant back
+    /// to seed. That day isn't saved, but it is the same for all words, so it is the one that fits the plants of today best.
+    private static func newRules(_ words: [Plant], days: Int) -> Int {
+        var total = Array(repeating: 0, count: days + 1)
+        for side in words.flatMap(\.sides) where !side.answers.isEmpty {
+            // The start can be a day off, as everywhere here.
+            let costs = (0...side.answers.count).map { old in
+                (-1...1).flatMap { off in [false, true].map { side.way(from: side.start + off, bud: $0, old: old).cost + abs(off) * Plant.moved } }.min()!
+            }
+            // On the day itself there can be answers from before and after.
+            for day in total.indices { total[day] += side.old(until: day).map { costs[$0] }.min()! }
+        }
+        return total.indices.min { total[$0] < total[$1] } ?? 0
     }
 
     /// The day each word was learned for the first time, nil for one that was marked as already known. The words come in the
@@ -109,7 +142,7 @@ struct History {
         for (i, word) in words.enumerated() {
             let near = max(word.start - 1, 0)...min(word.start + 1, new.count - 1)
             let marked = word.marked().cost
-            let costs = near.map { new[$0] > 0 ? word.learned(on: $0).cost + abs($0 - word.start) : never }
+            let costs = near.map { new[$0] > 0 ? word.learned(on: $0).cost + abs($0 - word.start) * Plant.moved : never }
             var next = [Int](repeating: never, count: width)
             // Slots of later days are for later words, and those of earlier days are over.
             for j in from...first[near.upperBound + 1] {
@@ -149,6 +182,8 @@ struct History {
 }
 
 private struct Answer {
+    /// Of its log.
+    let key: String
     let day: Int
     let knew: Bool
 }
@@ -161,85 +196,41 @@ private struct Plant {
         /// By its date, in the time zone of today.
         let start: Int
         let answers: [Answer]
+        /// More days with an answer than reviews: before practice and review were told apart, the answer of a first meeting was
+        /// saved like that of a review.
+        let begins: Bool
+        /// The same can't be ruled out, because a later day may have had several misses, and each counted as a review then.
+        fileprivate var mayBegin: Bool
 
-        /// Before practice and review were told apart, the answer of a first meeting was saved like that of a review.
-        /// A side that is planted is due the next day, so an answer on the same day is no review. For a side whose own
-        /// day isn't sure, there have to be more answers than reviews, too.
-        func meets(on day: Int, learned: Int?) -> Bool {
-            answers.first?.day == day && (day == learned || answers.count > now.reviews)
+        init(way: Way, now: WordProgress, start: Int, answers: [Answer]) {
+            (self.way, self.now, self.start, self.answers) = (way, now, start, answers)
+            let misses = answers.filter { !$0.knew }.count
+            begins = answers.count > now.reviews
+            // Every miss but that of a first meeting is a lapse.
+            mayBegin = answers.first.map { $0.knew ? misses > 0 : misses > max(now.lapses, 1) } ?? false
         }
-    }
 
-    /// What became of it, if it was started in one of the two ways.
-    struct Past {
-        /// When each side was started, and when it became a bud. Nil while it isn't one.
-        var sides: [(start: Int, grown: Int?)] = []
-        /// How badly that fits the plant of today.
-        var cost = 0
+        /// Whether the first answer is that of the first meeting, for a side that was started on this day.
+        func isMeeting(on day: Int) -> Bool { begins || (mayBegin && answers[0].day == day) }
 
-        var starts: [Int] { sides.map(\.start) }
-        var start: Int { starts.min()! }
-
-        /// The days on which it became known, and no longer: a side that is started later begins as a seed.
-        var known: [(day: Int, change: Int)] {
-            var before = false
-            return Set(sides.flatMap { [$0.start, $0.grown ?? $0.start] }).sorted().compactMap { day in
-                let now = sides.allSatisfy { $0.start > day || $0.grown.map { $0 <= day } == true }
-                defer { before = now }
-                return now == before ? nil : (day, now ? 1 : -1)
-            }
+        /// How many answers were given by the old rules, when the new ones came on this day.
+        func old(until day: Int) -> [Int] {
+            guard day > 0 else { return [0] }
+            let before = answers.prefix { $0.day < day }.count
+            return Array(before...(before + answers.dropFirst(before).prefix { $0.day == day }.count))
         }
-    }
 
-    let id: String
-    let sides: [Side]
-    let began: Date
-    var start: Int { sides.map(\.start).min()! }
-
-    init(id: String, sides: [Side]) {
-        self.id = id
-        self.sides = sides
-        began = sides.map(\.now.started).min()!
-    }
-
-    /// A seed on this day.
-    func learned(on day: Int) -> Past { past(day, bud: false) }
-
-    /// Marked as already known, and so a bud from the start, on every side there was.
-    func marked() -> Past { past(start, bud: true) }
-
-    private func past(_ day: Int, bud: Bool) -> Past {
-        var past = Past()
-        for side in sides {
-            let along = side.start == start
-            // Planted together with the word, or later: then a flight can have moved that date for itself.
-            let days = along ? [day] : [side.start, side.start - 1, side.start + 1].filter { $0 >= day && $0 <= max(side.start, side.answers.first?.day ?? 0) }
-            let ways = days.map { start in
-                (start: start, way: Self.way(to: side.now, start, side.answers, bud: bud && abs(side.now.started.timeIntervalSince(began)) < 1))
-            }
-            let best = ways.min { $0.way.cost + abs($0.start - side.start) < $1.way.cost + abs($1.start - side.start) } ?? (day, Self.way(to: side.now, day, side.answers, bud: false))
-            // Reviewed before it was started: that is a start that a flight has moved.
-            let start = min(best.start, side.answers.first?.day ?? best.start)
-            let grown = side.now.level < WordRecord.grownLevel ? nil : max(best.way.grown ?? side.answers.last?.day ?? start, start)
-            past.sides.append((start, grown))
-            past.cost += best.way.cost
-        }
-        return past
-    }
-
-    /// The day a bud was reached isn't saved, but every answer is. So the answers are gone through once more with
-    /// `WordProgress.grade`. Returns the day they made a bud of it, and how badly the end fits the plant of today:
-    /// first by its level and wait, and between equals by how far the answers were from the days they were due.
-    private static func way(to now: WordProgress, _ start: Int, _ answers: [Answer], bud: Bool) -> (grown: Int?, cost: Int) {
-        var best: (grown: Int?, away: Int, off: Int) = (nil, .max, 0)
-        // The first answers may be from before version 3 of the file, when a miss still took a plant back to seed.
-        for old in 0...answers.count {
+        /// Goes through the answers once more, the first `old` of them by the rules from before version 3 and the others with
+        /// `WordProgress.grade`. Returns when it became a bud, or was none any more, and how badly the end fits the plant of
+        /// today: first by its level and wait, and between equals by how far the answers were from the days they were due.
+        func way(from start: Int, bud: Bool, old: Int) -> (buds: [Bud], cost: Int) {
             var p = WordProgress(level: bud ? WordRecord.grownLevel : 0, due: now.due, started: now.started, wait: bud ? 7 : 1)
-            var seen = start, due = start + p.wait, off = 0, grown = bud ? start : nil
+            var buds = bud ? [Bud(day: start, isBud: true)] : []
+            var seen = start, due = start + p.wait, off = 0
             var run = 0, top = 0
             for (i, answer) in answers.enumerated() {
                 // Late is usual, early isn't.
-                off += answer.day < due ? (due - answer.day) * 4 : answer.day - due
+                if i > 0 || !isMeeting(on: start) { off += answer.day < due ? (due - answer.day) * 4 : answer.day - due }
                 if i < old {
                     p.level = answer.knew ? min(p.level + 1, 5) : 0
                     run = answer.knew ? min(run + 1, 5) : 0
@@ -250,23 +241,112 @@ private struct Plant {
                     due = answer.day + (answer.knew ? p.wait : 1)
                 }
                 seen = answer.day
-                if grown == nil, p.level >= WordRecord.grownLevel { grown = seen }
+                // What a miss took by the old rules came back with version 3, as far as answers had earned it.
+                let isBud = (i < old ? max(p.level, top) : p.level) >= WordRecord.grownLevel
+                if isBud != (buds.last?.isBud ?? false) { buds.append(Bud(day: seen, isBud: isBud)) }
                 // As the file was brought up to date (`ProgressFile.upgrade`).
                 if i == old - 1 {
                     p.wait = WordProgress.oldWaits[p.level]
                     if top > p.level {
-                        p.recovering = p.level == 0
+                        p.recovering = p.level == 0 && !answer.knew
                         p.wait = max(p.wait, (WordProgress.oldWaits[top] + 1) / 2)
                         p.level = top
                     }
                 }
             }
-            // Between equals the new rules.
-            let away = abs(p.level - now.level) * 1000 + abs(p.wait - now.wait)
-            if away < best.away { best = (grown, away, off) }
-            if away == 0 { break }
+            let away = abs(p.level - now.level) * 1000 + abs(p.wait - now.wait) + (p.recovering == now.recovering ? 0 : 1)
+            // Whatever came out, today it is what it is.
+            let isBud = now.level >= WordRecord.grownLevel
+            if isBud != (buds.last?.isBud ?? false) {
+                if isBud {
+                    buds.append(Bud(day: seen, isBud: true))
+                } else if let miss = answers.last(where: { !$0.knew }) {
+                    buds = buds.filter { $0.day < miss.day } + [Bud(day: miss.day, isBud: false)]
+                } else {
+                    buds = []
+                }
+            }
+            return (buds, away * 1_000_000 + min(off, 99_999) * 10 + (begins && answers[0].day != start ? Side.unlikely : 0))
         }
-        return (best.grown, best.away * 1_000_000 + min(best.off, 99_999) * 10)
+
+        /// Worse than a plant that doesn't fit, but better than a new word in the log that is none of the words.
+        static let unlikely = 10_000_000_000
+    }
+
+    /// The day from which a side is a bud or further, or none any more.
+    struct Bud {
+        let day: Int
+        let isBud: Bool
+    }
+
+    /// What became of it, if it was started in one of the two ways.
+    struct Past {
+        var sides: [(start: Int, buds: [Bud])] = []
+        /// How badly that fits the plant of today.
+        var cost = 0
+
+        var start: Int { sides.map(\.start).min()! }
+
+        /// The days on which it became known, and no longer: a side that is started later begins as a seed.
+        var known: [(day: Int, change: Int)] {
+            var before = false
+            return Set(sides.flatMap { [$0.start] + $0.buds.map(\.day) }).sorted().compactMap { day in
+                let now = sides.allSatisfy { $0.start > day || $0.buds.last { $0.day <= day }?.isBud == true }
+                defer { before = now }
+                return now == before ? nil : (day, now ? 1 : -1)
+            }
+        }
+    }
+
+    /// A start on another day than its date says. Less likely than a review that came a day late, but likelier than one that came
+    /// a day early.
+    static let moved = 20
+
+    let id: String
+    private(set) var sides: [Side]
+    let began: Date
+    /// The day the rules of version 3 came (`History.newRules`).
+    var change = 0
+    var start: Int { sides.map(\.start).min()! }
+
+    init(id: String, sides: [Side]) {
+        self.id = id
+        self.sides = sides
+        began = sides.map(\.now.started).min()!
+    }
+
+    mutating func noMeetings(after day: Int) {
+        for i in sides.indices where sides[i].mayBegin && sides[i].answers[0].day > day { sides[i].mayBegin = false }
+    }
+
+    /// A seed on this day.
+    func learned(on day: Int) -> Past { past(day, bud: false) }
+
+    /// Marked as already known, and so a bud from the start, on every side there was. Such a word was never met.
+    func marked() -> Past {
+        var past = past(start, bud: true)
+        if sides.contains(where: \.begins) { past.cost += Side.unlikely }
+        return past
+    }
+
+    private func past(_ day: Int, bud: Bool) -> Past {
+        var past = Past()
+        for side in sides {
+            // Planted together with the word, or later: then a flight can have moved that date for itself.
+            let days = side.start == start ? [day] : [side.start, side.start - 1, side.start + 1].filter { $0 >= day && $0 <= max(side.start, side.answers.first?.day ?? 0) }
+            let bud = bud && abs(side.now.started.timeIntervalSince(began)) < 1
+            let ways = (days.isEmpty ? [day] : days).flatMap { start in
+                side.old(until: change).map { old in
+                    let way = side.way(from: start, bud: bud, old: old)
+                    return (start: start, buds: way.buds, cost: way.cost + abs(start - side.start) * Self.moved)
+                }
+            }
+            let best = ways.min { $0.cost < $1.cost }!
+            // Reviewed before it was started: that is a start that a flight has moved.
+            past.sides.append((min(best.start, side.answers.first?.day ?? best.start), best.buds))
+            past.cost += best.cost
+        }
+        return past
     }
 }
 

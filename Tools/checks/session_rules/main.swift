@@ -442,6 +442,59 @@ write(words: [rose: "{\"level\":1,\"due\":\"\(day(0))\",\"started\":\"\(day(-3))
       days: "{" + [dayLog(-3, [rose: true, lily: true], added: 2), dayLog(-2, [lily: true])].joined(separator: ",") + "}", version: 1)
 let firsts = History(of: n5, in: load())
 check(firsts.days.map(\.new) == [2, 0, 0, 0] && firsts.days.map(\.right) == [0, 1, 0, 0], "a first meeting from before practice was told apart is a new word, not a review")
+/// One side as a version before 3 saved it: no waits, and a miss took it back to seed.
+func early2(_ level: Int, started: Int, reviews: Int, lapses: Int = 0) -> String {
+    "{\"level\":\(level),\"due\":\"\(day(1))\",\"started\":\"\(day(started))\",\"reviews\":\(reviews),\"lapses\":\(lapses)}"
+}
+func logs(_ all: String...) -> String { "{" + all.joined(separator: ",") + "}" }
+write(words: [rose: early2(1, started: -2, reviews: 0)], say: [rose: early2(1, started: -1, reviews: 0)], days: logs(dayLog(-2, [rose: true], added: 1), dayLog(-1, say: [rose: true])), version: 2)
+check(History(of: n5, in: load()).days.allSatisfy { $0.right == 0 && $0.missed == 0 }, "nor is the first meeting in the other direction, a day later")
+let ups = [1, 2, 5, 15, 16], downs = [12, 13, 14]
+write(words: [rose: early2(2, started: -20, reviews: 8, lapses: 3)],
+      days: "{" + ([dayLog(-20, added: 1)] + (ups + downs).map { dayLog($0 - 20, [rose: ups.contains($0)]) }).joined(separator: ",") + "}", version: 2)
+s = load()
+let fellOnce = History(of: n5, in: s).days.map(\.known)
+s.mark(lily, knew: true)
+s.flush()
+check(fellOnce == from(5, in: 21) && History(of: n5, in: load()).days.map(\.known) == fellOnce, "a bud before version 3, missed three times and known again: known since its first bud, also once the file is saved anew")
+/// These words by today's rules only, seen from `hours` further east than where they were started, late in the evening.
+func abroad(_ hours: Double, _ all: [(id: String, way: Way, started: Int, answers: [(day: Int, knew: Bool)])]) -> [History.Day] {
+    var sides: [Way: [String: String]] = [:], results: [Int: [Way: [String: Bool]]] = [:], began: [String: Int] = [:]
+    for one in all {
+        let moment = iso.string(from: date(one.started).addingTimeInterval((23 + hours) * 3600)), misses = one.answers.filter { !$0.knew }.count
+        sides[one.way, default: [:]][one.id] = lived(one.answers, started: one.started).replacingOccurrences(of: "\"started\":\"\(day(one.started))\"", with: "\"started\":\"\(moment)\",\"lapses\":\(misses)")
+        for answer in one.answers { results[answer.day, default: [:]][one.way, default: [:]][one.id] = answer.knew }
+        began[one.id] = min(began[one.id] ?? one.started, one.started)
+    }
+    let days = Set(results.keys).union(began.values).map { n in dayLog(n, results[n]?[.understand] ?? [:], say: results[n]?[.say] ?? [:], added: began.values.filter { $0 == n }.count) }
+    write(words: sides[.understand] ?? [:], say: sides[.say] ?? [:], days: "{" + days.joined(separator: ",") + "}")
+    return History(of: n5, in: load()).days
+}
+let stumbled: [(id: String, way: Way, started: Int, answers: [(day: Int, knew: Bool)])] = [
+    (rose, .understand, -30, [(-29, false), (-28, false), (-27, true), (-26, true), (-23, true), (-15, false)]),
+    (lily, .understand, -27, [(-26, true), (-23, false), (-22, true), (-20, true), (-15, false), (-14, false)])]
+check([0, 2].allSatisfy { abroad($0, stumbled).allSatisfy { $0.known == 0 } }, "a flight doesn't make answers by today's rules look like old ones: two words that never were a bud")
+/// A second direction tried in a list late in the evening, known the next day and missed later, all before version 3.
+func reviewedAbroad(_ hours: Double) -> Int {
+    let say = early2(0, started: -17, reviews: 2, lapses: 1).replacingOccurrences(of: day(-17), with: iso.string(from: date(-17).addingTimeInterval((23 + hours) * 3600)))
+    write(words: [rose: early2(0, started: -20, reviews: 0)], say: [rose: say], days: logs(dayLog(-20, added: 1), dayLog(-16, say: [rose: true]), dayLog(-13, say: [rose: false])), version: 2)
+    return History(of: n5, in: load()).days.reduce(0) { $0 + $1.right }
+}
+check(reviewedAbroad(0) == 1 && reviewedAbroad(2) == 1, "nor a first review like a first meeting: \(reviewedAbroad(2))")
+write(words: [rose: early2(3, started: -12, reviews: 0)], say: [rose: early2(0, started: -12, reviews: 1, lapses: 1)], days: logs(dayLog(-5, say: [rose: false])), version: 2)
+check(History(of: n5, in: load()).days.map(\.known) == from(0, in: 7) + Array(repeating: 0, count: 6), "marked as known and missed a week later, when that still took the plant: known for that week")
+write(words: [rose: early2(0, started: -1, reviews: 1, lapses: 1), lily: early2(0, started: -1, reviews: 0)], days: logs(dayLog(-1, [rose: false, lily: false], added: 2)), version: 1)
+check(History(of: n5, in: load()).days.map(\.missed) == [1, 0], "a miss that an early version counted on the first day stays, a first meeting that was missed is none")
+write(words: [rose: w3(1, wait: 3, reviewed: 0, due: 3).replacingOccurrences(of: day(-40), with: day(0))],
+      days: logs(dayLog(0, added: 1), dayLog(1, [rose: true])))
+check(History(of: n5, in: load()).days.map(\.right) == [1], "a review of a day that hasn't come here yet counts, though the word is of today, too")
+let growing = [(day: -19, knew: true), (day: -16, knew: true), (day: -8, knew: true)]
+write(words: ["before|before": lived(growing, started: -20)], days: "{" + ([dayLog(-20, added: 1)] + growing.map { dayLog($0.day, ["before|before": true]) }).joined(separator: ",") + "}")
+s = ProgressStore()
+s.adopt(knownIDs: Set(content.wordsByID.keys), renamed: ["before|before": rose])
+loaded = s
+let corrected = History(of: n5, in: s, renamed: ["before|before": rose])
+check(corrected.days.map(\.known) == from(12, in: 21) && corrected.days.map(\.right).reduce(0, +) == 3, "a word with a corrected id keeps its history")
 
 print("N. on track")
 /// Five new words a day on each of these days.

@@ -37,7 +37,7 @@ struct ProgressPage: View {
         .onChange(of: progress.clock, read)
     }
 
-    private func read() { history = History(of: ids, in: progress) }
+    private func read() { history = History(of: ids, in: progress, renamed: content.renamed) }
 
     private func lastWeeks(_ history: History) -> some View {
         // Someone who has only listened so far has no history yet.
